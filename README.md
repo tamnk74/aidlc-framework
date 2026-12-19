@@ -4,6 +4,8 @@ A spec-driven way of building software with Claude Code. Work moves through five
 Launch, Curate). People approve five gates (G1 to G5), and one ID thread runs from the first intent to production.
 The AI prepares the work, and people decide. Rule R4 says no agent records an approval it did not hear.
 
+Docs: https://tamnk74.github.io/aidlc-framework/
+
 This package installs the framework into any git project. It installs:
 
 - 60 skills,

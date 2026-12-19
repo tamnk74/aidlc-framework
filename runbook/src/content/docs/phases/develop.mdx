@@ -31,7 +31,7 @@ any code, a risk-tiered pull request with tests of every criterion, and merged c
 3. **Tests from the criteria.** `/aidlc-tests 003 T-004`: tests named after the criterion they prove
    (`US-004.2`), at the level the ticket names. Their failing run is recorded before any code exists.
 4. **Build in a small batch.** `/aidlc-build 003 T-004`: attended in the conversation, or, for Tier 1-2
-   work, the coder sub-agent in its own git worktree (`--unattended`). Until green; `./init.sh`; commits
+   work, the coder sub-agent in its own git worktree (`--unattended`). Until green; the project's checks from `[commands]` in `aidlc/config.toml`; commits
    name the ticket and the model; under the size cap (400 lines of non-test code).
 5. **Review at the tier.** `/aidlc-review 003 T-004`: the tier from the paths, Claude's pre-review
    (diff guard and the fresh-context reviewer), the mutation gate on Tier 3 guards, then the review record

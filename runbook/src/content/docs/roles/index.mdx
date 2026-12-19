@@ -10,8 +10,8 @@ hands it on at a gate. Every hand-off is a **file in `aidlc/specs/NNN-slug/`** p
 decision in `gates.md`**. Nothing is handed over by memory or by chat.
 
 <Aside type="note" title="One person, six roles">
-Kestrel has one user, so the repo owner holds every approving role (`[people]` in `aidlc/config.toml`).
-The roles still matter. Claude adopts the role's persona (`.claude/agents/aidlc-<role>-agent.md`), works only
+In a one-person project the owner holds every approving role (`[people]` in `aidlc/config.toml`); each gate is
+still asked for one at a time. The roles still matter. Claude adopts the role's persona (`.claude/agents/aidlc-<role>-agent.md`), works only
 on that role's files (R2), and asks for each gate separately, naming the role it asks you to speak as. Read
 each page as "when you wear this hat".
 </Aside>
@@ -20,15 +20,15 @@ each page as "when you wear this hat".
 
 | # | Role | Starts when | Hands off | To | At |
 |---|---|---|---|---|---|
-| 1 | [Product Owner](/roles/product-owner/) | You have an intent | The signed Requirements Brief: stories, criteria, units, NFRs | Architect, Designer, QA | **G1** |
-| 2 | [Architect](/roles/architect/) | G1 is approved | Decisions, ADRs, contracts, threat model, one spec per unit, the task plan | Developer | **G2** |
-| 2 | [Designer](/roles/designer/) (UI only) | G1 is approved | Screen specs and HTML designs traced to every criterion | Architect, QA, Developer | **G2** |
-| 2 | [QA](/roles/qa/) | G1 is approved | Test plan and test cases for every criterion and NFR | Developer (tests to build), self at Launch | **G2** |
-| 3 | [Developer](/roles/developer/) | G2 is approved for the unit | Merged, reviewed changes, each ticket tested at its level | Operations, QA | **G3** per change |
-| 4 | [Operations](/roles/operations/) | All tickets are merged | The release candidate (manifest, flags, rollbacks) | QA | entry criteria |
-| 4 | [QA](/roles/qa/) | The RC is collected | Assurance, results, defects, the readiness recommendation | Product Owner, Operations | **G4** |
-| 4 | [Operations](/roles/operations/) | G4 is approved | Release plan, rehearsed rollback, the validated preview ring | Release approver | **G5**, then the merge |
-| 5 | [Operations](/roles/operations/) + [Product Owner](/roles/product-owner/) | The release is in production | Post-incident reviews, rules, doc updates, ranked backlog items with evidence | Product Owner | the next intent |
+| 1 | [Product Owner](/aidlc-framework/roles/product-owner/) | You have an intent | The signed Requirements Brief: stories, criteria, units, NFRs | Architect, Designer, QA | **G1** |
+| 2 | [Architect](/aidlc-framework/roles/architect/) | G1 is approved | Decisions, ADRs, contracts, threat model, one spec per unit, the task plan | Developer | **G2** |
+| 2 | [Designer](/aidlc-framework/roles/designer/) (UI only) | G1 is approved | Screen specs and HTML designs traced to every criterion | Architect, QA, Developer | **G2** |
+| 2 | [QA](/aidlc-framework/roles/qa/) | G1 is approved | Test plan and test cases for every criterion and NFR | Developer (tests to build), self at Launch | **G2** |
+| 3 | [Developer](/aidlc-framework/roles/developer/) | G2 is approved for the unit | Merged, reviewed changes, each ticket tested at its level | Operations, QA | **G3** per change |
+| 4 | [Operations](/aidlc-framework/roles/operations/) | All tickets are merged | The release candidate (manifest, flags, rollbacks) | QA | entry criteria |
+| 4 | [QA](/aidlc-framework/roles/qa/) | The RC is collected | Assurance, results, defects, the readiness recommendation | Product Owner, Operations | **G4** |
+| 4 | [Operations](/aidlc-framework/roles/operations/) | G4 is approved | Release plan, rehearsed rollback, the validated preview ring | Release approver | **G5**, then the release |
+| 5 | [Operations](/aidlc-framework/roles/operations/) + [Product Owner](/aidlc-framework/roles/product-owner/) | The release is in production | Post-incident reviews, rules, doc updates, ranked backlog items with evidence | Product Owner | the next intent |
 
 ```text
  PO ──G1──▶ Architect ┐
@@ -52,10 +52,10 @@ each page as "when you wear this hat".
 - **`/aidlc NNN`** tells anyone, at any time, where the feature is, who holds it and what is next.
 
 <CardGrid>
-  <LinkCard title="Product Owner" href="/roles/product-owner/" description="Intent → G1; priorities in Curate." />
-  <LinkCard title="Architect" href="/roles/architect/" description="Decisions, contracts, specs, plan → G2." />
-  <LinkCard title="Designer" href="/roles/designer/" description="Screens traced to criteria → G2; design review at Launch." />
-  <LinkCard title="Developer" href="/roles/developer/" description="Ticket → plan → tests first → build → review → G3." />
-  <LinkCard title="QA" href="/roles/qa/" description="Test plan and cases → G2; assurance and readiness → G4." />
-  <LinkCard title="Operations" href="/roles/operations/" description="RC, release, rollback → G5; Curate after." />
+  <LinkCard title="Product Owner" href="/aidlc-framework/roles/product-owner/" description="Intent → G1; priorities in Curate." />
+  <LinkCard title="Architect" href="/aidlc-framework/roles/architect/" description="Decisions, contracts, specs, plan → G2." />
+  <LinkCard title="Designer" href="/aidlc-framework/roles/designer/" description="Screens traced to criteria → G2; design review at Launch." />
+  <LinkCard title="Developer" href="/aidlc-framework/roles/developer/" description="Ticket → plan → tests first → build → review → G3." />
+  <LinkCard title="QA" href="/aidlc-framework/roles/qa/" description="Test plan and cases → G2; assurance and readiness → G4." />
+  <LinkCard title="Operations" href="/aidlc-framework/roles/operations/" description="RC, release, rollback → G5; Curate after." />
 </CardGrid>

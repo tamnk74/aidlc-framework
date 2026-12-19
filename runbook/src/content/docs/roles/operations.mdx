@@ -10,11 +10,11 @@ also own incidents, the learn loop, the instruction file and the docs. **You pre
 decides. **Persona:** `aidlc-ops-agent`. The `aidlc-triage-agent` sub-agent helps in an incident. **Role
 guide:** `aidlc/knowledge/roles/operations.md`.
 
-Kestrel's reading:
+Read the release in your project's terms (`[[environments]]` in `aidlc/config.toml`). By default:
 
 - **the candidate** is the feature branch;
-- **the canary** is your preview on 7421;
-- **production** is your 7420 instance after the fast-forward merge;
+- **the canary** is a preview instance a person starts from it;
+- **production** is the release itself, after the merge the owner asks for;
 - an optional **`v*` tag** builds the image.
 
 ## Part 1, Launch: you start when
@@ -33,35 +33,35 @@ AI deploy path.
 2. **Wait for G4.** QA's recommendation and the PO's decision.
 3. **Pipeline and container**, when the release changes them: `/aidlc-pipeline <ci|release|docker|compose>
    <change>`. A person reads it before it takes effect.
-4. **Data steps.** Run `/aidlc-migration NNN` for `KESTREL_*_FILE` state, flag names and the volume: expand,
+4. **Data steps.** Run `/aidlc-migration NNN` for persistent state (a database, a state file, a volume) and flag names: expand,
    backfill, switch, contract. An irreversible step needs a backup, a rehearsal and a person's decision.
 5. **Release plan.** Run `/aidlc-release-plan NNN`. It names what ships behind which flag, the rings, the
    signals to widen or roll back, and who pulls the trigger. Add the runbook entries with
    `aidlc-incident-response`.
 6. **Rehearse the rollback.** Run `/aidlc-rollback NNN rehearse`. The revert runs in a throwaway worktree with
    the tests, and must give back the base.
-7. **Preview ring.** Run `/aidlc-rollout NNN preview`. You restart 7421 yourself, then
-   `/aidlc-smoke 7421 NNN preview`.
+7. **Preview ring.** Run `/aidlc-rollout NNN preview`. A person starts the preview, then
+   `/aidlc-smoke <port> NNN preview`.
 
 </Steps>
 
 ## Hand-off: G5 Deployment Approval
 
-Run `/aidlc-gate G5 NNN`. The release approver decides. Then the owner asks for the fast-forward merge ("merge it
-into main"), restarts 7420 themselves, and you validate: `/aidlc-rollout NNN main`, then
-`/aidlc-smoke 7420 NNN main`. Close Launch with `/aidlc-launch-check NNN` and `/aidlc-flags NNN`. Every flag that
+Run `/aidlc-gate G5 NNN`. The release approver decides. Then the owner asks for the merge ("merge it
+into main"), releases it themselves, and you validate: `/aidlc-rollout NNN main`, then
+`/aidlc-smoke <port> NNN main`. Close Launch with `/aidlc-launch-check NNN` and `/aidlc-flags NNN`. Every flag that
 is fully on gets a removal ticket.
 
 ## Part 2, Curate: you start when
 
-The release is in production on your instance. Keep the logs in a file:
-`pnpm start --no-open 2>> ~/kestrel.log`. `/aidlc-curate` walks the loop.
+The release is in production. Keep the application's logs in a file
+(`<start command> 2>> ~/app.log`). `/aidlc-curate` walks the loop.
 
 <Steps>
 
-1. **Signals.** Run `/aidlc-dashboard --log ~/kestrel.log`, and `/aidlc-logs` for detail, against the saved
+1. **Signals.** Run `/aidlc-dashboard --log ~/app.log`, and `/aidlc-logs` for detail, against the saved
    baseline.
-2. **Incidents.** Follow [When something breaks](/operate/incidents/):
+2. **Incidents.** Follow [When something breaks](/aidlc-framework/operate/incidents/):
    - `/aidlc-triage` (read-only);
    - the owner mitigates;
    - `/aidlc-rca` (the owner accepts);
@@ -87,7 +87,7 @@ evidence. The **Product Owner** ranks them. The top item becomes `/aidlc-new <it
 at Analyze.
 
 <Aside type="caution" title="AI prepares, people deploy (R9)">
-Claude never merges, pushes, tags, restarts your 7420 or 7421 instance, runs a mitigation or reverts on `main`.
+Claude never merges, pushes, tags, deploys, restarts an instance, runs a mitigation or reverts on the default branch.
 It writes the command; you run it. It never records an approval, an accepted root cause or an `active` rule
 you did not state (R4). It never copies log values (names, paths, tokens) into a record.
 </Aside>

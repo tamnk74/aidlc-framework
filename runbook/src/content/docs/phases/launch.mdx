@@ -19,10 +19,10 @@ person read, a Release Plan with a rehearsed rollback, and a recorded validation
 <PhaseCriteria phase={4} />
 
 <Aside>
-Kestrel has no hosted environment. The **release candidate** is the feature branch; the **canary** is your
-preview instance on 7421; **production** is your 7420 instance after the fast-forward merge you ask for, then
-optionally a `v*` tag that builds and scans the image. Claude never merges unasked, pushes, tags or restarts
-your instances (R9): you run every ring.
+What a release is here is yours to define in `[[environments]]` in `aidlc/config.toml`. By default the **release
+candidate** is the feature branch, a **preview ring** is an instance you start from it, and the **main ring** is
+the release itself after the merge you ask for, then optionally a `v*` tag that builds and scans the image.
+Claude never merges unasked, pushes, tags, deploys or restarts anything (R9): you run every ring.
 </Aside>
 
 ## Procedure
@@ -31,25 +31,25 @@ your instances (R9): you run every ring.
 
 1. **Collect the merged work.** `/aidlc-rc 003`: the manifest of commits and tickets with their tiers, flags
    and rollbacks, the draft release notes, and the entry criteria.
-2. **Verify the integrated build.** `/aidlc-assure 003`: the full suite on the RC (init, k3s, e2e, scans), a
+2. **Verify the integrated build.** `/aidlc-assure 003`: the full suite on the RC (the commands in `[commands]`, scans), a
    mutation re-check on the touched safety guards, and a fresh-context critic. Each gap becomes one new test;
    a failing one is a defect for Develop.
 3. **Test and decide.** QA runs the designed test cases (`/aidlc-launch 003 test`), the Designer compares the
    running product with the screens, then **G4**: `/aidlc-gate G4 003`.
-4. **Plan data and infrastructure steps.** `/aidlc-migration 003` for state-file changes (expand → contract),
+4. **Plan data and infrastructure steps.** `/aidlc-migration 003` for data and state changes (expand → contract),
    `/aidlc-pipeline` for CI or container changes, which you read before they take effect.
 5. **Write the Release Plan and rehearse the rollback.** `/aidlc-release-plan 003` (rings, signals, who pulls
    the trigger), `/aidlc-rollback 003 rehearse` (the revert, tested in a throwaway worktree).
-6. **Preview ring.** You restart 7421 on the RC; `/aidlc-smoke 7421 003 preview`. Then **G5**:
-   `/aidlc-gate G5 003`, and you say "merge it into main".
-7. **Main ring.** You restart 7420; `/aidlc-smoke 7420 003 main`. Then `/aidlc-launch-check 003` and
+6. **Preview ring.** You start a preview from the RC; `/aidlc-smoke <port> 003 preview`. Then **G5**:
+   `/aidlc-gate G5 003`, and you ask for the merge.
+7. **Main ring.** After the merge you ask for, you release it; `/aidlc-smoke <port> 003 main`. Then `/aidlc-launch-check 003` and
    `/aidlc-flags 003`: a removal ticket for every flag that is fully on.
 
 </Steps>
 
 <Aside type="caution">
-The smoke token stays in your terminal: `export KESTREL_SMOKE_TOKEN=...` before Claude runs `/aidlc-smoke`, or
-run it yourself. Never paste it into the conversation.
+The smoke token stays in your terminal: export it in your own terminal (the variable named in `[smoke]`, `SMOKE_TOKEN` by default) before Claude runs
+`/aidlc-smoke`, or run it yourself. Never paste it into the conversation.
 </Aside>
 
 **Measure:** `/aidlc-metrics` gives deployment frequency, change failure rate, mutation score and cycle time.

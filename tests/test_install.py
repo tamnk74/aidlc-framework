@@ -22,7 +22,7 @@ class Installer(unittest.TestCase):
         self.tmp = tempfile.mkdtemp(prefix="aidlc-install-")
         self.addCleanup(shutil.rmtree, self.tmp)
         self.pkg = os.path.join(self.tmp, "pkg")
-        top = lambda d, names: {".git", "tests"} & set(names) if d == PKG else set()
+        top = lambda d, names: {".git", "tests", "runbook"} & set(names) if d == PKG else set()
         shutil.copytree(PKG, self.pkg, ignore=lambda d, n: top(d, n) | {x for x in n if x == "__pycache__"})
         self.proj = os.path.join(self.tmp, "shop")
         os.makedirs(os.path.join(self.proj, "src"))
@@ -222,13 +222,14 @@ class Generic(unittest.TestCase):
                          "gcloud|Google Cloud|Cloud Run|Cloud SQL", re.I)
         hits = []
         for d, dirs, files in os.walk(PKG):
-            dirs[:] = [x for x in dirs if x not in (".git", "__pycache__")]
+            dirs[:] = [x for x in dirs if x not in (".git", "__pycache__", "node_modules", "dist", ".astro", "generated")]
             for f in files:
                 p = os.path.join(d, f)
                 if os.path.relpath(p, PKG) == os.path.join("tests", "test_install.py") or f == "learned-rules.md":
                     continue
                 try:
-                    text = open(p, encoding="utf-8").read()
+                    with open(p, encoding="utf-8") as fh:
+                        text = fh.read()
                 except UnicodeDecodeError:
                     continue
                 for i, ln in enumerate(text.splitlines(), 1):

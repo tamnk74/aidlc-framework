@@ -12,8 +12,8 @@ import { Steps, Aside } from '@astrojs/starlight/components';
 **Roles:** Operations with the Product Owner; the read-only triage agent helps in an incident. **Ends at:**
 backlog items with evidence, and the next intent, which starts the next G1.
 
-Kestrel has no hosted service. The signals are your own instance's logs, the defects you report and the repo's
-history. Keep the logs in a file: `pnpm start --no-open 2>> ~/kestrel.log`. Records across features live in
+The signals are the application's logs, the defects you report and the repo's history. Keep the logs in a file
+(`<start command> 2>> ~/app.log`, or your platform's log export). Records across features live in
 `aidlc/curate/`.
 
 <PhaseCriteria phase={5} />
@@ -24,13 +24,13 @@ history. Keep the logs in a file: `pnpm start --no-open 2>> ~/kestrel.log`. Reco
 
 <Steps>
 
-1. **Signals** – `/aidlc-dashboard --log ~/kestrel.log`: log anomalies against the baseline, delivery,
+1. **Signals** – `/aidlc-dashboard --log ~/app.log`: log anomalies against the baseline, delivery,
    bug escape, the learn loop, debt and the exit checks, on one page. On a normal day, save the baseline with
    `log_scan.py --save-baseline`.
-2. **Triage (read-only)** – when something breaks: `/aidlc-triage ~/kestrel.log <time> "<symptom>"`. The
+2. **Triage (read-only)** – when something breaks: `/aidlc-triage ~/app.log <time> "<symptom>"`. The
    triage agent compares the logs before and after, ranks the recent commits behind the failing routes, and
    lists the mitigations.
-3. **Mitigate (you)** – flag off, `git revert <sha>`, the previous image, or restart with `--read-only`.
+3. **Mitigate (you)** – flag off, `git revert <sha>`, the previous release, or a safer mode if the project has one.
    Restore service first. The AI never runs it.
 4. **Root cause** – `/aidlc-rca`: the agent traces the cause to a line, a commit and the missing check. You
    accept or reject it; only your words write `Root cause accepted by:`.
@@ -58,8 +58,8 @@ history. Keep the logs in a file: `pnpm start --no-open 2>> ~/kestrel.log`. Reco
 - **Cycle time**: ticket to `main`, with defect fixes as the slow tail.
 - **Agent share**: of deploys and of failed deploys.
 
-Kestrel calls no AI model, so there is no model behaviour to monitor in the product. The AI writing Kestrel is
-measured through the AI section of each post-incident review and through `/aidlc-audit`.
+The AI that writes your code is measured through the AI section of each post-incident review and through
+`/aidlc-audit`.
 </Aside>
 
 ## Commands and skills

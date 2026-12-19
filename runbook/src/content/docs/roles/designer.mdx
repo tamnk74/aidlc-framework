@@ -7,7 +7,7 @@ import { Steps, Aside } from '@astrojs/starlight/components';
 
 **You own** the screens and whether the built product matches them. **You approve** G2 for a UI. **Persona:**
 `aidlc-designer-agent`. **Role guide:** `aidlc/knowledge/roles/designer.md`. **Design system:**
-`src/web/tokens.css`. There is no Figma file, so the `design-hub-*` skills are skipped.
+the project's design tokens. If the project has no Figma file, the `design-hub-*` skills are skipped.
 
 ## You start when
 
@@ -19,11 +19,11 @@ parallel with the Architect and QA.
 <Steps>
 
 1. **Design brief.** Run `/aidlc-ideate NNN design`. It starts with `aidlc-design-brief`: personas, key
-   journeys, and constraints from the NFRs (accessibility, the console's density, keyboard use).
+   journeys, and constraints from the NFRs (accessibility, devices, density, keyboard use).
 2. **Prototype**, only when a question needs a real try: `/aidlc-prototype NNN <the question>`. Two or three
    throwaway variants side by side. Record what you learned with `/aidlc-prototype NNN P-nn findings <notes>`.
 3. **Screen specs.** `aidlc-screen-specs`: flows, a screen inventory, and every state. Include loading, empty,
-   error, read-only, production warning and the typed-name confirm.
+   error and every state the project's safety rules require (for example a warning or a confirmation step).
 4. **HTML designs.** `aidlc-html-design`: one file per screen, using the tokens. Each element carries
    `data-ac` with the criterion it serves.
 5. **Trace.** `aidlc-design-traceability` in design mode. Every criterion maps to a screen element, and the
@@ -33,8 +33,7 @@ parallel with the Architect and QA.
 
 ## Your stops
 
-The person picks between prototype variants and accepts the screen specs. A safety cue cannot be designed away:
-the production warning, the typed name, a hidden Secret value.
+The person picks between prototype variants and accepts the screen specs. A safety cue cannot be designed away: a warning, a confirmation step or a hidden secret that the project's rules require.
 
 ## Hand-off check
 
@@ -48,8 +47,8 @@ to the **Architect**, who reads them for contracts, to **QA**, who writes cases 
 
 ## You come back: Launch design review
 
-After QA has the build running, run `aidlc-design-traceability` in verify mode on the running app (`pnpm start`
-on a free port, never your 7420 or 7421 instance). Each screen and state gets MATCH or MISMATCH, recorded in
+After QA has the build running, run `aidlc-design-traceability` in verify mode on the running app (started
+on a free port, never an instance someone else is using). Each screen and state gets MATCH or MISMATCH, recorded in
 `qa/design-review.md`. A mismatch that breaks a criterion becomes a defect, and QA logs it. Your verdict feeds
 G4.
 

@@ -86,7 +86,7 @@ to **QA**, who assures it.
 - Debt items you are given come through the backlog, never as "only cleanup" without a ticket.
 
 <Aside type="caution">
-Every cluster write goes through `guardWrite`/`guardDelete`, and every Google Cloud write through
-`guardCloudWrite`, with the typed name validated server-side and input validated with `zod`. Never show a Secret
-value. Tests never touch real clusters, Google Cloud or your own state files.
+Follow the safety rules in the project's instruction file (Forbidden and Mandated): they name the guards every
+write must go through and what must never be shown or touched. A change to one of those rules is a Tier 3
+change. Tests never touch real production systems or a person's own state files.
 </Aside>

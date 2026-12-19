@@ -10,8 +10,10 @@ description: Adding or changing a skill or command, and keeping the runbook, hub
 2. Name it in `references/skill-map.md` and in `framework.md` (section 2 for its phase, section 6 for its role).
 3. If it has a checker, add tests next to the others in `.claude/skills/aidlc-workflow-status/tests/`, and
    wire it into the gate it is evidence for in `aidlc_gate.py`.
-4. Run `python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_doctor.py --scope framework` and `./init.sh`.
+4. Run `python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_doctor.py --scope framework` and the project's checks.
 5. List it in `docs/aidlc/COMMANDS.md`.
+6. In the framework repository, framework files live under `framework/` and the installed copies under
+   `.claude/`; edit the source and run `install.py upgrade` in each project.
 
 ## Add a command
 
@@ -38,7 +40,7 @@ Curate feeds the framework itself:
 
 - learned review rules (`LR-n`, with `evals/`) in `.claude/skills/aidlc-code-review/references/learned-rules.md`;
 - skills made with `/aidlc-skillify`, which carry a `Learned from:` line and `evals/`;
-- lines in `CLAUDE.md` from `/aidlc-instructions review`, recorded in `docs/aidlc/instruction-reviews.md`.
+- lines in the instruction file from `/aidlc-instructions review`, recorded in `docs/aidlc/instruction-reviews.md`.
 
 Re-run `rule_eval.py` and `learn_metrics.py` after any change to them.
 

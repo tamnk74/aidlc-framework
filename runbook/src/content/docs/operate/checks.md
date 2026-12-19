@@ -3,17 +3,19 @@ title: Checks
 description: Every check you can run, what it answers, and when to run it.
 ---
 
-## Kestrel
+## Your project
+
+The commands your project runs are the ones in `[commands]` in `aidlc/config.toml` (build, test, lint, typecheck,
+coverage, and e2e where you have them). Read them with `aidlc_config.py show`. `/aidlc-adopt` fills them in.
 
 | Command | Answers | Run it |
 |---|---|---|
-| `./init.sh` | The baseline: install, `pnpm repo:check`, lint, typecheck, unit tests with coverage | Before every commit |
-| `pnpm repo:check [--scans]` | Tier 3 owners, coverage floors, AI-DLC config, framework, specs, knowledge hub; `--scans` adds gitleaks and `pnpm audit` | Before a merge |
-| `pnpm test:int` | Integration tests against a disposable k3s cluster in Docker | When the change touches the cluster |
-| `pnpm e2e` | playwright-bdd scenarios against k3s and the fake Google API | When the change touches the browser flow |
-| `/kestrel-verify` | The Definition of Done on the branch, ending in Ready or Not ready | Before G3, and before asking for the merge |
+| `[commands]` build, lint, typecheck, test, coverage | Does the project still build and pass its own checks? | Before every commit |
+| `[commands]` e2e and any integration command | Does the change work across components? | When the change touches them |
+| `/aidlc-develop-check NNN T-nnn` | Every Phase 3 checker, then the G3 pack | Before G3 |
+| `/aidlc-launch-check NNN` | The Launch exit criteria | Before closing Launch |
 
-Tests never touch real clusters, real Google Cloud or your own state files.
+Tests should never touch real production systems or a person's own state files.
 
 ## AI-DLC
 
@@ -26,13 +28,13 @@ Tests never touch real clusters, real Google Cloud or your own state files.
 | `python3 $S/aidlc_trace.py --root 003 [--gaps-only] [--id US-004.2]` | Is every criterion and NFR covered end to end? What cites one ID? |
 | `python3 $S/aidlc_doctor.py [--scope framework\|specs\|all]` | Are the framework files and the specs consistent? |
 | `python3 $S/aidlc_metrics.py` | How did the cycles go, in numbers? |
-| `python3 .claude/skills/aidlc-delivery-metrics/scripts/curate_dashboard.py [--log ~/kestrel.log] --check` | The Curate exit criteria: post-incident reviews, learned rules, instruction file, docs; `--write` saves the dashboard |
+| `python3 .claude/skills/aidlc-delivery-metrics/scripts/curate_dashboard.py [--log ~/app.log] --check` | The Curate exit criteria: post-incident reviews, learned rules, instruction file, docs; `--write` saves the dashboard |
 | `python3 .claude/skills/aidlc-learn-loop/scripts/rule_eval.py --diff main` | Does this branch break a learned review rule? Active rules fail, proposed ones warn |
-| `python3 .claude/skills/aidlc-living-docs/scripts/doc_drift.py --base main` | Do README, docs and this runbook still match the code? |
+| `python3 .claude/skills/aidlc-living-docs/scripts/doc_drift.py --base main` | Do README and the docs still match the code? (configure `[docs]` first) |
 | `python3 .claude/skills/aidlc-instruction-review/scripts/instruction_check.py` | Does everything `CLAUDE.md` cites still exist? Is its review due? |
 | `python3 .claude/skills/aidlc-knowledge-hub/scripts/kb_build.py check` | Is the knowledge hub current? (`build` regenerates it) |
 
-Each skill has its own checker: see [Checkers](/reference/checkers/).
+Each skill has its own checker: see [Checkers](/aidlc-framework/reference/checkers/).
 
 ## The framework's own tests
 

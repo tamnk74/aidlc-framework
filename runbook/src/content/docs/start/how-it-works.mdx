@@ -1,12 +1,12 @@
 ---
 title: How it works
-description: The pieces of AI-DLC in Kestrel, who does what, and the rules that never bend.
+description: The pieces of AI-DLC in your project, who does what, and the rules that never bend.
 ---
 
 import LaneTable from '../../../components/LaneTable.astro';
 import { FileTree, Aside } from '@astrojs/starlight/components';
 
-AI-DLC is a spec-driven way of working (ADR-0009): nothing is built until it has been written down,
+AI-DLC is a spec-driven way of working: nothing is built until it has been written down,
 checked and approved. Claude Code does the writing and checking. A person makes every decision.
 
 ## The pieces
@@ -17,12 +17,12 @@ checked and approved. Claude Code does the writing and checking. A person makes 
 | Skills | `.claude/skills/` | The method for one kind of work (write test cases, design a contract), with its own checker script. |
 | Personas | `.claude/agents/` | The role Claude adopts for a step: PO, Designer, Architect, Developer, QA, Ops; plus read-only reviewers that run in a fresh context. |
 | Specs | `aidlc/specs/NNN-slug/` | One folder per feature: everything written for it, and its gate log. |
-| System truth | `aidlc/specs/system/`, `aidlc/knowledge/` | ADRs, glossary, architecture; the knowledge hub, partly generated from the code. |
+| System truth | `aidlc/specs/system/`, `aidlc/knowledge/` | ADRs, glossary, architecture; the knowledge hub, which can be generated from the code. |
 | Configuration | `aidlc/config.toml` | Commands, people, QA thresholds. Read with `aidlc_config.py show`. |
 | Rulebook | `.claude/skills/aidlc-workflow-status/references/framework.md` | Phases, gates, IDs, rules R1-R12, lanes. |
 
 <FileTree>
-- aidlc/specs/003-node-pool-view/
+- aidlc/specs/003-order-refunds/
   - gates.md the gate log, one row per decision
   - inception/ Analyze: sources, requirements, stories, units, requirements-brief.md
   - design/ Ideate design track: brief, prototypes, screens
@@ -36,29 +36,30 @@ checked and approved. Claude Code does the writing and checking. A person makes 
 
 ## Who does what
 
-Kestrel has one user, so one person holds every approving role. The roles still exist: Claude asks for
-each gate separately, as the role it names.
+In a one-person project the owner holds every approving role. The roles still exist, and each gate is still asked
+for one at a time: Claude asks for each gate separately, as the role it names. Who holds each role is set in
+`[people]` in `aidlc/config.toml`.
 
-| Role | Approves | Here |
+| Role | Approves | `[people]` key |
 |---|---|---|
-| Product Owner | G1, G2, G4 | the repo owner |
-| Architect | G2 | the repo owner |
-| QA lead | G2, G4 | the repo owner |
-| Design lead | G2 for a UI | the repo owner |
-| Release approver | G5 (the merge to main) | the repo owner |
+| Product Owner | G1, G2, G4 | `product_owner` |
+| Architect | G2 | `architect` |
+| QA lead | G2, G4 | `qa_lead` |
+| Design lead | G2 for a UI | `design_lead` |
+| Release approver | G5 (the release) | `release_approver` |
 
-Each role's workflow, from where it starts to what it hands over: [Roles and hand-offs](/roles/).
+Each role's workflow, from where it starts to what it hands over: [Roles and hand-offs](/aidlc-framework/roles/).
 
 <Aside type="caution" title="The rules that never bend">
 - **R4 People approve.** Claude never writes a gate row, a `Validated` status, an `accepted` ADR or a GO
   it did not hear from you, by name, in the conversation.
 - **R8 Never weaken a test to go green.** A wrong test goes back to its owner.
-- **R9 AI prepares, people deploy.** Claude never merges to main, pushes or tags.
-- **Kestrel's safety contract** (`.claude/CLAUDE.md`, Forbidden and Mandated) is checked in every phase:
-  no Secret values shown, writes only through the guards with the typed name, `--read-only` wins.
+- **R9 AI prepares, people deploy.** Claude never merges, pushes or tags.
+- **The project's safety rules** (the Forbidden and Mandated sections of its instruction file, `.claude/CLAUDE.md`)
+  are checked in every phase. `/aidlc-adopt` is where you write them down.
 </Aside>
 
-All twelve rules: [Rules R1-R12](/reference/rules/).
+All twelve rules: [Rules R1-R12](/aidlc-framework/reference/rules/).
 
 ## Lanes: use only what the change needs
 

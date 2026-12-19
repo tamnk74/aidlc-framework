@@ -1,10 +1,13 @@
 ---
-title: Kestrel AI-DLC runbook
-description: How to take a change in Kestrel from an idea to main with the AI-DLC spec-driven workflow.
+title: AI-DLC runbook
+description: How to install the AI-DLC framework in a project and take a change from an idea to your default branch with the spec-driven workflow.
 template: splash
 hero:
-  tagline: Take a change from an idea to a commit on main, one phase and one gate at a time. Claude does the work; you make every decision.
+  tagline: Take a change from an idea to a commit on your default branch, one phase and one gate at a time. Claude does the work; you make every decision.
   actions:
+    - text: Install the framework
+      link: install/
+      icon: down-caret
     - text: Run your first feature
       link: start/first-feature/
       icon: right-arrow
@@ -14,6 +17,18 @@ hero:
 ---
 
 import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+## First run
+
+Install the framework into a project, tell it about the project, then start a feature:
+
+```sh
+git clone https://github.com/tamnk74/aidlc-framework.git ~/aidlc-framework
+python3 ~/aidlc-framework/install.py install /path/to/your/project --ci
+```
+
+Then open the project in Claude Code and type `/aidlc-adopt`, and after it `/aidlc-new <intent>`. The
+[Install](install/) section has the details.
 
 ## The cycle
 
@@ -33,7 +48,7 @@ Every change runs through five phases. Each one ends at a gate that a person app
     [Run it](phases/develop/)
   </Card>
   <Card title="4 Launch → G4, G5" icon="rocket">
-    Prove the build meets the spec, then the owner asks for the merge to main. [Run it](phases/launch/)
+    Prove the build meets the spec, then the release approver asks for the merge. [Run it](phases/launch/)
   </Card>
   <Card title="5 Curate → next intent" icon="seti:pipeline">
     Run the release and learn from it: incidents, rules and skills with evals, living docs, debt. Then feed the next intent. [Run it](phases/curate/)

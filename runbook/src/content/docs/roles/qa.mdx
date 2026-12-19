@@ -22,12 +22,12 @@ contracts as they appear.
 1. **Test plan.** Run `/aidlc-ideate NNN test`. It starts with `aidlc-test-strategy` and covers:
    - test levels per component;
    - how each NFR is verified;
-   - environments: the k3s cluster and the fake Google API, never real ones;
+   - environments: test environments and fakes, never real production systems;
    - entry and exit criteria with numbers;
    - the severity scale.
 2. **Test cases.** `aidlc-test-case-design` writes positive, negative, boundary, security and accessibility
-   cases, each `TC-nnn` traced to the criterion or NFR it proves. Include the guards: `--read-only`, production
-   contexts, the typed name, hidden Secret values.
+   cases, each `TC-nnn` traced to the criterion or NFR it proves. Include the project's safety rules: each
+   Forbidden and Mandated rule gets a case.
 3. **Independent check.** The QA independent agent reviews the cases against the criteria with no knowledge of
    how they were written.
 
@@ -42,8 +42,8 @@ Operations has collected the release candidate (`/aidlc-rc NNN`). Every PR is me
 
 <Steps>
 
-1. **Assure the RC.** Run `/aidlc-assure NNN`. It runs the full suite on the checked-out RC (init, k3s int, e2e,
-   scans) and the mutation re-check on touched critical modules. Then a fresh-context release critic lists what
+1. **Assure the RC.** Run `/aidlc-assure NNN`. It runs the full suite on the checked-out RC (the commands in
+   `[commands]`, scans) and the mutation re-check on touched critical modules. Then a fresh-context release critic lists what
    no test proves. Each gap becomes one test written by someone else: failing, it becomes a `DEF` for the
    Developer; passing, it is kept.
 2. **Execute the cases.** Run `aidlc-test-execution` with `/aidlc-launch NNN test`. Map automated results to

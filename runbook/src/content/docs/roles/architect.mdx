@@ -25,9 +25,9 @@ Product Owner. Check with `/aidlc NNN`.
    someone could reasonably reverse.
 4. **Architecture**, only when the system's shape changes: `/aidlc-ideate NNN architecture`. Otherwise the
    design note is enough. Add diagrams from the real code with `/aidlc-diagram NNN <kind>`.
-5. **Contracts, per unit.** Run `/aidlc-contract NNN UOW-n`. Each route gets its method, path, `zod` schema,
-   response, error codes and a sample. Kestrel's guard, the typed `confirm` name and `isProduction` are part of
-   the contract.
+5. **Contracts, per unit.** Run `/aidlc-contract NNN UOW-n`. Each route gets its method, path, request schema,
+   response, error codes and a sample. The safety behaviour the project's rules require (its guards,
+   confirmations and production handling) is part of the contract.
 6. **Threat model**, when the feature adds a route, a WebSocket, a write or a Tier 3 path: the
    `aidlc-threat-model` skill. Each `TM-nnn` has a mitigation proved by a test case or task.
 7. **One spec per unit**, once its contract and test cases exist: `/aidlc-spec NNN UOW-n`.
@@ -42,7 +42,7 @@ Product Owner. Check with `/aidlc NNN`.
 - **Every `D-n` choice** is a person's. The critic's report is input, not a decision.
 - **A Forbidden or Mandated rule, or a Tier 3 path** (`docs/aidlc/risk-tiers.md`): a threat model at G2 and a
   line-by-line review at G3.
-- **A new Google Cloud write** beyond the two that exist needs the owner's explicit decision.
+- **A new write to an external system**, or anything the project's Forbidden rules rule out, needs the owner's explicit decision.
 
 ## Hand-off check
 
@@ -67,6 +67,6 @@ recorded by name. The frozen spec, contracts and tasks go to the **Developer**. 
   into the knowledge hub with `kb_build.py build`.
 
 <Aside type="caution">
-Reuse the existing structure: a new server module is `src/server/<area>/<name>.ts` with its `.test.ts`, a new
-view is `src/web/<Name>View.tsx`. Never design a route that skips `guardWrite` or `guardCloudWrite`.
+Reuse the existing structure and follow the layout the instruction file describes. Never design a route that
+skips a guard the project's Mandated rules require.
 </Aside>
