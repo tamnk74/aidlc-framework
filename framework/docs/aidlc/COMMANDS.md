@@ -1,6 +1,6 @@
-# AI-DLC commands for Kestrel
+# AI-DLC commands
 
-Every command you can type to drive AI-DLC in this repo, grouped by what you want to do.
+Every command you can type to drive AI-DLC in a project, grouped by what you want to do.
 Slash commands run inside Claude Code (`.claude/commands/`); scripts run in a terminal at the repo
 root with Python 3.11+. Each slash command stops at every gate and asks before the next step.
 `NNN` is a feature number (`001`) or its folder name (`001-pod-budgets`).
@@ -11,7 +11,6 @@ root with Python 3.11+. Each slash command stops at every gate and asks before t
 |---|---|
 | `/aidlc` | Every feature: phase, next step, its owner and the next gate (read-only) |
 | `/aidlc NNN` | One feature in detail: each step missing, draft or validated; stale artifacts; task drift |
-| `/kestrel-verify` | Kestrel's Definition of Done on the branch (`--fast`: baseline only, `--all`: force int and e2e, `--scans`: security scans), ending in Ready / Not ready |
 
 ## Start and advance work
 
@@ -60,9 +59,9 @@ order the guide's workflow runs them:
 | `/aidlc-decisions NNN` | 1 Read the brief, list the decisions | Every decision the brief leaves open, as `D-n` in `construction/design-note.md`, with what drives it and whether it is Tier 3 or needs an ADR |
 | `/aidlc-options NNN [D-n]` | 2 Generate alternatives | Two or three viable options per decision (trade-offs, failure modes, why each is rejected); a fresh-context critic argues against the favourite |
 | `/aidlc-adr NNN D-n <choice and why>` | 3 Choose and record | Writes the person's choice (`Chosen by:`) and the ADR, `proposed` until the Architect accepts it |
-| `/aidlc-prototype NNN <question>` | 4 Prototype where users are involved | Throwaway clickable variants side by side, `src/web/tokens.css` only, WCAG 2.2 AA; then `P-nn findings <notes>` records what users showed and what the PO decided |
+| `/aidlc-prototype NNN <question>` | 4 Prototype where users are involved | Throwaway clickable variants side by side, the project's design tokens only, WCAG 2.2 AA; then `P-nn findings <notes>` records what users showed and what the PO decided |
 | `/aidlc-diagram NNN\|system <kind> [subject]` | Architecture diagrams | Context, container, sequence, dataflow, state or ER in Mermaid, drawn from the code; new elements marked and traced |
-| `/aidlc-contract NNN [UOW-n]` | 5 Draft the contract | Domain model and `openapi.yaml` with Kestrel's fields (kind, zod schema, guard, `confirm`, error codes, production, Google scope, examples), for a human review before code |
+| `/aidlc-contract NNN [UOW-n]` | 5 Draft the contract | Domain model and `openapi.yaml` with the fields the project's contract rules require (operation kind, request schema, error codes, safety fields, examples), for a human review before code |
 | `/aidlc-spec NNN UOW-n` | 6 Write the spec | Goal, files, interfaces, criteria with test cases, safety rules, out of scope, done-when: buildable without a conversation |
 | `/aidlc-ideate-check NNN` | Validate against Analyze | Every Ideate checker, the end-to-end trace, and the critic looking for requirements not met, contradicted, invented or assumed |
 
@@ -92,20 +91,20 @@ Then `/aidlc-gate G3 NNN T-nnn`, and the merge when the person asks for it.
 ## Phase 4 Launch, one task at a time
 
 Launch carries merged work the last distance to users and hands over proof that the release is safe to run
-and safe to undo. Kestrel's reading: the release candidate (RC) is the feature branch; the canary is your
-preview instance on 7421; production is your 7420 instance after the fast-forward merge, then an optional
-`v*` tag that builds the image. Evidence lives in `operations/release/`. In the order the guide's workflow runs them:
+and safe to undo. The release candidate (RC) is the feature branch; the canary is a preview instance you run; production is
+the main branch after the merge, then an optional version tag that builds the image (the exact rings are
+the project's choice). Evidence lives in `operations/release/`. In the order the guide's workflow runs them:
 
 | Command | Guide step | What it does |
 |---|---|---|
 | `/aidlc-rc NNN` | 1 Collect the merged work | The manifest (commits, tickets, tiers, flags, rollbacks, G3 and reviews), draft release notes, rollout flags; checks the entry criteria |
-| `/aidlc-assure NNN` | 2 Verify the integrated build | Full suite on the checked-out RC (init, k3s int, e2e, scans), mutation re-check on touched critical modules, a fresh-context critic; each gap becomes one new test: failing → `DEF` for Develop, passing → kept |
-| `/aidlc-migration NNN` | 3 Plan data and infrastructure steps | `KESTREL_*_FILE` state, flag names, the volume: expand → backfill → switch → contract, reversible or irreversible (backup, rehearsal, a person's decision) |
-| `/aidlc-pipeline <ci\|release\|docker\|compose> <change>` | CI/CD and deployment scripts | Writes or optimizes a workflow, the Dockerfile or compose.yaml, least privilege, no AI deploy path; a person reads it before it takes effect |
+| `/aidlc-assure NNN` | 2 Verify the integrated build | Full suite on the checked-out RC (the project's check, integration and e2e commands, scans), mutation re-check on touched critical modules, a fresh-context critic; each gap becomes one new test: failing → `DEF` for Develop, passing → kept |
+| `/aidlc-migration NNN` | 3 Plan data and infrastructure steps | local state files, flag names, volumes and schemas: expand → backfill → switch → contract, reversible or irreversible (backup, rehearsal, a person's decision) |
+| `/aidlc-pipeline <ci\|release\|docker\|compose> <change>` | CI/CD and deployment scripts | Writes or optimizes a workflow, a Dockerfile or compose file, least privilege, no AI deploy path; a person reads it before it takes effect |
 | `/aidlc-release-plan NNN` | 4 Write the Release Plan | What ships behind which flag, the rings, the signals to widen or roll back, who pulls the trigger, the rollback path |
 | `/aidlc-rollback NNN [rehearse\|runbook]` | Rollback procedures | Reverts the release in a throwaway worktree and runs the tests on it; or writes the rollback runbook |
 | `/aidlc-rollout NNN [preview\|main\|image]` | 5 Release progressively | Ring by ring with a smoke check between; you restart each instance, merge and tag |
-| `/aidlc-smoke <port> [NNN ring]` | 6 Validate the release | Read-only smoke and health checks on an instance you started (UI, session, token and Host guards, routes, no secrets), recorded per ring |
+| `/aidlc-smoke <port> [NNN ring]` | 6 Validate the release | Read-only smoke and health checks on an instance you started (UI, authentication, routes, no secrets), recorded per ring |
 | `/aidlc-flags [NNN]` | Stale flags are debt | Rollout flags with owner, removal date and state; a removal ticket for each flag fully on |
 | `/aidlc-metrics [weeks]` | What to measure | Deployment frequency, change failure rate, mutation score, cycle time ticket to production |
 | `/aidlc-launch-check NNN` | Entry and exit criteria | Every Launch checker, then the G4 and G5 packs |
@@ -114,8 +113,8 @@ Then Curate, once the main ring is validated and the flag is fully on.
 
 ## Phase 5 Curate, one task at a time
 
-Curate runs the release, learns from it and feeds the next cycle. Kestrel's reading: there is no hosted
-service, so the signals are your own instance's logs (`pnpm start --no-open 2>> ~/kestrel.log`), the defects
+Curate runs the release, learns from it and feeds the next cycle. Where there is no hosted
+service, the signals are your own instance's logs, the defects
 you report and the repo's history; records across features live in `aidlc/curate/`. In the order of the
 guide's workflow:
 
@@ -124,7 +123,7 @@ guide's workflow:
 | `/aidlc-dashboard [--log file]` | Dashboards and alerts against the baseline | Every Curate signal on one page (`aidlc/curate/dashboard.md`): log anomalies, delivery, bug escape, learn loop, debt, exit checks |
 | `/aidlc-logs <file>` | Log analysis | Error rate, p95 and new codes per route against `aidlc/curate/baseline.json`; route templates and codes only, never values |
 | `/aidlc-triage <file> <time> "<symptom>"` | 1 An alert fires, the agent triages (read-only) | The triage agent ranks the recent commits behind the failing routes and lists mitigations; a draft in `aidlc/curate/triage/` |
-| (you) | 2 A human confirms and mitigates | Flag off, `git revert`, the previous image, or `--read-only`; you run it |
+| (you) | 2 A human confirms and mitigates | Flag off, `git revert`, the previous image, or switching the feature off; you run it |
 | `/aidlc-rca <triage\|PM>` | 3 Root cause: the agent traces, the human accepts | The cause at file:line with the commit and the missing check; `Root cause accepted by:` only on your words |
 | `/aidlc-fix <DEF>` | 4 The fix goes through the normal pipeline | Bug-fix lane: failing test first, review at its tier, Launch |
 | `/aidlc-pir <PM\|NNN>` | 5 Post-incident review with the AI checklist | Which agent, which model, what review missed, what a human verified; typed actions; `pir_check.py` |
@@ -145,10 +144,10 @@ one becomes `/aidlc-new <item>`: back to Analyze.
 | Command | What it does |
 |---|---|
 | `/aidlc-gate G1 NNN` | Requirements signoff pack (Product Owner) |
-| `/aidlc-gate G2 NNN [UOW-n]` | Spec freeze pack: decisions, contracts (with Kestrel's safety fields), unit specs, diagrams, prototypes, test cases, tasks, threats, design trace (Architect, PO, QA lead, Design lead for UI) |
+| `/aidlc-gate G2 NNN [UOW-n]` | Spec freeze pack: decisions, contracts (with the project's safety fields), unit specs, diagrams, prototypes, test cases, tasks, threats, design trace (Architect, PO, QA lead, Design lead for UI) |
 | `/aidlc-gate G3 NNN [T-nnn, PR]` | Code review pack: ticket, plan approved before code, tests first at each level, size cap and trailers, review at the tier, mutation gate (Tier 3), diff guard, criteria covered by tests (a person who did not write it) |
 | `/aidlc-gate G4 NNN` | Release readiness pack (PO, QA lead): the manifest, full suite on this RC, mutation re-check, gaps closed, the QA recommendation |
-| `/aidlc-gate G5 NNN` | Deployment approval pack; in Kestrel, the owner asking for the merge: pipeline least-privilege and read by a person, data steps, rollback rehearsed on this RC, preview ring validated |
+| `/aidlc-gate G5 NNN` | Deployment approval pack (in a one-person project, the owner asking for the merge): pipeline least-privilege and read by a person, data steps, rollback rehearsed on this RC, preview ring validated |
 
 A gate row is written in `gates.md` only when the named person says they approve (R4).
 
@@ -158,7 +157,7 @@ The framework installs into any project from the `aidlc-framework` package (its 
 
 | Command | What it does |
 |---|---|
-| `/aidlc-adopt [scan]` | Scan for what still describes Kestrel (the project it was written in) and retarget the wording, risk tiers, commands and Kestrel-shaped checkers to this project, file by file |
+| `/aidlc-adopt [scan]` | Scan for wording, risk tiers, commands and checkers that do not yet match this project and retarget them, file by file |
 
 ## Skills you can ask for by name
 
@@ -169,12 +168,12 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 | 1 Analyze | `aidlc-requirements-extraction`, `aidlc-research-synthesis`, `aidlc-requirements-analysis`, `aidlc-risk-identification`, `aidlc-gap-analysis`, `aidlc-question-sweep`, `aidlc-stakeholder-validation`, `aidlc-requirements-brief` |
 | 2 Ideate, decisions | `aidlc-design-decisions` (with the `aidlc-design-critic-agent` sub-agent), `aidlc-adr-records` |
 | 2 Ideate, design | `aidlc-design-brief`, `aidlc-prototype`, `aidlc-screen-specs`, `aidlc-html-design`, `aidlc-design-traceability`; `design-hub-tokens`, `design-hub-html-builder`, `design-hub-review`, `design-hub-figma-sync` (only with a design system) |
-| 2 Ideate, architecture | `aidlc-architecture-design`, `aidlc-diagrams`, `aidlc-domain-api-design` with `kestrel-route-contract`, `aidlc-threat-model` |
+| 2 Ideate, architecture | `aidlc-architecture-design`, `aidlc-diagrams`, `aidlc-domain-api-design` (plus the project's contract check, if its profile provides one), `aidlc-threat-model` |
 | 2 Ideate, spec, test and plan | `aidlc-agent-spec`, `aidlc-test-strategy`, `aidlc-test-case-design`, `aidlc-task-breakdown` |
 | 3 Develop | `aidlc-ticket-contract`, `aidlc-task-plan`, `aidlc-tdd-acceptance`, `aidlc-agent-run`, `aidlc-task-implementation`, `aidlc-code-review`, `aidlc-mutation-gate`, `aidlc-tier-review`, `aidlc-delivery-report` |
 | 4 Launch | `aidlc-release-candidate`, `aidlc-release-assurance`, `aidlc-test-execution`, `aidlc-release-readiness`, `aidlc-pipeline-change`, `aidlc-state-migration`, `aidlc-observability-slo`, `aidlc-deployment-plan`, `aidlc-release-validation`, `aidlc-delivery-metrics` |
 | 5 Curate | `aidlc-log-analysis`, `aidlc-incident-response` (with the `aidlc-triage-agent` sub-agent), `aidlc-learn-loop`, `aidlc-instruction-review`, `aidlc-living-docs`, `aidlc-tech-debt`, `aidlc-delivery-metrics`, `aidlc-observability-slo`, `aidlc-retrospective`, `aidlc-ops-feedback-loop` |
-| Any time | `aidlc-adopt` (after install), `aidlc-workflow-status` (orchestrator), `aidlc-change-request`, `aidlc-knowledge-hub`, `aidlc-audit`, `kestrel-verify` |
+| Any time | `aidlc-adopt` (after install), `aidlc-workflow-status` (orchestrator), `aidlc-change-request`, `aidlc-knowledge-hub`, `aidlc-audit` |
 
 ## The framework itself
 
@@ -217,7 +216,6 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 | `aidlc-diagrams/scripts/diagram_check.py <file.md>` | every file, route and ID a diagram names exists, or is marked `(new)` |
 | `aidlc-prototype/scripts/prototype_check.py <folder> --root NNN` | tokens only, basic accessibility, no network, two or more variants, a named question |
 | `aidlc-domain-api-design/scripts/openapi_check.py` | every API operation names its story (`x-story`) |
-| `kestrel-route-contract/scripts/route_contract_check.py <openapi.yaml>` | Kestrel's safety contract in the API: guards, `confirm`, known error codes, the two Google writes, examples |
 | `aidlc-agent-spec/scripts/spec_check.py --root NNN --unit UOW-n` | the spec is buildable: files exist or are new with tests, every criterion, chosen decisions, no open questions |
 | `aidlc-threat-model/scripts/threat_check.py` | every threat has a mitigation proven by a test case or task |
 | `aidlc-design-traceability/scripts/design_trace.py` | every criterion maps to a screen element (`data-ac`) |
@@ -228,7 +226,7 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 | `aidlc-pipeline-change/scripts/pipeline_check.py [--root NNN --base main]` | workflows, Dockerfile, compose: least privilege, no AI deploy path, pinned versions, non-root, 127.0.0.1, read-only mounts; changes read by a person |
 | `aidlc-state-migration/scripts/migration_check.py --root NNN` | data steps labelled, expand before contract, irreversible ones backed up, rehearsed and decided |
 | `aidlc-deployment-plan/scripts/rollback_rehearse.py --root NNN [--verify]` | the release's revert applies cleanly, gives back the base and passes the tests (in a throwaway worktree) |
-| `KESTREL_SMOKE_TOKEN=… aidlc-release-validation/scripts/smoke.py --url http://127.0.0.1:7421 [--root NNN --ring preview --record]` | read-only smoke and health checks on a running Kestrel |
+| `aidlc-release-validation/scripts/smoke.py --url <instance url> [--root NNN --ring preview --record]` | read-only smoke and health checks on a running instance (the token comes from an environment variable named in the script's usage) |
 | `aidlc-delivery-metrics/scripts/delivery_metrics.py [--weeks 12]` | deployment frequency, change failure rate, mutation score, cycle time, bug escape rate, defect fix time, agent share |
 | `aidlc-delivery-metrics/scripts/curate_dashboard.py [--log file] [--write] [--check]` | every Curate signal on one page; `--check`: the Curate exit criteria |
 | `aidlc-log-analysis/scripts/log_scan.py <log> [--since 24h] [--save-baseline]` | per-route error rate, p95 and codes against the baseline; anomalies |
@@ -256,15 +254,12 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 | `python3 $KB stale` | curated pages whose sources changed after they were reviewed |
 | `python3 $KB context --role po\|designer\|architect\|developer\|qa\|ops [--topic cloud] [--full]` | the reading path for a role |
 
-## Terminal: Kestrel checks
+## Terminal: the framework's own tests
 
 | Command | What it does |
 |---|---|
-| `./init.sh` | the baseline: install, `pnpm repo:check`, lint, typecheck, unit tests with coverage |
-| `pnpm repo:check [--scans]` | Tier 3 owners, coverage floors, AI-DLC config, framework, specs, knowledge hub; `--scans` adds gitleaks and `pnpm audit` |
-| `pnpm test:int`, `pnpm e2e` | integration on k3s, end-to-end scenarios |
 | `python3 .claude/skills/aidlc-workflow-status/tests/test_aidlc_scripts.py` | the orchestrator scripts' own tests |
 | `python3 .claude/skills/aidlc-workflow-status/tests/test_ideate_scripts.py` | the Phase 2 Ideate checkers' tests (needs PyYAML) |
 | `python3 .claude/skills/aidlc-workflow-status/tests/test_develop_scripts.py` | the Phase 3 Develop checkers' tests |
 | `python3 .claude/skills/aidlc-workflow-status/tests/test_launch_scripts.py` | the Phase 4 Launch checkers' tests |
-| `python3 .claude/skills/aidlc-knowledge-hub/tests/test_kb_build.py` | the knowledge hub's tests, including Kestrel's profile |
+| `python3 .claude/skills/aidlc-knowledge-hub/tests/test_kb_build.py` | the knowledge hub's tests |

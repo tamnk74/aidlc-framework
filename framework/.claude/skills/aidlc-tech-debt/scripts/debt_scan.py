@@ -4,16 +4,19 @@
 Usage: debt_scan.py [--days 90] [--top 25] [--out aidlc/curate/debt.md] [--format md|json]
 
 Signals (each item: what, where, evidence, points):
-  coverage   a src/server or src/shared file under 80% lines (coverage/coverage-summary.json, from
-             `pnpm test:coverage`; points grow with the gap)
-  no-test    a server module src/server/**/x.ts without its sibling x.test.ts (CLAUDE.md: test-alongside)
+  coverage   a file under the [debt] coverage_roots under 80% lines (coverage/coverage-summary.json, from the
+             project's coverage command; points grow with the gap)
+  no-test    a file under [debt] sibling_test_roots without its sibling test (x.ts -> x.test.ts; the
+             test suffix is [debt] test_suffix, default `.test`); skipped when sibling_test_roots is unset
   hotspot    a file changed often in the last --days days and large: churn x size, the top tenth only
-  todo       a TODO/FIXME/HACK/XXX in src/ that names no ticket (T-nnn, DEF-nnnn, US-nnn)
-  lint-off   an eslint-disable in src/
+  todo       a TODO/FIXME/HACK/XXX in the source roots that names no ticket (T-nnn, DEF-nnnn, US-nnn)
+  lint-off   a lint-suppression comment (eslint-disable) in the source roots
   skipped    a skipped or todo test (it.skip, describe.skip, test.todo)
   survivor   mutants that survived in a recorded mutation run (construction/evidence/*-mutation.json)
   flag       a rollout flag whose remove-by date has passed (operations/release/flags.md)
   adr        an ADR still `proposed` more than 30 days after its date
+Source roots, extensions and the roots above come from the optional `[debt]` table of aidlc/config.toml
+(`source_roots`, default ["src"]; `extensions`, default .ts .tsx .js .jsx .py).
 Points = base x tier (1-3, docs/aidlc/risk-tiers.md). Items whose file the improvement backlog already
 names are marked `in backlog`. Writes nothing unless --out. Never FAILs: it ranks, the person chooses.
 """
@@ -26,8 +29,8 @@ BACKLOG = "docs/aidlc/improvement-backlog.md"
 TICKET = re.compile(r"\b(T-\d+|DEF-\d+|US-\d+|NNN/T-\d+|\d{3}/T-\d+)")
 
 
-def src_files(repo):
-    return [f for f in D.git(repo, "ls-files", "src").split("\n") if f.endswith((".ts", ".tsx"))]
+def src_files(repo, roots, exts):
+    return [f for f in D.git(repo, "ls-files", *roots).split("\n") if f.endswith(exts)]
 
 
 def main():
@@ -48,10 +51,16 @@ def main():
         tier = D.tier_of(path, rows) if "/" in path else 1
         items.append({"kind": kind, "where": where, "evidence": evidence, "tier": tier, "points": round(base * tier, 1)})
 
-    files = src_files(repo)
+    dc = cfg.get("debt", {}) if isinstance(cfg.get("debt"), dict) else {}
+    roots = [x for x in (dc.get("source_roots") or ["src"]) if isinstance(x, str)]
+    exts = tuple(dc.get("extensions") or (".ts", ".tsx", ".js", ".jsx", ".py"))
+    cov_roots = tuple(dc.get("coverage_roots") or roots)
+    sib_roots = tuple(dc.get("sibling_test_roots") or ())
+    suffix = dc.get("test_suffix", ".test")
+    files = src_files(repo, roots, exts)
     # coverage
     cov = os.path.join(repo, "coverage", "coverage-summary.json")
-    cov_note = "coverage/coverage-summary.json not found: run `pnpm test:coverage` first"
+    cov_note = "skipped: coverage/coverage-summary.json not found (run the project's coverage command first)"
     if os.path.isfile(cov):
         data = json.load(open(cov, encoding="utf-8"))
         cov_note = f"coverage from {datetime.date.fromtimestamp(os.path.getmtime(cov))}"
@@ -60,20 +69,23 @@ def main():
                 continue
             rel = os.path.relpath(k, os.path.abspath(repo)) if os.path.isabs(k) else k
             pct = v.get("lines", {}).get("pct", 100)
-            if rel.startswith(("src/server", "src/shared")) and isinstance(pct, (int, float)) and pct < 80:
+            if rel.startswith(cov_roots) and isinstance(pct, (int, float)) and pct < 80:
                 add("coverage", rel, f"{pct:.1f}% lines, {v.get('branches', {}).get('pct', 0):.1f}% branches", (80 - pct) / 10)
     # no sibling test
     have = set(files)
+    if not sib_roots:
+        print("skipped: no-test (set [debt] sibling_test_roots in aidlc/config.toml)")
     for f in files:
-        if f.startswith("src/server/") and f.endswith(".ts") and not f.endswith((".test.ts", ".d.ts")):
-            if f[:-3] + ".test.ts" not in have:
-                add("no-test", f, "no sibling .test.ts", 3)
+        base, ext = os.path.splitext(f)
+        if sib_roots and f.startswith(sib_roots) and not base.endswith(suffix) and not f.endswith(".d.ts"):
+            if base + suffix + ext not in have:
+                add("no-test", f, f"no sibling {os.path.basename(base)}{suffix}{ext}", 3)
     # hotspots
     since = (datetime.date.today() - datetime.timedelta(days=a.days)).isoformat()
-    churn = collections.Counter(p for p in D.git(repo, "log", f"--since={since}", "--format=", "--name-only", "--", "src").split("\n") if p)
+    churn = collections.Counter(p for p in D.git(repo, "log", f"--since={since}", "--format=", "--name-only", "--", *roots).split("\n") if p)
     scores = []
     for f, n in churn.items():
-        if f in have and not f.endswith(".test.ts"):
+        if f in have and not os.path.splitext(f)[0].endswith(suffix):
             size = sum(1 for _ in open(os.path.join(repo, f), encoding="utf-8", errors="replace"))
             scores.append((n * size, f, n, size))
     scores.sort(reverse=True)

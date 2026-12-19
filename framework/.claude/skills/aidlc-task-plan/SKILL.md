@@ -5,16 +5,16 @@ description: Developer skill, AI-DLC Phase 3 (Develop), the step between the tic
 
 # AI-DLC plan first, then approve
 
-A plan is quick to read and catches a wrong approach while it is cheap. A large diff mostly catches typos. So in Kestrel no code is written for a ticket until a person has read its plan and said yes, and the diff is checked afterwards against what was approved.
+A plan is quick to read and catches a wrong approach while it is cheap. A large diff mostly catches typos. So no code is written for a ticket until a person has read its plan and said yes, and the diff is checked afterwards against what was approved.
 
 ## Workflow
 
 1. **Read the ticket** (`construction/tickets/T-nnn.md`; `ticket_check.py --entry` must pass) and the unit's spec, contract and the ADRs it cites. An ADR is a settled decision: the plan follows it, or names it as a question to the Architect. It never quietly reopens it.
-2. **Read the repo**, starting from the knowledge hub (`aidlc/knowledge/roles/developer.md`, the generated route and error pages). Find the existing pattern the change copies: a route in `src/server/http/routes.ts` with its `zod` schema, a writer behind `guardWrite`, a `<Name>View.tsx`. Name that file in the Approach.
+2. **Read the repo**, starting from the knowledge hub (`aidlc/knowledge/roles/developer.md`, the generated route and error pages). Find the existing pattern the change copies: a route with its input schema, a writer behind the project's write guard, a view component. Name that file in the Approach.
 3. **Write the plan** from `references/plan-template.md` as `construction/plans/T-nnn.md`:
    - **Files**: every file, with its tier from `docs/aidlc/risk-tiers.md`.
    - **Test surface**: one row per criterion at the ticket's level, with the test name carrying the criterion ID and why it will fail before the code exists.
-   - **Blast radius**: callers, the `--read-only` path, prod contexts, the user's running instance.
+   - **Blast radius**: callers, the read-only path, production targets, anything running that the change affects.
    - **Agent and lane**: the model id, attended or unattended, the branch or worktree, and the task source (see `aidlc-agent-run`). Unattended work stays on Tier 1-2 files.
 4. **Check** it: `python3 .claude/skills/aidlc-task-plan/scripts/plan_check.py --root NNN --ticket T-003`.
 5. **Stop and ask for approval.** Show the plan in the conversation and ask the person to approve or revise it. Write `Approved by: <name> on <date>` and `Status: Approved` only after hearing their words (R4). A revision means a new plan, checked again.

@@ -33,14 +33,14 @@ It then runs two checks: `aidlc_config.py validate` and the framework doctor. Bo
 | Option | What it does |
 |---|---|
 | `--ci` | Adds `.github/workflows/aidlc.yml` (doctor, config, instruction check, learned rules on the PR diff, pipeline check) and a pull request template |
-| `--profile kestrel` | Adds `kestrel-verify`, Kestrel's Definition of Done; for Kestrel only |
+| `--profile kestrel` | Adds the checks that are specific to the Kestrel console; for that project only |
 | `--name N` | The product name, if the folder name is not it |
 | `--no-scaffold` | Installs the framework files only; writes no project files |
 | `--force` | Replaces your own files where they clash with ours (otherwise they are kept and listed as `CONFLICT`) |
 
 Next, open the project in Claude Code and run:
 
-1. `/aidlc-adopt`. The framework's examples come from the product it was built on, Kestrel, a local Kubernetes console. This command finds every Kestrel-specific word, path and check, then proposes the change for your project. You approve each file.
+1. `/aidlc-adopt`. It lists what the project still has to tell the framework (commands, what a release is, who approves each gate, the safety rules, the paths a person must line-review, the optional checkers) and fills each in with you, one item at a time.
 2. `/aidlc-new <your first intent>`. It starts a feature and picks the lane.
 3. `/aidlc`. It shows where things stand and what comes next.
 
@@ -92,37 +92,40 @@ python3 install.py uninstall /path/to/your/project [--keep-modified]
 
 Your project files and specs stay.
 
-## For maintainers: building the package
+## For maintainers
 
-`framework/` and `profiles/` are not edited here. They are built from a Kestrel checkout, which is the one source of truth: the skills are developed and tested there, against a real product.
+This repository is the source of the framework. `framework/` is the generic core, in the layout it is installed in
+(`.claude/skills`, `.claude/agents`, `.claude/commands`, `docs/aidlc/`). `profiles/<name>/` holds files that are
+laid over the core at install time, at the same relative paths, so a profile can add a skill or replace a core file.
+`templates/` holds the project files the installer writes once.
 
 ```bash
-python3 tools/build.py                       # copy from $AIDLC_SOURCE or ~/workspace/kestrel
-python3 tools/build.py --check               # fail if framework/ or profiles/ differ from the source
-python3 tests/test_install.py                # installer tests on throwaway projects
+python3 tests/test_install.py     # installer tests, every framework suite from an installed copy, and the neutrality check
 ```
 
-What `tools/build.py` puts where:
+Rules for the core:
 
-| Destination | Contents |
+- **No product names.** The core names no product, stack or port, and `test_the_generic_framework_names_no_product` fails if it does. Anything specific to one product goes in a profile.
+- **Config, not constants.** A checker that needs a project fact (a usage file, a routes file, a token variable) reads it from an optional table in `aidlc/config.toml` and prints `skipped: <why>` when it is not set. It never passes silently.
+- **Suites run from an installed copy.** They expect a project around them. Add new tests beside the skill they cover.
+
+Profiles:
+
+| Profile | Contents |
 |---|---|
-| `framework/` | Every `aidlc-*` and `design-hub-*` skill, agent and command, plus `kestrel-route-contract`, whose checker the core docs cite. Each skill's `tests/` folder is included. |
-| `profiles/kestrel/` | `kestrel-verify`. |
-| Left out | Kestrel's own learned rules and their evals, and bytecode. |
-
-`SOURCE.json` records the source commit and whether the source had uncommitted changes. Release a version only from a clean source.
+| `generic` | The core only. |
+| `kestrel` | What the Kestrel console (the product the framework grew in) needs on top: its API route contract check, its knowledge-hub pages, its release plan, its smoke, log and docs checkers, and `kestrel-verify`. Also a worked example of a profile. |
 
 To release, follow these steps:
 
 1. Bump `VERSION`.
 2. Add a `CHANGELOG.md` entry.
-3. Run `build.py` and the tests.
+3. Run `python3 tests/test_install.py`.
 4. Commit.
 5. Tag `v<version>`.
 
 ## Limits
 
 - **Claude Code only.** The skills, agents and commands are in Claude Code's `.claude/` layout.
-- **Kestrel wording until you adopt.** Some prose and four checkers are still written for Kestrel's stack: `log_scan`, `doc_drift`, `aidlc_curate` and `smoke`. `/aidlc-adopt` lists every place.
-- **Some checkers degrade.** They read Node and TypeScript layouts, so on another stack they report less.
+- **Some checks need configuring.** The smoke test, the docs-drift check and the log scan skip, with a note, until `aidlc/config.toml` tells them what to read. `/aidlc-adopt` lists them.
 - **One person.** The framework works when one person holds every role, but each gate is still asked for, one at a time.

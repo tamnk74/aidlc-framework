@@ -2,9 +2,9 @@
 """Tests for the Phase 2 (Ideate) checkers. Run: python3 test_ideate_scripts.py
 
 Reuses the demo feature of test_aidlc_scripts.py (one story with two criteria, one NFR, one unit, test
-cases, a threat model) and adds a tiny Kestrel-shaped repository around it: a routes.ts, an errors.ts,
-a tokens.css and the risk-tier table. Each test runs the real script, the way a person would.
-Standard library only, except route_contract_check.py, which needs PyYAML like openapi_check.py.
+cases, a threat model) and adds a tiny orders-service repository around it: a routes file, a tokens.css
+and the risk-tier table. Each test runs the real script, the way a person would.
+Standard library only, except openapi_check.py, which needs PyYAML.
 """
 import os, sys, textwrap, unittest
 
@@ -12,23 +12,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_aidlc_scripts import Fixture  # noqa: E402
 
 REPO = {
-    "src/server/http/routes.ts": """\
-        export const routes = [
-          { method: 'GET', path: '/api/orders', handler: () => list() },
-          {
-            method: 'POST', path: '/api/ctx/:context/orders/:name/cancel', handler: (ctx) => cancel(ctx),
-          },
-        ];
-        """,
-    "src/server/errors.ts": """\
-        export class AppError extends Error {}
-        throw new AppError('INVALID_INPUT', 400, 'bad');
-        throw new AppError('NOT_FOUND', 404, 'gone');
-        """,
-    "src/server/kube/actions.ts": """\
-        throw new AppError('WRITES_DISABLED', 403, 'off');
-        throw new AppError('PRODUCTION_READ_ONLY', 403, 'prod');
-        throw new AppError('CONFIRMATION_MISMATCH', 400, 'type it');
+    "app/routes.py": """\
+        ROUTES = [
+          ("GET", "/api/orders", list_orders),
+          ("POST", "/api/orders/:name/cancel", cancel_order),
+        ]
         """,
     "src/server/orders/cancel.ts": "export function cancel() {}\n",
     "src/web/OrdersView.tsx": "export function OrdersView() { return null; }\n",
@@ -45,7 +33,7 @@ REPO = {
         | Path glob | Tier | Why |
         |-----------|------|-----|
         | `*.md` | 1 | docs |
-        | `src/server/kube/actions.ts` | 3 | write guards |
+        | `src/server/orders/guard.ts` | 3 | write guard |
         """,
     "aidlc/specs/system/adr/0010-cancel-through-the-existing-route.md":
         "# ADR-0010: Cancel through the existing route\n\nStatus: accepted (2026-01-03, Minh)\n",
@@ -87,8 +75,8 @@ DIAGRAMS = """\
     ```mermaid
     sequenceDiagram
       participant UI as src/web/OrdersView.tsx
-      participant R as routes.ts
-      UI->>R: POST /api/ctx/{context}/orders/{name}/cancel
+      participant R as app/routes.py
+      UI->>R: POST /api/orders/{name}/cancel
       %% D-1
       R->>R: owner check (new)
     ```
@@ -98,18 +86,11 @@ CONTRACT = """\
     openapi: 3.0.3
     info: {title: Orders, version: 1.0.0}
     paths:
-      /api/ctx/{context}/orders/{name}/cancel:
+      /api/orders/{name}/cancel:
         post:
           operationId: cancelOrder
           summary: Cancel an order
           x-story: US-001
-          x-kestrel-kind: change
-          x-kestrel-change: changed
-          x-kestrel-zod: cancelBody
-          x-kestrel-response: Order
-          x-kestrel-guard: guardWrite
-          x-kestrel-production: refused
-          x-kestrel-errors: [WRITES_DISABLED, PRODUCTION_READ_ONLY, CONFIRMATION_MISMATCH, NOT_FOUND]
           requestBody:
             required: true
             content:
@@ -191,7 +172,7 @@ SPEC = """\
 
     ## Safety rules
 
-    - The cancel goes through `guardWrite` with the typed name.
+    - The cancel goes through `guardCancel` with the typed name.
 
     ## Out of scope
 
@@ -250,53 +231,54 @@ class Ideate(Fixture):
         self.assertIn("WARN: D-2: still open", out)
 
     # ---- diagrams
-    def diagrams(self):
-        return self.run_script("aidlc-diagrams", "diagram_check.py", os.path.join(self.F, "construction", "diagrams.md"))
+    def diagrams(self, *extra):
+        return self.run_script("aidlc-diagrams", "diagram_check.py", os.path.join(self.F, "construction", "diagrams.md"), *extra)
 
     def test_a_diagram_of_real_files_and_routes_passes(self):
         self.feature("construction/design-note.md", NOTE)
         self.feature("construction/diagrams.md", DIAGRAMS)
+        code, out = self.diagrams("--routes", "app/routes.py")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("skipped", out)
+
+    def test_the_routes_file_can_come_from_the_config(self):
+        self.edit("aidlc/config.toml", "[people]", '[diagrams]\nroutes_file = "app/routes.py"\n[people]')
+        self.feature("construction/design-note.md", NOTE)
+        bad = textwrap.dedent(DIAGRAMS).replace("POST /api/orders/{name}/cancel", "POST /api/refunds")
+        self.feature("construction/diagrams.md", bad)
+        code, out = self.diagrams()
+        self.assertEqual(code, 1, out)
+        self.assertIn("route /api/refunds is not in the routes file", out)
+
+    def test_without_a_routes_file_the_route_check_is_skipped_and_says_so(self):
+        self.feature("construction/design-note.md", NOTE)
+        bad = textwrap.dedent(DIAGRAMS).replace("POST /api/orders/{name}/cancel", "POST /api/refunds")
+        self.feature("construction/diagrams.md", bad)
         code, out = self.diagrams()
         self.assertEqual(code, 0, out)
+        self.assertIn("skipped: route check, no routes file", out)
 
     def test_invented_routes_files_and_ids_fail(self):
         self.feature("construction/design-note.md", NOTE)
-        bad = textwrap.dedent(DIAGRAMS).replace("POST /api/ctx/{context}/orders/{name}/cancel", "POST /api/refunds") \
+        bad = textwrap.dedent(DIAGRAMS).replace("POST /api/orders/{name}/cancel", "POST /api/refunds") \
             .replace("src/web/OrdersView.tsx", "src/web/RefundsView.tsx").replace("%% D-1", "%% D-7")
         self.feature("construction/diagrams.md", bad.replace("sequenceDiagram", "sequence"))
-        code, out = self.diagrams()
+        code, out = self.diagrams("--routes", "app/routes.py")
         self.assertEqual(code, 1, out)
         self.assertIn("is not a Mermaid diagram type", out)
-        self.assertIn("route /api/refunds is not in routes.ts", out)
+        self.assertIn("route /api/refunds is not in the routes file", out)
         self.assertIn("src/web/RefundsView.tsx does not exist", out)
         self.assertIn("D-7 is not in this feature's brief or design note", out)
 
-    # ---- Kestrel route contract
+    # ---- contract (the generic check, run by the gate)
     def contract(self, body):
         self.feature("construction/UOW-1/openapi.yaml", body)
-        return self.run_script("kestrel-route-contract", "route_contract_check.py",
+        return self.run_script("aidlc-domain-api-design", "openapi_check.py",
                                os.path.join(self.F, "construction", "UOW-1", "openapi.yaml"))
 
-    def test_a_guarded_change_with_confirm_and_examples_passes(self):
+    def test_a_contract_with_a_known_story_and_responses_passes(self):
         code, out = self.contract(CONTRACT)
         self.assertEqual(code, 0, out)
-
-    def test_an_unguarded_change_without_confirm_fails(self):
-        bad = textwrap.dedent(CONTRACT).replace("x-kestrel-guard: guardWrite", "x-kestrel-guard: none") \
-            .replace("required: [confirm]", "required: []").replace("NOT_FOUND]", "ORDER_GONE]")
-        code, out = self.contract(bad)
-        self.assertEqual(code, 1, out)
-        self.assertIn("a change runs through guardWrite, guardDelete or guardCloudWrite", out)
-        self.assertIn("a change needs a required `confirm`", out)
-        self.assertIn("error code ORDER_GONE is not in src/server", out)
-
-    def test_a_third_google_write_and_a_wrong_new_mark_fail(self):
-        bad = textwrap.dedent(CONTRACT).replace("x-kestrel-change: changed", "x-kestrel-change: new") \
-            .replace("x-kestrel-guard: guardWrite", "x-kestrel-guard: guardCloudWrite\n      x-kestrel-google: 'write: delete-bucket'")
-        code, out = self.contract(bad)
-        self.assertEqual(code, 1, out)
-        self.assertIn("marked new, but routes.ts already has it", out)
-        self.assertIn("a new one needs the person's explicit decision", out)
 
     # ---- prototype
     def prototype(self, variants, readme=README):
@@ -345,10 +327,10 @@ class Ideate(Fixture):
 
     def test_a_tier_3_file_is_flagged_for_line_review(self):
         tier3 = textwrap.dedent(SPEC).replace("| `src/server/orders/cancel.ts` | change | owner check (D-1) |",
-                                             "| `src/server/kube/actions.ts` | change | owner check (D-1) |")
-        self.write("src/server/kube/actions.ts", "export function guardWrite() {}\n")
+                                             "| `src/server/orders/guard.ts` | change | owner check (D-1) |")
+        self.write("src/server/orders/guard.ts", "export function guardCancel() {}\n")
         code, out = self.spec(tier3)
-        self.assertIn("src/server/kube/actions.ts is Tier 3", out)
+        self.assertIn("src/server/orders/guard.ts is Tier 3", out)
 
     # ---- the G2 gate pack runs the Ideate checkers
     def test_g2_pack_runs_the_ideate_checkers(self):
@@ -358,19 +340,19 @@ class Ideate(Fixture):
         self.assertEqual(code, 0, out)
         for row in ("| Design decisions chosen, challenged, recorded | PASS |",
                     "| Diagrams name only what exists or is new | PASS |",
-                    "| Safety contract UOW-1/openapi.yaml | PASS |",
+                    "| Contract UOW-1/openapi.yaml | PASS |",
                     "| Spec UOW-1 buildable without a conversation | PASS |"):
             self.assertIn(row, out)
 
-    def test_g2_fails_on_an_unchosen_decision_and_an_unguarded_change(self):
+    def test_g2_fails_on_an_unchosen_decision_and_an_unknown_story(self):
         self.spec(SPEC)
         self.feature("construction/design-note.md", textwrap.dedent(NOTE).replace("Chosen by: Minh on 2026-01-03.", ""))
         self.feature("construction/UOW-1/openapi.yaml",
-                     textwrap.dedent(CONTRACT).replace("x-kestrel-guard: guardWrite", "x-kestrel-guard: none"))
+                     textwrap.dedent(CONTRACT).replace("x-story: US-001", "x-story: US-099"))
         code, out = self.ws("aidlc_gate.py", "G2", "--root", "001")
         self.assertEqual(code, 1, out)
         self.assertIn("| Design decisions chosen, challenged, recorded | FAIL |", out)
-        self.assertIn("| Safety contract UOW-1/openapi.yaml | FAIL |", out)
+        self.assertIn("| Contract UOW-1/openapi.yaml | FAIL |", out)
 
     def test_g2_warns_when_the_design_note_and_spec_are_missing(self):
         code, out = self.ws("aidlc_gate.py", "G2", "--root", "001", "--scope", "UOW-1")

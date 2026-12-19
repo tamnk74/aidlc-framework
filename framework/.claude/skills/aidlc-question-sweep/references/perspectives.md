@@ -15,7 +15,6 @@ something from this spec in a later phase; the questions are what they would com
 | **Security** | find the abuse case | Who must not see or do this? What could a legitimate user do with it that they should not? Which data is sensitive, and could it leak into logs, errors or the UI? |
 | **The product's own contract** | keep existing promises | Which line of the README changes? Which existing behaviour could regress? Does it touch a Forbidden or Mandated rule? |
 
-Kestrel reading: the end user is one engineer on their own machine, often during an incident, with
-production contexts open. Ask about `--read-only`, production contexts (`prod`, `prd`), Secret
-values, and which Google Cloud project and credentials the feature uses, whenever the intent goes
-near them.
+Project safety rules: when the intent goes near them, ask about read-only modes, production targets,
+secret values, and which external accounts and credentials the feature uses. The project's CLAUDE.md
+Forbidden and Mandated rules say which apply.

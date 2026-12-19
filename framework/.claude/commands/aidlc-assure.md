@@ -7,8 +7,8 @@ disable-model-invocation: true
 Release assurance for `$ARGUMENTS`, as QA (`.claude/agents/aidlc-qa-agent.md`), with the `aidlc-release-assurance` skill.
 
 1. The RC must be checked out with no modified tracked files. Show the plan first:
-   `assurance_run.py --root <NNN> --mutation --dry-run`, then run it without `--dry-run`. int and e2e use the
-   disposable k3s and the fake Google API; nothing touches a real cluster or the owner's instances.
+   `assurance_run.py --root <NNN> --mutation --dry-run`, then run it without `--dry-run`. integration and e2e use the
+   project's disposable test environment; nothing touches real systems or the owner's instances.
 2. Dispatch `aidlc-release-critic-agent` (fresh context) with the feature folder, the manifest, the changed files
    and `Conversation language: <the language of this conversation>`. Save its report as `operations/release/critic.md`.
 3. For each gap (critic finding, new mutation survivor, failed step that shows a missing case): write ONE new test,

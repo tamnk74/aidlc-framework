@@ -25,6 +25,9 @@ PKG = os.path.dirname(os.path.abspath(__file__))
 MANIFEST = "aidlc/.framework-manifest.json"
 BLOCK_RE = re.compile(r"<!-- aidlc-framework:begin.*?<!-- aidlc-framework:end -->", re.S)
 PROFILES = ("generic", "kestrel")
+# What a profile adds to the config it scaffolds (written once, with the rest of the project files).
+PROFILE_CONFIG = {"kestrel": '\n# Added by the kestrel profile: extra contract checks the G2 gate runs on every openapi.yaml.\n'
+                             '[contract]\nchecks = ["kestrel-route-contract"]\n'}
 
 
 # ---- helpers ---------------------------------------------------------------------------------------------------
@@ -178,7 +181,7 @@ def scaffold(target, a, notes):
               "stack": stack, "commands": "\n".join(cmd_lines), "person": person, "date": today,
               "rows": "\n".join(f"| `{g}` | {t} | {w} |" for g, t, w in tiers)}
     files = {
-        "aidlc/config.toml": template("config.toml"),
+        "aidlc/config.toml": template("config.toml") + PROFILE_CONFIG.get(a.profile, ""),
         "docs/aidlc/risk-tiers.md": template("risk-tiers.md"),
         "docs/aidlc/improvement-backlog.md": template("improvement-backlog.md"),
         "docs/aidlc/instruction-reviews.md": template("instruction-reviews.md"),
@@ -422,7 +425,7 @@ def cmd_list(_a):
     print(f"aidlc-framework {version()}")
     for p in PROFILES:
         n = len(payload(p))
-        print(f"  {p:8} {n} files" + ("  (the core framework)" if p == "generic" else "  (core + kestrel-verify, Kestrel's Definition of Done)"))
+        print(f"  {p:8} {n} files" + ("  (the core framework)" if p == "generic" else "  (core + Kestrel's own checks: route contract, hub pages, release plan, smoke/log/docs checkers, kestrel-verify)"))
 
 
 def main():

@@ -128,9 +128,9 @@ def g2(p, F, a):
     for f in sorted(glob.glob(J("construction", "*", "openapi.y*ml"))):
         p.run(f"Contract {os.path.relpath(f, J('construction'))}", "aidlc-domain-api-design", "openapi_check.py",
               [f, "--stories", stories])
-        if os.path.isdir(os.path.join(SKILLS, "kestrel-route-contract")):
-            p.run(f"Safety contract {os.path.relpath(f, J('construction'))}", "kestrel-route-contract",
-                  "route_contract_check.py", [f])
+        for skill in aidlc_config.load().get("contract", {}).get("checks", []):   # a profile's own contract rules
+            if os.path.isfile(os.path.join(SKILLS, skill, "scripts", "contract_check.py")):
+                p.run(f"{skill} {os.path.relpath(f, J('construction'))}", skill, "contract_check.py", [f])
     scoped = S.ids("uow", a.scope or "") or list(un)
     for u in scoped:
         if os.path.isfile(J("construction", u, "spec.md")):
@@ -252,7 +252,7 @@ def g5(p, F, a):
         v = aidlc_launch.read_json(aidlc_launch.release_dir(F, "validation-preview.json"))
         p.ok("Preview ring validated (smoke.py --ring preview)", bool(v) and v.get("passed") and v.get("rc") == rc,
              "passed on this RC" if v and v.get("passed") and v.get("rc") == rc else
-             ("for another commit" if v else "no record: /aidlc-smoke 7421 <NNN> preview"), warn=True)
+             ("for another commit" if v else "no record: /aidlc-smoke <url> <NNN> preview"), warn=True)
     p.run("Pre-deploy check", "aidlc-deployment-plan", "predeploy_check.py",
           ["--root", F] + (["--allow-open-tasks"] if a.allow_open_tasks else []))
     plan = S.read(J("operations", "deployment-plan.md"))

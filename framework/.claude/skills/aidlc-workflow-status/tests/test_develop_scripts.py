@@ -2,7 +2,7 @@
 """Tests for the Phase 3 (Develop) checkers. Run: python3 test_develop_scripts.py
 
 Reuses the demo feature of test_aidlc_scripts.py (one story with two criteria, one unit, tasks T-001 and
-T-002, G2 approved for UOW-1) and adds a tiny Kestrel-shaped repository: a guard module with its test, the
+T-002, G2 approved for UOW-1) and adds a tiny small orders-service repository: a guard module with its test, the
 risk-tier table, a ticket, a plan and a review record. Tests that need history make a real git repository
 in the temp folder. Each test runs the real script, the way a person would. Standard library only; the
 mutation gate's vitest run is not exercised here (only its mutant maker and --verify).
@@ -26,11 +26,11 @@ REPO = {
         | `*.md` | 1 | docs |
         | `*.test.ts` | 1 | tests only |
         | `aidlc/*` | 1 | records |
-        | `src/server/kube/actions.ts` | 3 | write guards |
+        | `src/server/orders/guard.ts` | 3 | write guards |
         """,
     "src/server/orders/cancel.ts": "export function cancel(age: number) {\n  return age < 15;\n}\n",
     "src/server/orders/cancel.test.ts": f"it('US-001.1 cancels a fresh order', () => {{}});\nit('US-001.2 hides foreign orders', () => {{}});\n",
-    "src/server/kube/actions.ts": "export function guard(ro: boolean) {\n  if (!ro) return true;\n  throw new Error('read-only');\n}\n",
+    "src/server/orders/guard.ts": "export function guard(ro: boolean) {\n  if (!ro) return true;\n  throw new Error('disabled');\n}\n",
     "aidlc/specs/001-demo/construction/UOW-1/spec.md":
         "# Spec\nStatus: Draft\n\n## Files\n\n| File | Action |\n|---|---|\n| `src/server/orders/cancel.ts` | change |\n"
         "| `src/server/orders/cancel.test.ts` | change |\n",
@@ -107,7 +107,7 @@ PLAN = """\
 
     ## Blast radius
 
-    Only the cancel route. Not the --read-only path.
+    Only the cancel route. Not the disabled-writes path.
 
     ## Rollback
 
@@ -175,18 +175,24 @@ class Ticket(Develop):
 
     def test_tier_below_its_files_fails(self):
         self.edit(G + "tickets/T-002.md", "| `src/server/orders/cancel.ts` | change | the rule |",
-                  "| `src/server/orders/cancel.ts` | change | the rule |\n| `src/server/kube/actions.ts` | change | guard |")
+                  "| `src/server/orders/cancel.ts` | change | the rule |\n| `src/server/orders/guard.ts` | change | guard |")
         code, out = self.tc("--ticket", "T-002")
         self.assertEqual(code, 1)
         self.assertIn("declared Tier 2, but its files or data make it Tier 3", out)
 
     def test_new_google_write_and_bare_flag_fail(self):
-        self.edit(G + "tickets/T-002.md", "| none | - | none |", "| Cloud SQL backups | write | gcp-write |")
+        self.edit(G + "tickets/T-002.md", "| none | - | none |", "| Billing exports | write | gcp-write |")
         self.edit(G + "tickets/T-002.md", "Flag: none: a pure function, ships whole", "Flag: none")
         code, out = self.tc("--ticket", "T-002")
         self.assertEqual(code, 1)
-        self.assertIn("other than the two that exist", out)
+        self.assertIn("not in [develop] allowed_cloud_writes", out)
         self.assertIn("needs a reason", out)
+
+    def test_an_allowed_cloud_write_passes_that_check(self):
+        self.edit("aidlc/config.toml", "[people]", '[develop]\nallowed_cloud_writes = ["billing exports"]\n[people]')
+        self.edit(G + "tickets/T-002.md", "| none | - | none |", "| Billing exports | write | gcp-write |")
+        code, out = self.tc("--ticket", "T-002")
+        self.assertNotIn("allowed_cloud_writes", out)
 
     def test_all_finds_a_criterion_in_no_ticket(self):
         self.edit(G + "tickets/T-002.md", f"| US-001.2 | {AC2} | unit | TC-003 |\n", "")
@@ -231,7 +237,7 @@ class Plan(Develop):
 
     def test_unattended_on_tier3_fails(self):
         self.edit(G + "plans/T-002.md", "| `src/server/orders/cancel.ts` | change | 2 | the rule |",
-                  "| `src/server/orders/cancel.ts` | change | 2 | the rule |\n| `src/server/kube/actions.ts` | change | 2 | guard |")
+                  "| `src/server/orders/cancel.ts` | change | 2 | the rule |\n| `src/server/orders/guard.ts` | change | 2 | guard |")
         self.edit(G + "plans/T-002.md", "in Claude Code, attended", "as aidlc-coder-agent in a worktree, unattended")
         code, out = self.pc()
         self.assertEqual(code, 1)
@@ -241,11 +247,11 @@ class Plan(Develop):
     def test_code_before_approval_and_outside_the_plan(self):
         self.repo()
         self.commit("feat: early\n\nTask: 001/T-002", date="2026-01-04")
-        self.commit("feat: guard\n\nTask: 001/T-002", date="2026-01-06", path="src/server/kube/actions.ts")
+        self.commit("feat: guard\n\nTask: 001/T-002", date="2026-01-06", path="src/server/orders/guard.ts")
         code, out = self.pc("--require-approved", "--base", "main")
         self.assertEqual(code, 1)
         self.assertIn("before the plan was approved on 2026-01-05", out)
-        self.assertIn("src/server/kube/actions.ts (Tier 3) changed but is not in the plan", out)
+        self.assertIn("src/server/orders/guard.ts (Tier 3) changed but is not in the plan", out)
 
 
 class TestFirst(Develop):
@@ -321,11 +327,11 @@ class Tier(Develop):
 
         ## Line by line
 
-        - src/server/kube/actions.ts: read every line
+        - src/server/orders/guard.ts: read every line
 
         ## Verified by hand
 
-        Ran it with --read-only and tried the write: refused.
+        Ran it with writes disabled and tried the write: refused.
 
         ## Findings
 
@@ -346,7 +352,7 @@ class Tier(Develop):
 
     def test_the_change_takes_its_highest_tier(self):
         self.repo()
-        self.commit("feat: guard\n\nTask: 001/T-002", path="src/server/kube/actions.ts")
+        self.commit("feat: guard\n\nTask: 001/T-002", path="src/server/orders/guard.ts")
         code, out = self.tc()
         self.assertEqual(code, 0, out)
         self.assertIn("Tier 3: a person who did not write it", out)
@@ -355,14 +361,14 @@ class Tier(Develop):
     def test_complete_record_passes(self):
         self.repo()
         self.commit("feat: guard\n\nTask: 001/T-002\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
-                    path="src/server/kube/actions.ts")
+                    path="src/server/orders/guard.ts")
         self.record(who="Lan")  # Lan's git identity, but the agent wrote the code: Lan may review it
         code, out = self.tc("--review")
         self.assertEqual(code, 0, out)
 
     def test_unticked_item_self_review_and_ai_fail(self):
         self.repo()
-        self.commit("feat: guard\n\nTask: 001/T-002\nModel: none", path="src/server/kube/actions.ts")
+        self.commit("feat: guard\n\nTask: 001/T-002\nModel: none", path="src/server/orders/guard.ts")
         self.record(who="Lan", drop=1)
         code, out = self.tc("--review")
         self.assertEqual(code, 1)
@@ -382,18 +388,18 @@ class Mutation(Develop):
 
     def test_verify_needs_a_fresh_recorded_score(self):
         self.repo()
-        self.commit("feat: guard\n\nTask: 001/T-002", path="src/server/kube/actions.ts")
+        self.commit("feat: guard\n\nTask: 001/T-002", path="src/server/orders/guard.ts")
         mc = ("aidlc-mutation-gate", "mutation_check.py", "--root", "001", "--ticket", "T-002", "--base", "main", "--verify")
         code, out = self.run_skill(*mc)
         self.assertEqual(code, 1)
         self.assertIn("no recorded mutation result", out)
-        digest = mutation_check.sha(os.path.join(self.tmp, "src/server/kube/actions.ts"))
-        ev = {"at": "2026-01-06T10:00:00", "files": {"src/server/kube/actions.ts":
+        digest = mutation_check.sha(os.path.join(self.tmp, "src/server/orders/guard.ts"))
+        ev = {"at": "2026-01-06T10:00:00", "files": {"src/server/orders/guard.ts":
               {"sha256": digest, "total": 4, "killed": 4, "score": 100.0, "survived": []}}}
         self.write(G + "evidence/T-002-mutation.json", json.dumps(ev))
         code, out = self.run_skill(*mc)
         self.assertEqual(code, 0, out)
-        self.commit("feat: more\n\nTask: 001/T-002", path="src/server/kube/actions.ts")
+        self.commit("feat: more\n\nTask: 001/T-002", path="src/server/orders/guard.ts")
         code, out = self.run_skill(*mc)
         self.assertEqual(code, 1)
         self.assertIn("changed since the mutation run", out)

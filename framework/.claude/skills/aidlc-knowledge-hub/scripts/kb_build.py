@@ -370,7 +370,7 @@ def gen_data(cfg, F):
         owners.setdefault(r[0], r)
     body = ["Each service owns its database; no service writes into another one's tables. Locally all of them",
             "live on one Postgres server (the assistant's on a pgvector server); in production each would be a",
-            "separate Cloud SQL database. Read from the `DATABASE_URL` settings in `docker-compose.yml`.", "",
+            "separate managed database. Read from the `DATABASE_URL` settings in `docker-compose.yml`.", "",
             table(["Database", "Used by", "Connection", "Also read by"], rows), "",
             "Workers such as `reconciler` read several databases to check invariants across them; they never write.",
             "", "Stores that are not Postgres: Redis (catalog cache, gateway rate limits), Kafka (product views,",

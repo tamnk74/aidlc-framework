@@ -80,3 +80,7 @@ max_tool_error_rate = 0.10
 max_user_turns = 8
 min_aidlc_share = 0.5
 framework_paths = []
+
+# Extra contract rules for the G2 gate: names of skills that have scripts/contract_check.py (a profile adds them).
+# [contract]
+# checks = []

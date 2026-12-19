@@ -3,9 +3,10 @@
 
 Usage: migration_check.py --root NNN [--base v1.2.0|main] [--rc HEAD]
 
-Kestrel has no database: its data is the local state in KESTREL_*_FILE JSON files (pins, alerts, mutes,
-seen issues, notes, cost history) and the container's volume. A migration is any change to what those
-files hold, or to a flag or option name users rely on. Plans declare them under `## Migrations`; the
+A migration is any change to what the project's stored data holds (a schema, a local state file, a
+volume) or to a flag or option name users rely on. The state-file code that is watched for undeclared
+changes is named by the regex `[develop] state_file_pattern` in aidlc/config.toml (for example
+`MYAPP_\\w+_FILE`); without it that one check is skipped and says so. Plans declare them under `## Migrations`; the
 release lists them in operations/release/migrations.md:
 
 | ID | Ticket | What | Step | Reversible | Down | Backup | Rehearsal | Decided by |
@@ -15,7 +16,7 @@ FAIL: a plan of a ticket in the release declares a migration and migrations.md h
       a Step other than expand, backfill, switch or contract; Reversible other than yes or no; a reversible
       row with no Down; an irreversible row without Backup, Rehearsal and `Decided by: <name> on <date>`
       from a person; a contract step in the same release as the expand of the same thing (contract ships
-      later, once nothing reads the old shape); a changed KESTREL_*_FILE reader or writer in the range with
+      later, once nothing reads the old shape); a changed reader or writer of a state file (`state_file_pattern`) in the range with
       no migration row and no plan saying `None.`
 WARN: a row whose ticket is not in the release.
 Exit 1 on any FAIL. Evidence for Gate G5.
@@ -26,7 +27,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import aidlc_config, aidlc_specs as S, aidlc_develop as D, aidlc_launch as L  # shared readers
 
 STEPS = ("expand", "backfill", "switch", "contract")
-STATE = re.compile(r"KESTREL_\w+_FILE")
 
 
 def main():
@@ -42,6 +42,8 @@ def main():
     if not F:
         sys.exit(f"no feature folder matches '{a.root}'")
     base = a.base or L.default_base(repo, cfg)
+    pat = (cfg.get("develop", {}) or {}).get("state_file_pattern", "")
+    STATE = re.compile(pat) if pat else None
     fails, warns = [], []
     tids = []
     for c in L.range_commits(repo, base, a.rc) if D.is_git(repo) else []:
@@ -83,11 +85,13 @@ def main():
             fails.append(f"'{thing}': expand and contract in the same release; contract ships in a later one, once nothing reads the old shape")
     if D.is_git(repo):
         for f in L.changed_files(repo, base, a.rc):
-            if f.startswith("src/") and not D.is_test(f) and STATE.search(S.read(os.path.join(repo, f))):
+            if f.startswith("src/") and not D.is_test(f) and STATE and STATE.search(S.read(os.path.join(repo, f))):
                 undeclared = [t for t in tids if not declared.get(t)]
                 if not rows and (undeclared or not tids):
-                    fails.append(f"{f} reads or writes a KESTREL_*_FILE and changed; add a migration row, or write `None.` "
+                    fails.append(f"{f} reads or writes a state file and changed; add a migration row, or write `None.` "
                                  "under Migrations in its ticket's plan")
+    if not STATE:
+        print("skipped: undeclared state-file change check, no [develop] state_file_pattern in aidlc/config.toml")
     print(f"{len(rows)} migration row(s) for {len(tids)} ticket(s) in the release")
     for x in fails:
         print("FAIL:", x)

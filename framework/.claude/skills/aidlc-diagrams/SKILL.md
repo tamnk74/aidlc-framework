@@ -17,30 +17,29 @@ Owner: the Architect (`.claude/agents/aidlc-architect-agent.md`). Rules R1-R12:
 
 | Kind | Mermaid | Use it for |
 |---|---|---|
-| `context` | `flowchart` (C4 level 1) | Kestrel, the user, the clusters, Google Cloud APIs, local state files |
-| `container` | `flowchart` (C4 level 2) | browser UI, HTTP server, kube client, Google REST modules, the shell WebSocket |
-| `sequence` | `sequenceDiagram` | one request end to end: browser → route → zod → guard → client → API, with the error paths |
+| `context` | `flowchart` (C4 level 1) | the system, its users, the external systems it calls, local state files |
+| `container` | `flowchart` (C4 level 2) | the UI, the server, its clients of external systems, background workers, data stores |
+| `sequence` | `sequenceDiagram` | one request end to end: UI → route → input validation → guard → client → external API, with the error paths |
 | `dataflow` | `flowchart` with dashed subgraphs | what data crosses which trust boundary (input to `aidlc-threat-model`) |
 | `state` | `stateDiagram-v2` | anything with a lifecycle: a rollout, a confirmation dialog, a stream connection |
-| `er` | `erDiagram` | the shape of a local state file or a response type in `src/shared` |
+| `er` | `erDiagram` | the shape of a stored record, a local state file or a shared response type |
 
 ## Workflow
 
 1. **Ground it.** Read what the diagram is about before drawing it:
-   - today's system: `aidlc/knowledge/engineering/architecture.md`, `aidlc/knowledge/generated/api.md`
-     (every route), `generated/cloud.md`, `generated/views.md`, `generated/runtime.md`
-   - the code the diagram passes through: `src/server/http/routes.ts`, the module in `src/server/<area>/`,
-     the view in `src/web/`, the types in `src/shared/`
+   - today's system: `aidlc/knowledge/engineering/architecture.md` and the generated pages of the
+     knowledge hub (routes, modules, views, runtime)
+   - the code the diagram passes through: the routes file, the modules and views it reaches, the shared types
    - this feature: `construction/design-note.md` (the chosen options), `construction/<unit>/openapi.yaml`
    If the subject is unclear ("the flow"), ask which request, which user action, which decision.
 2. **Draw only what is asked**, at one level of detail. A sequence diagram shows one scenario and its
    error branches (`alt`), not every route. Name participants as the code names them
-   (`routes.ts`, `guardWrite`, `GkeClient`), with the file in the first mention.
+   (the route file, the guard function, the client class), with the file in the first mention.
 3. **Mark the new.** Anything this feature adds gets `(new)` in its label and a `%% D-n` or `%% US-nnn`
    comment on the line before it, so a reviewer sees what changes and why. Changed elements get `(changed)`.
 4. **Show the safety contract where it applies.** A write passes through its guard and the typed
-   `confirm`; a read uses the read-only Google scope; `--read-only` and production contexts appear as
-   the `alt` branches they are. A diagram of a write that skips the guard is a design bug: raise it.
+   confirmation step the project requires; a read uses the narrowest access; the project's safety switches
+   (read-only mode, production targets) appear as the `alt` branches they are. A diagram of a write that skips the guard is a design bug: raise it.
 5. **Write** to `aidlc/specs/NNN-slug/construction/diagrams.md`, one `## <kind>: <subject>` section
    per diagram, each with a one-line caption saying what it shows and what it leaves out. System-wide
    diagrams (no feature) go to the knowledge hub page that owns the topic, through `aidlc-knowledge-hub`.
@@ -49,7 +48,8 @@ Owner: the Architect (`.claude/agents/aidlc-architect-agent.md`). Rules R1-R12:
    python3 .claude/skills/aidlc-diagrams/scripts/diagram_check.py aidlc/specs/NNN-slug/construction/diagrams.md
    ```
    FAIL: a block with no known Mermaid diagram type; a `src/...` path that does not exist; an `/api/...`
-   route that is not in `src/server/http/routes.ts` and not marked `(new)`; a `D-n`, `US-nnn`, `FR-nnn`
+   route that is not in the routes file (`[diagrams] routes_file` in `aidlc/config.toml` or `--routes`; without
+   one the route check is skipped with a note) and not marked `(new)`; a `D-n`, `US-nnn`, `FR-nnn`
    or `NFR-nnn` that the feature does not have. WARN: a `(new)` element with no `%%` trace comment;
    a diagram with more than 25 nodes (split it).
 7. **Present** each diagram rendered (in an artifact page or the editor preview when available), with

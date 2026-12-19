@@ -27,9 +27,9 @@ Write `aidlc/specs/NNN-slug/operations/deployment-plan.md` using `references/dep
 
 Also produce `aidlc/specs/NNN-slug/operations/release-checklist.md` (pre-deploy, deploy, post-deploy, with owners) from `references/deployment-template.md`.
 
-## Kestrel: rings, signals and a rehearsed rollback
+## Rings, signals and a rehearsed rollback
 
-In Kestrel, read `references/kestrel-release-plan.md` before drafting. Progressive delivery means rings: the RC under the suites, then the owner's preview instance on 7421, then `main` on 7420, then an optional `v*` image tag. Each ring has a widen signal and a roll-back signal, and the smoke check (`aidlc-release-validation`) is the automatic trigger. The rollback path is a rollout flag turned off or a **tested revert**. Rehearse it on the current RC before G5. The script works in a throwaway worktree, never your checkout:
+If the project ships `references/<project>-release-plan.md`, read it before drafting. Progressive delivery means rings or environments that the project names in its plan (for example the RC under the suites, then staging, then production, then an optional image tag). Each one has a widen signal and a roll-back signal, and the smoke check (`aidlc-release-validation`) is the automatic trigger. The rollback path is a rollout flag turned off or a **tested revert**. Rehearse it on the current RC before G5. The script works in a throwaway worktree, never your checkout:
 ```bash
 python3 .claude/skills/aidlc-deployment-plan/scripts/rollback_rehearse.py --root NNN [--base v1.2.0]
 ```

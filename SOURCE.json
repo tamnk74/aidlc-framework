@@ -1,8 +1,0 @@
-{
-  "source_commit": "cb3de8d",
-  "source_dirty": true,
-  "files": {
-    "framework": 256,
-    "profiles/kestrel": 1
-  }
-}

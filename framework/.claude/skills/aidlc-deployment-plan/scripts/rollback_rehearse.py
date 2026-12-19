@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Rehearse the rollback: revert the release in a throwaway worktree and prove the result builds and passes.
 
-Usage: rollback_rehearse.py --root NNN [--base v1.2.0|main] [--rc HEAD] [--cmd "pnpm test"] [--verify]
+Usage: rollback_rehearse.py --root NNN [--base v1.2.0|main] [--rc HEAD] [--cmd "<test command>"] [--verify]
 
 In a temporary git worktree at the RC (never your checkout), it runs `git revert --no-commit base..rc`,
 then checks that the revert applied without conflicts, that the reverted code tree equals the base (the
@@ -58,7 +58,9 @@ def main():
             print("FAIL:", x)
         print("Result:", "FAIL" if fails else "PASS")
         sys.exit(1 if fails else 0)
-    cmd = a.cmd or cfg.get("commands", {}).get("test", "pnpm test")
+    cmd = a.cmd or cfg.get("commands", {}).get("test")
+    if not cmd:
+        sys.exit("skipped: no test command (pass --cmd or set [commands] test in aidlc/config.toml); the rehearsal needs one to prove the reverted tree works")
     tmp = tempfile.mkdtemp(prefix="aidlc-rollback-")
     wt = os.path.join(tmp, "wt")
     rec = {"rc": rc, "base": b, "base_ref": base, "command": cmd, "at": datetime.datetime.now().isoformat(timespec="seconds"),

@@ -6,7 +6,7 @@ Usage: learn_metrics.py [--format md|json] [--out aidlc/curate/learn-metrics.md]
 
 Defects come from every feature's defects/ folder (their `Defect class:` line, written by
 results_tool.py defect --class). For each learned rule, it counts that class's defects per 30 days before
-and after the rule's Added date, and how many of them escaped (Escaped: yes, or found on main / 7420).
+and after the rule's Added date, and how many of them escaped (Escaped: yes, or found on the default branch or in production).
 It also checks that every skill the loop created (a SKILL.md with a `Learned from:` line) has evals.
 WARN: an active rule whose class recurred after it was added (the rule does not catch it: sharpen it or add a
       test); a class with 2 or more defects and no rule (a candidate); defects with no class (they cannot be

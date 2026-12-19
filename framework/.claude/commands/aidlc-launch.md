@@ -5,8 +5,8 @@ disable-model-invocation: true
 ---
 
 Phase 4 Launch for `$ARGUMENTS`. Each step is also its own command; this one runs them in order and stops where a
-person must act. Kestrel's reading: the RC is the feature branch, the canary is the preview on 7421, production is
-7420 after the fast-forward merge, then an optional `v*` image tag.
+person must act. For example: the RC is the feature branch, the canary is a preview instance, production is
+the main branch after the merge, then an optional image tag.
 
 **test** (QA, `.claude/agents/aidlc-qa-agent.md`; the default until G4 is approved):
 1. `/aidlc-rc <NNN>`: the manifest, entry criteria, draft release notes.
@@ -19,7 +19,7 @@ person must act. Kestrel's reading: the RC is the feature branch, the canary is 
 5. `aidlc-observability-slo` only when the release adds a long-running operation; `aidlc-incident-response` for the
    runbooks; `/aidlc-release-plan <NNN>` (rings, signals, rollback) and `/aidlc-rollback <NNN> rehearse`.
 6. `/aidlc-rollout <NNN> preview` and `/aidlc-smoke`. Then: type `/aidlc-gate G5 <NNN>`.
-7. After G5 the owner asks for the merge: `/aidlc-rollout <NNN> main`, `/aidlc-smoke 7420 <NNN> main`.
+7. After G5 the owner asks for the merge: `/aidlc-rollout <NNN> main`, `/aidlc-smoke <port> <NNN> main`.
 8. `/aidlc-launch-check <NNN>`; `/aidlc-flags <NNN>`. Then Curate.
 
 One skill per turn; ask before the next. QA judges from the spec, never from the code (R5). Never deploy, merge

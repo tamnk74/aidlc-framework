@@ -23,9 +23,9 @@ Incidents are where the design meets reality. Prepared runbooks shorten the outa
 
 **Triage first, with read-only evidence.** Draft what changed and what it affects:
 ```bash
-python3 .claude/skills/aidlc-incident-response/scripts/incident_triage.py --log ~/kestrel.log --at "2026-12-17T10:00" --title "500s on the overview" --write
+python3 .claude/skills/aidlc-incident-response/scripts/incident_triage.py --log ~/app.log --at "2026-12-17T10:00" --title "500s on the orders list" --write
 ```
-It compares the logs before and after the time (route templates and codes only), ranks the recent commits on main that touched the modules behind the failing routes (ticket, tier, agent or person), and lists the flags that are on and the mitigations. The person checks it against the evidence and **mitigates first**: flag off, revert, previous image, or `--read-only`. They run it; the AI never does (R9).
+It compares the logs before and after the time (route templates and codes only), ranks the recent commits on the default branch that touched the files behind the failing routes (ticket, tier, agent or person), and lists the flags that are on and the mitigations. The person checks it against the evidence and **mitigates first**: flag off, revert, previous image, or the product's read-only or degraded mode. They run it; the AI never does (R9).
 
 Help the incident commander keep a timeline (time, observation, action, who) and a current-status line they can paste to stakeholders; map the symptoms to the matching runbook; list what is known, unknown and being tried; suggest the next lowest-risk step. Don't speculate on root cause as fact before evidence exists.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check a Kestrel unit contract (openapi.yaml) against the code and Kestrel's safety contract.
 
-Usage: route_contract_check.py <construction/UOW-n/openapi.yaml> [--repo .]
+Usage: contract_check.py <construction/UOW-n/openapi.yaml> [--repo .]
 
 Each operation must carry the x-kestrel-* fields described in the kestrel-route-contract skill.
 FAIL: a path outside /api/; read or stream that is not GET; a missing or unknown x-kestrel field value;

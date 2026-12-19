@@ -22,12 +22,12 @@ Ticket: `construction/tickets/T-nnn.md`
 
 ## Interfaces
 
-<!-- Functions, route handlers, zod schemas, shared types and error codes added or changed, with their
+<!-- Functions, route handlers, input schemas, shared types and error codes added or changed, with their
      signatures. "None." when the ticket changes none. -->
 
 ## Migrations
 
-<!-- A KESTREL_*_FILE whose shape changes, a renamed flag, a README option: what reads the old shape
+<!-- A stored file or schema whose shape changes, a renamed flag, a README option: what reads the old shape
      after the change. "None." when there is none. -->
 
 ## Test surface
@@ -41,7 +41,7 @@ Ticket: `construction/tickets/T-nnn.md`
 
 ## Blast radius
 
-<!-- What else could break: callers, routes, views, the --read-only and prod paths, the user's
+<!-- What else could break: callers, routes, views, the read-only and production paths, the
      running instance. Name what is NOT touched too. -->
 
 ## Rollback

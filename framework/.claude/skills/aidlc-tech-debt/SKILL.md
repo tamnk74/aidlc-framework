@@ -5,12 +5,12 @@ description: Operations, Architect and Product Owner skill, AI-DLC Phase 5 (Cura
 
 # AI-DLC technical debt
 
-Debt is cheap to name and expensive to rank. Everyone has a list, and most lists are opinions. This skill builds the list from evidence the repo already holds and weights each item by the risk tier of its file. A gap in `guardWrite`'s tests outranks a gap in a chart helper. The person decides what is worth paying down. The scan only makes the choice informed.
+Debt is cheap to name and expensive to rank. Everyone has a list, and most lists are opinions. This skill builds the list from evidence the repo already holds and weights each item by the risk tier of its file. A gap in the tests of a payment or authorization guard outranks a gap in a chart helper. The person decides what is worth paying down. The scan only makes the choice informed.
 
 ## 1. Scan
 
 ```bash
-pnpm test:coverage                                                     # fresh coverage first
+<your coverage command>                                                # fresh coverage first (coverage/coverage-summary.json)
 python3 .claude/skills/aidlc-tech-debt/scripts/debt_scan.py --out aidlc/curate/debt.md
 ```
 
@@ -18,8 +18,8 @@ Each item is `DEBT-n` with kind, location, evidence, tier and points, where poin
 
 | Kind | Evidence | Why it matters here |
 |---|---|---|
-| coverage | file under 80% lines | the guide's target. Tier 3 gaps are the safety contract untested |
-| no-test | `src/server/**/x.ts` without `x.test.ts` | breaks test-alongside (CLAUDE.md) |
+| coverage | file under 80% lines (`coverage_roots`) | the guide's target. Tier 3 gaps are the safety contract untested |
+| no-test | a file under `sibling_test_roots` without its sibling test | breaks test-alongside (CLAUDE.md), when the project uses it |
 | hotspot | the top tenth by churn × size over `--days` | where change keeps landing, and where defects tend to come from |
 | todo | TODO/FIXME without `T-`/`DEF-`/`US-` | debt nobody owns |
 | lint-off | `eslint-disable` | a rule switched off |
@@ -34,7 +34,7 @@ Items the improvement backlog already names are marked `in backlog`.
 
 Go top-down, and for each item worth acting on agree:
 
-- **what done looks like**, measurably: "`actions.ts` ≥ 85% lines and branches", "`routes.ts` under 1,000 lines, split by area";
+- **what done looks like**, measurably: "`payments.ts` ≥ 85% lines and branches", "`handlers.ts` under 1,000 lines, split by area";
 - **the lane** (`aidlc-workflow-status`):
   - a refactor with no behaviour change is a small change with `/aidlc-refactor`;
   - a missing test is a small change whose first task is the test;
@@ -48,5 +48,5 @@ Add the chosen items to `docs/aidlc/improvement-backlog.md` with the `DEBT-n` ev
 
 ## Rules
 
-- Never raise a coverage floor, or remove a lint suppression or a skip, without the test or fix that makes it true (R8). The floors in `vitest.config.ts` only go up.
+- Never raise a coverage floor, or remove a lint suppression or a skip, without the test or fix that makes it true (R8). The coverage floors in the project's test configuration only go up.
 - A Tier 3 file's debt is paid with a threat-model check and a line-by-line review, like any Tier 3 change.

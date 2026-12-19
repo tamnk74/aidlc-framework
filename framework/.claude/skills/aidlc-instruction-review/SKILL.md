@@ -16,7 +16,7 @@ python3 .claude/skills/aidlc-instruction-review/scripts/instruction_check.py
 It reads `.claude/CLAUDE.md`, `.claude/rules/*.md` and the AI-DLC memory files where they exist, and checks that each name exists:
 
 - paths and globs, `pnpm` scripts and `--flags`;
-- `KESTREL_*` variables, symbols such as `guardWrite`, error codes such as `INVALID_INPUT`;
+- environment variables with the configured `env_prefix`, code symbols such as `authorizeOrder`, error codes such as `INVALID_INPUT`;
 - `/commands` and scoped packages.
 
 It also compares the `## Forbidden` and `## Mandated` bullets of `CLAUDE.md` and `project.md` when both exist.

@@ -4,15 +4,15 @@ argument-hint: "<NNN> [preview|main|image]"
 disable-model-invocation: true
 ---
 
-Progressive rollout of `$ARGUMENTS`, as Operations. Kestrel has no traffic to split: the rings in
+Progressive rollout of `$ARGUMENTS`, as Operations. Where there is no traffic to split, the rings in
 `operations/deployment-plan.md` are the canary, and a failing smoke check is the automatic stop.
 
-1. **preview** (before G5): ask the owner to restart their preview instance on 7421 from the RC branch
-   (`--read-only` first when the release adds a write). Then `/aidlc-smoke 7421 <NNN> preview`. Green: the owner
+1. **preview** (before G5): ask the owner to restart their preview instance from the RC branch
+   (read-only first when the release adds a write and the project supports it). Then `/aidlc-smoke <preview port> <NNN> preview`. Green: the owner
    tries the changed views. Then G5.
 2. **main** (after G5 is approved): the owner asks for the merge; the merge is `git merge --ff-only <branch>` on
-   main, run when they ask, then they restart 7420. Then `/aidlc-smoke 7420 <NNN> main`.
-3. **image** (optional): the owner pushes a `v*` tag; check the Release workflow and its Trivy scan passed.
+   main, run when they ask, then they restart their instance. Then `/aidlc-smoke <port> <NNN> main`.
+3. **image** (optional): the owner pushes a version tag; check the release workflow and its image scan passed.
 4. Between rings, show the signals from the plan and ask before going on. Red at any ring: stop, show the
    plan's rollback, and the owner runs it (`/aidlc-rollback`). Set rollout flags' state in `flags.md` as they widen.
 

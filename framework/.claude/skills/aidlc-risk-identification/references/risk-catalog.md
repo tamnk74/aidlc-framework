@@ -22,7 +22,7 @@ monitoring finding (`FB-nnn`) in the same area sets the likelihood from what hap
 ## 9. Risks
 | ID | Risk | Category | Likelihood | Impact | Mitigation | Owner | Status | Rests on |
 |---|---|---|---|---|---|---|---|---|
-| RK-01 | The PDB API could differ across the cluster versions users run, because the client library targets 1.29+ | technical | medium | high | Spike in Ideate against the oldest supported version; int test on k3s | Architect | open | NFR-002, package.json |
+| RK-01 | The PDB API could differ across the cluster versions users run, because the client library targets 1.29+ | technical | medium | high | Spike in Ideate against the oldest supported version; integration test against a disposable cluster | Architect | open | NFR-002, package.json |
 | RK-02 | Design could stall because nobody has decided whether DaemonSet pods count | blocker | high | medium | PO decides OQ-2 before G1 | Tam (PO) | open | CON-1 |
 ```
 

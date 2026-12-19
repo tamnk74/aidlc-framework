@@ -1,15 +1,15 @@
 ---
 name: aidlc-mutation-gate
-description: Developer and QA skill, AI-DLC Phase 3 (Develop), evidence for Gate G3 on critical modules. Check that the tests of a critical module (Kestrel's Tier 3 safety guards such as guardWrite, isProduction, guardCloudWrite) actually fail when its logic is broken on purpose, by running small mutants against them in a temporary copy of the repo, and record the score and the surviving mutants. Use whenever the user asks for mutation testing, are these tests any good, would the tests catch it, test strength, mutation score, or a change touches a Tier 3 guard, even if they only say "do the tests really check this?".
+description: Developer and QA skill, AI-DLC Phase 3 (Develop), evidence for Gate G3 on critical modules. Check that the tests of a critical module (Tier 3 modules such as the write guard, production detection or the permission check) actually fail when its logic is broken on purpose, by running small mutants against them in a temporary copy of the repo, and record the score and the surviving mutants. Use whenever the user asks for mutation testing, are these tests any good, would the tests catch it, test strength, mutation score, or a change touches a Tier 3 guard, even if they only say "do the tests really check this?".
 ---
 
 # AI-DLC mutation gate
 
-Coverage says a line ran during the tests. It does not say a test would fail if that line were wrong. For most code that difference is tolerable; for the code that keeps Kestrel from writing to a production cluster it is not. The mutation gate breaks the guard logic on purpose, one small change at a time, and asks whether some test notices.
+Coverage says a line ran during the tests. It does not say a test would fail if that line were wrong. For most code that difference is tolerable; for the code that keeps the product from writing where it must not it is not. The mutation gate breaks the guard logic on purpose, one small change at a time, and asks whether some test notices.
 
 ## When it applies
 
-A change that touches a **critical module**: a non-test `.ts` file under `src/` at `[develop] critical_tier` (Tier 3) or above in `docs/aidlc/risk-tiers.md`. Today that is the write and delete guards, production detection, the Google Cloud write guard, the flags and bind address, the WebSocket upgrade, container shells and Apply YAML. A change that touches none: the gate does not apply and passes.
+A change that touches a **critical module**: a non-test `.ts` file under `src/` at `[develop] critical_tier` (Tier 3) or above in `docs/aidlc/risk-tiers.md`. Which modules those are is the project's call, recorded in `docs/aidlc/risk-tiers.md`: typically the write and delete guards, production detection, authentication and the like. A change that touches none: the gate does not apply and passes.
 
 ## Workflow
 

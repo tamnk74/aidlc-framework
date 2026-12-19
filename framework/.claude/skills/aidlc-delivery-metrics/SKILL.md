@@ -14,7 +14,7 @@ Launch is where most delivery data starts. Four numbers show whether more agent-
 | **Mutation score** | Test quality on the modules that matter, so a coverage figure cannot hide untested guard logic. |
 | **Cycle time, ticket to production** | The whole path. Slow pipelines and waiting approvals show up as its long tail (the 90th percentile). |
 
-**Kestrel's reading.** A deploy is a code commit (feat, fix, perf, refactor) reaching `main`, which is fast-forward only and merged when the owner asks, plus each `v*` tag. A failure is strict (reverted, or a fix naming a `DEF-nnnn` within 14 days) or loose (a fix within 14 days touching the same code files). Both are shown, because Kestrel's history has few logged defects and the loose number over-counts. Cycle time needs ticket contracts (`aidlc-ticket-contract`) and `Task:` trailers; mutation needs Develop or Launch mutation runs. Until those exist, the report says "not measured yet" and does not guess.
+**Default reading.** A deploy is a code commit (feat, fix, perf, refactor) reaching the default branch, plus each `v*` tag; a project that deploys differently says so in its deployment plan. A failure is strict (reverted, or a fix naming a `DEF-nnnn` within 14 days) or loose (a fix within 14 days touching the same code files). Both are shown, because a history with few logged defects makes the loose number over-count. Cycle time needs ticket contracts (`aidlc-ticket-contract`) and `Task:` trailers; mutation needs Develop or Launch mutation runs. Until those exist, the report says "not measured yet" and does not guess.
 
 ## Workflow
 

@@ -25,9 +25,9 @@ Context: <2-4 sentences: the forces, the driving IDs, what the current code does
 
 | Option | Approach | Pros | Cons | Failure modes | Complexity | Verdict |
 |---|---|---|---|---|---|---|
-| A | Poll `GET /api/gke/...` every 30 s | simple; same as other views | stale for up to 30 s | quota use with many tabs | Low | rejected: NFR-001 needs 5 s freshness |
-| B | Server-sent events from one shared poller | one poller per cluster | new stream route | stream drops behind a proxy | Medium | recommended |
-| C | Read on demand only | no background calls | user must refresh | user acts on stale size | Low | rejected: US-002.2 needs live size |
+| A | Poll `GET /api/orders/...` every 30 s | simple; same as other views | stale for up to 30 s | quota use with many tabs | Low | rejected: NFR-001 needs 5 s freshness |
+| B | Server-sent events from one shared poller | one poller per account | new stream route | stream drops behind a proxy | Medium | recommended |
+| C | Read on demand only | no background calls | user must refresh | user acts on stale status | Low | rejected: US-002.2 needs live status |
 
 ### Against the favourite
 

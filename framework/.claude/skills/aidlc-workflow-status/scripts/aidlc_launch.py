@@ -4,9 +4,9 @@
 Not a command. Imported by release_manifest.py, assurance_run.py, assurance_check.py, migration_check.py,
 rollback_rehearse.py, smoke.py and delivery_metrics.py. Standard library only.
 
-Kestrel's reading of a release: the release candidate (RC) is a git ref, normally the feature branch with
+The framework's reading of a release: the release candidate (RC) is a git ref, normally the feature branch with
 every ticket merged into it; the base is the last `v*` tag, else the default branch. The release is the
-fast-forward merge the owner asks for (G5), then optionally a `v*` tag that builds the image. Evidence for
+merge or deploy the owner asks for (G5), then optionally a `v*` tag. Evidence for
 one release lives in `<feature>/operations/release/`, keyed by the RC's commit so a stale result shows.
 """
 import json, os, re

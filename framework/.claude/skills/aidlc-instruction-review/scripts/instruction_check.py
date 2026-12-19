@@ -6,12 +6,15 @@ Usage: instruction_check.py [--files .claude/CLAUDE.md aidlc/active-memory/proje
 Instruction files (default): .claude/CLAUDE.md, .claude/rules/*.md, aidlc/active-memory/{team,project}.md and phases/*.md.
 For each backticked name and each line of a fenced command block it checks:
   a path (has a / or a file extension)          exists, or is a glob that matches a tracked file
-  `pnpm <script>`                                 is a script in package.json
-  `--flag`                                        appears in src/server/main.ts, package.json, init.sh, scripts/ or a skill script
-  KESTREL_* name                                  appears in src/, test/ or vitest.config.ts (a `*` is a wildcard)
-  camelCase symbol, UPPER_SNAKE error code        appears in src/
+  `<pm> <script>` (pnpm, npm run, yarn)           is a script in package.json
+  `--flag`                                        appears in package.json, init.sh, scripts/, a skill script or [instructions] flag_files
+  <env_prefix>* name                              appears in the [instructions] source_roots (a `*` is a wildcard)
+  camelCase symbol, UPPER_SNAKE error code        appears in the [instructions] source_roots (default: src)
   /command                                        is a file in .claude/commands/ or a skill
-  a package (`zod`, `@kubernetes/client-node`)    is a dependency in package.json
+  a scoped package (`@scope/name`)                is a dependency in package.json
+Project specifics live in the optional `[instructions]` table of aidlc/config.toml: source_roots (list),
+flag_files (list), env_prefix (string, e.g. "MYAPP_"; env check skipped when unset). A check that has no
+input prints "skipped: <why>" (for example no package.json).
 Names with a placeholder (<...>, NNN, x.ts) are skipped.
 It also compares the `## Forbidden` and `## Mandated` bullets of CLAUDE.md and project.md (they are copies),
 reads docs/aidlc/instruction-reviews.md for the last review, and dates each `(learned YYYY-MM-DD)` correction.
@@ -28,6 +31,7 @@ import aidlc_config, aidlc_specs as S, aidlc_develop as D, aidlc_curate as C  # 
 
 REVIEWS = "docs/aidlc/instruction-reviews.md"
 SKIP = {"main", "unit", "int", "check", "any", "prod", "prd", "confirm", "accepted", "Validated", "generated/", "[people]"}
+PM_CMD = re.compile(r"^(?:pnpm|yarn|npm run)\s+([\w:.-]+)")
 PLACEHOLDER = re.compile(r"<[^>]*>|\bNNN\b|\bx\.(test\.)?ts\b|T-003|US-004")
 
 
@@ -49,14 +53,20 @@ def grep_tree(repo, needle, roots, regex=False):
 
 
 class Repo:
-    def __init__(self, repo):
+    def __init__(self, repo, ic=None):
         self.repo = repo
+        ic = ic or {}
+        self.roots = [x for x in (ic.get("source_roots") or ["src"]) if isinstance(x, str)]
+        self.flag_files = [x for x in (ic.get("flag_files") or []) if isinstance(x, str)]
+        self.env_prefix = ic.get("env_prefix")
         if D.is_git(repo):
             self.files = [f for f in D.git(repo, "ls-files").split("\n") if f]
             self.files += [f for f in D.git(repo, "ls-files", "--others", "--exclude-standard").split("\n") if f]
         else:
             self.files = [os.path.relpath(os.path.join(d, f), repo) for d, _, fs in os.walk(repo) for f in fs]
-        pkg = json.load(open(os.path.join(repo, "package.json"), encoding="utf-8"))
+        pj = os.path.join(repo, "package.json")
+        self.has_pkg = os.path.isfile(pj)
+        pkg = json.load(open(pj, encoding="utf-8")) if self.has_pkg else {}
         self.scripts = set(pkg.get("scripts", {}))
         self.deps = set(pkg.get("dependencies", {})) | set(pkg.get("devDependencies", {}))
         self.commands = {os.path.basename(p)[:-3] for p in glob.glob(os.path.join(repo, ".claude", "commands", "*.md"))}
@@ -73,11 +83,11 @@ class Repo:
         return any(f == p or f.endswith("/" + p) or ("/" + p + "/") in ("/" + f) for f in self.files)
 
     def flag_exists(self, flag):
-        roots = ["src/server/main.ts", "package.json", "init.sh", "scripts", ".claude/skills"]
+        roots = self.flag_files + ["package.json", "init.sh", "scripts", ".claude/skills"]
         return grep_tree(self.repo, flag, [r for r in roots if os.path.exists(os.path.join(self.repo, r))])
 
 
-def names(text):
+def names(text, env_prefix=None):
     """(kind, name, line) for every checkable name in the text."""
     out = []
     fenced = False
@@ -88,28 +98,28 @@ def names(text):
         if fenced:
             cmd = ln.split("#")[0].strip()
             if cmd:
-                out += [(k, n, i) for k, n in classify(cmd)]
+                out += [(k, n, i) for k, n in classify(cmd, env_prefix)]
             continue
         for tok in re.findall(r"`([^`]+)`", ln):
-            out += [(k, n, i) for k, n in classify(tok)]
+            out += [(k, n, i) for k, n in classify(tok, env_prefix)]
     return out
 
 
-def classify(tok):
+def classify(tok, env_prefix=None):
     tok = tok.strip()
     if not tok or tok in SKIP or PLACEHOLDER.search(tok):
         return []
     out = []
-    m = re.match(r"^pnpm\s+([\w:.-]+)", tok)
-    if m and m.group(1) not in ("install", "exec", "dlx", "run"):
-        out.append(("pnpm", m.group(1)))
+    m = PM_CMD.match(tok)
+    if m and m.group(1) not in ("install", "exec", "dlx", "run", "ci", "add", "test", "start"):
+        out.append(("script", m.group(1)))
     m = re.match(r"^/([a-z][\w-]+)", tok)
     if m and "/" not in tok[1:].split()[0]:
         out.append(("command", m.group(1)))
         return out
     for f in re.findall(r"(?<![\w-])(--[a-z][\w-]*)", tok):
         out.append(("flag", f))
-    for k in re.findall(r"\bKESTREL_[A-Z0-9_*]+", tok):
+    for k in (re.findall(r"\b" + re.escape(env_prefix) + r"[A-Z0-9_*]+", tok) if env_prefix else []):
         out.append(("env", k))
     words = tok.split()
     first = words[0]
@@ -124,7 +134,7 @@ def classify(tok):
             out.append(("package?", tok))
         elif re.fullmatch(r"[a-z]+[A-Z]\w*", tok):
             out.append(("symbol", tok))
-        elif re.fullmatch(r"[A-Z][A-Z0-9]*_[A-Z0-9_]+", tok) and not tok.startswith("KESTREL_"):
+        elif re.fullmatch(r"[A-Z][A-Z0-9]*_[A-Z0-9_]+", tok) and not (env_prefix and tok.startswith(env_prefix)):
             out.append(("code", tok))
     return out
 
@@ -143,7 +153,12 @@ def main():
     cfg = aidlc_config.load()
     repo = a.repo or cfg.get("_repo_root", ".")
     st = C.settings(cfg)
-    R = Repo(repo)
+    ic = cfg.get("instructions", {}) if isinstance(cfg.get("instructions"), dict) else {}
+    R = Repo(repo, ic)
+    if not R.has_pkg:
+        print("skipped: script and package checks (no package.json)")
+    if not R.env_prefix:
+        print("skipped: environment variable check (not configured: set instructions.env_prefix in aidlc/config.toml)")
     files = a.files or [f for f in [".claude/CLAUDE.md"] +
                         sorted(os.path.relpath(p, repo) for p in glob.glob(os.path.join(repo, ".claude", "rules", "*.md"))) +
                         ["aidlc/active-memory/team.md", "aidlc/active-memory/project.md"] +
@@ -152,31 +167,34 @@ def main():
     fails, warns, checked = [], [], 0
     for f in files:
         text = S.read(os.path.join(repo, f))
-        for kind, n, line in names(text):
+        for kind, n, line in names(text, R.env_prefix):
             checked += 1
             ok = True
-            if kind == "pnpm":
+            if kind == "script":
+                if not R.has_pkg:
+                    checked -= 1
+                    continue
                 ok = n in R.scripts
             elif kind == "command":
                 ok = n in R.commands or n in R.skills
             elif kind == "flag":
                 ok = R.flag_exists(n)
             elif kind == "env":
-                ok = grep_tree(repo, n.replace("*", "[A-Z0-9_]*"), ["src", "test", "vitest.config.ts"], regex=True)
+                ok = grep_tree(repo, n.replace("*", "[A-Z0-9_]*"), R.roots, regex=True)
             elif kind == "path":
                 ok = R.path_exists(n)
-            elif kind == "symbol":
-                ok = grep_tree(repo, n, ["src"])
-            elif kind == "code":
-                ok = grep_tree(repo, n, ["src"])
+            elif kind in ("symbol", "code"):
+                ok = grep_tree(repo, n, [x for x in R.roots if os.path.exists(os.path.join(repo, x))] or ["."])
             elif kind == "package?":
-                ok = not n.startswith("@") or n in R.deps  # only a scoped name is surely a package
+                ok = not R.has_pkg or not n.startswith("@") or n in R.deps  # only a scoped name is surely a package
             if not ok and kind == "path" and "/" not in n.rstrip("/"):
                 warns.append(f"{f}:{line}: file `{n}` is not in the repo yet (a generic name?)")
             elif not ok:
                 fails.append(f"{f}:{line}: {kind.rstrip('?')} `{n}` does not exist")
     # the two copies of the safety contract
     a_text, b_text = S.read(os.path.join(repo, ".claude/CLAUDE.md")), S.read(os.path.join(repo, "aidlc/active-memory/project.md"))
+    if not (a_text and b_text):
+        print("skipped: Forbidden/Mandated copy comparison (.claude/CLAUDE.md or aidlc/active-memory/project.md missing)")
     if a_text and b_text:
         for sec in ("Forbidden", "Mandated"):
             x, y = bullets(a_text, sec), bullets(b_text, sec)

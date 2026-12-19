@@ -593,7 +593,7 @@ class Analyze(Fixture):
             2. US-001.2 Given another user's order, when I cancel it, then I get 404.
 
             ## Constraints
-            Data classification: internal (orders). No new Google Cloud write.
+            Data classification: internal (orders). No new third-party write.
 
             ## Decisions
             DEC-1: the window is 15 minutes (Lan).

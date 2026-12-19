@@ -9,13 +9,13 @@ Designers use HTML here as a design medium: fast to iterate, real to review, and
 
 ## Before writing any HTML
 
-1. **Load the system.** Look for `design-hub/tokens.css` (or `tokens.json`) and `design-hub/rules.md`. If missing, use the design-hub-tokens skill to create them from whatever the user has; if the user has shared nothing yet, ask for the Design Hub source rather than inventing a look. Read `rules.md` fully: its rules beat any default taste of yours, including general frontend-design guidance. Use aesthetic judgment only inside the space the system leaves open (layout, hierarchy, composition, content).
+1. **Load the system.** Look for the tokens CSS (or `tokens.json`) in `design-hub/` and `design-hub/rules.md`. If missing, use the design-hub-tokens skill to create them from whatever the user has; if the user has shared nothing yet, ask for the Design Hub source rather than inventing a look. Read `rules.md` fully: its rules beat any default taste of yours, including general frontend-design guidance. Use aesthetic judgment only inside the space the system leaves open (layout, hierarchy, composition, content).
 2. **Clarify the brief in one short round** if needed: who the screen is for, the goal of the screen, the key content and states, target breakpoints. Skip what the user already said.
 
 ## Rules for the HTML
 
 **Use the system, only the system**
-- Inline the full contents of `tokens.css` in the file's `<style>` (the file must be self-contained). Every color, space, radius, font size, family, shadow and duration in the rest of the CSS is a `var(--token)`. No raw hex, rgb, or ad-hoc px values for these. This is what lets Figma variables bind and lets the review skill pass.
+- Inline the full contents of the tokens CSS in the file's `<style>` (the file must be self-contained). Every color, space, radius, font size, family, shadow and duration in the rest of the CSS is a `var(--token)`. No raw hex, rgb, or ad-hoc px values for these. This is what lets Figma variables bind and lets the review skill pass.
 - Prefer semantic tokens (`--color-text-muted`) over primitives (`--color-neutral-700`).
 - If the design needs a value the system lacks, don't invent it silently: use the closest token, and list the gap in your reply as a proposed new token.
 - Support themes if the tokens define them (`data-theme`), and check both.

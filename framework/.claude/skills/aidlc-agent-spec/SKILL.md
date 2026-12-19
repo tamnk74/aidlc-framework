@@ -21,28 +21,27 @@ reader. Rules R1-R12: `.claude/skills/aidlc-workflow-status/references/framework
   `construction/diagrams.md`, `construction/<unit>/domain-model.md`, `api.md`, `openapi.yaml`
 - `design/screens/` and the chosen prototype (`design/prototypes/`) for a UI unit
 - `qa/test-cases.md` (the cases for this unit's criteria), `construction/threat-model.md` when there is one
-- the code: `src/server/http/routes.ts`, the module and view the unit touches, `src/shared/types.ts`,
-  and `.claude/CLAUDE.md` for code style, testing and the safety contract
+- the code: the routes file, the modules and views the unit touches, the shared types,
+  and the project's `CLAUDE.md` for code style, testing and the safety contract
 
 ## Workflow
 
 1. **Goal.** One or two sentences: what the user can do when this unit is done, citing the stories.
 2. **Context.** The files the developer must read first, each with why. Prefer pointers to copies.
-3. **Files.** A table of every file to `create` or `change`, with what changes. Kestrel rules: a server
-   module `src/server/<area>/<name>.ts` comes with `<name>.test.ts`; a page is `src/web/<Name>View.tsx`;
-   shared types go in `src/shared/`; README changes when a user-visible option, view or safety rule
-   changes. Read the files you list as `change`; don't plan changes to code you have not seen.
+3. **Files.** A table of every file to `create` or `change`, with what changes. Follow the project's
+   layout rules (for example a new module comes with its test file) and update the README when a
+   user-visible option, view or safety rule changes. Read the files you list as `change`; don't plan changes to code you have not seen.
 4. **Interfaces.** Signatures, not bodies: the routes (by `operationId`, from the contract), the
    types, the exported functions and the React components with their props. Cite D-n for each choice.
 5. **Acceptance criteria.** Every criterion of the unit's stories, by ID, verbatim, each with the
-   test case(s) that prove it and the test level (unit, int on k3s, e2e).
+   test case(s) that prove it and the test level (unit, integration, e2e).
 6. **Safety rules.** The Forbidden and Mandated rules this unit touches, named one by one (for
-   example: "the restart goes through `guardWrite` with `allowProduction` true; production shows the
-   warning and needs the typed name"). Write `None touched` only when that is true.
+   example: "the refund goes through the write guard with `allowProduction` true; production shows the
+   warning and needs the typed order number"). Write `None touched` only when that is true.
 7. **Out of scope.** What the developer must not do, even if it looks related: neighbouring
    features, refactors, new dependencies, other routes. A spec without this list invites scope creep.
-8. **Done when.** The commands that must pass (`./init.sh`, `pnpm test:int` if the cluster is
-   touched, `pnpm e2e` if the browser flow is, `/kestrel-verify`), and the check in the running app.
+8. **Done when.** The commands that must pass (the `[commands]` of `aidlc/config.toml`: the baseline check, the integration
+   suite if an external system is touched, the e2e suite if the browser flow is, and the project's verify command), and the check in the running app.
 9. **Open questions.** `None.` for a spec ready to build. Anything else is not ready: resolve it with
    its owner first (R10).
 10. **Check it.**

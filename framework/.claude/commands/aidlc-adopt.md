@@ -1,20 +1,18 @@
 ---
-description: AI-DLC, right after installing the framework in a project. Scan for what still describes Kestrel (the project it was written in) and retarget the wording, risk tiers, commands and Kestrel-shaped checkers to this project, file by file, for the owner to approve
-argument-hint: "[scan | <file or skill to adapt>]"
+description: AI-DLC, right after installing the framework in a project. Scan for what the project still has to tell it (commands, release, approvers, safety rules, risk tiers, optional checkers) and fill each in with the owner, one item at a time
+argument-hint: "[scan | <item>]"
 disable-model-invocation: true
 ---
 
-Retarget the AI-DLC framework for this project (`$ARGUMENTS`, default scan then adapt) with the `aidlc-adopt` skill.
+Tailor the AI-DLC framework to this project (`$ARGUMENTS`, default scan then fill in) with the `aidlc-adopt` skill.
 
 1. `python3 .claude/skills/aidlc-adopt/scripts/adopt_scan.py`. With `scan`, show the table and stop.
-2. Read `README.md`, the build file, the CI workflow and the instruction file. Ask the owner for the safety
-   contract, the paths a person must line-review, the build/test/lint commands, what a release is here, and who
-   approves each gate. Record the answers in `aidlc/config.toml`, `docs/aidlc/risk-tiers.md` and the instruction
-   file (a diff for them to accept).
-3. Take the files in the scan's order, prose first. For each, show a diff of wording only (reword, delete, or
-   keep with a reason). Never change a rule, a gate, a checker's meaning or a script's behaviour. They approve
-   each file before you move on.
-4. Checkers that read Kestrel-shaped input (logs, USAGE, routes, smoke): point them at the project's equivalent
-   or leave them unused and drop their commands. Prefer dropping when unsure.
-5. Write `docs/aidlc/adoption.md` (one line per adapted file, its path in backticks) only for files the owner
-   approved. Run `aidlc_doctor.py` and the scan again; report what is left.
+2. Read `README.md`, the build file, the CI workflow and the instruction file. Then take the `todo` items in
+   order and ask the owner for what only they know: the commands, what a release is here, who approves each
+   gate, what the product must never do and always do, and the paths a person must line-review.
+3. Write each answer where it belongs (`aidlc/config.toml`, the instruction file, `docs/aidlc/risk-tiers.md`) and
+   show the diff. The owner approves each one before you move on.
+4. `check` items are generated: show them and ask the owner to confirm. `optional` items switch on a checker:
+   offer them, never push.
+5. Write `docs/aidlc/adoption.md` (one line per item, its name in backticks) only for items the owner approved.
+   Run `aidlc_config.py validate` and the scan again; report what is left.

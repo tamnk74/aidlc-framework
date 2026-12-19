@@ -1,74 +1,97 @@
 #!/usr/bin/env python3
-"""List what in an installed AI-DLC framework still describes the project it was written in (Kestrel).
+"""List what this project still has to tell the AI-DLC framework after it was installed.
 
-Usage: adopt_scan.py [--format md|json] [--terms extra,regex] [--lines 6]
+Usage: adopt_scan.py [--format md|json]
 
-The framework was written for a project called Kestrel. Its skills, commands and personas keep that project's
-examples ("Kestrel's reading", KESTREL_*_FILE, ports 7420/7421, guardWrite...). After installing it in another
-project, this scan lists the files and lines to retarget so `/aidlc-adopt` can rewrite them for the host project.
+The installer fills in what it can detect (stack, commands, default branch, a first set of risk tiers). The rest
+is only the owner's to say. This scan reads the project and reports each open item as `todo` (the framework cannot
+work properly without it), `check` (generated, so confirm it) or `optional` (turns on a checker). It reads, never
+writes, and always exits 0: it ranks work, it does not gate.
 
-It scans .claude/skills/aidlc-*, .claude/agents/aidlc-*, .claude/commands/aidlc-*, docs/aidlc/COMMANDS.md and
-aidlc/knowledge/roles, never tests or evals. A file is `prose` (Markdown: reword it) or `code` (a script
-that reads a Kestrel-shaped input: configure it, or leave it unused). Files already adapted are listed as `done` when
-docs/aidlc/adoption.md names them. Read-only; always exits 0 (it ranks work, it does not gate).
+Items:
+  commands      [commands] in aidlc/config.toml: build, test, lint are set (the scripts run them)
+  environment   [[environments]] names how a release happens here (deploy_command may stay empty: R9)
+  people        [people] are named, not the placeholder "Owner"
+  safety rules  the project's instruction file has Forbidden and Mandated rules (what the product must never do)
+  risk tiers    docs/aidlc/risk-tiers.md has rows beyond the generated ones
+  optional      [smoke], [docs], [logs] keys that switch on the release smoke test, the docs-drift check and
+                the log scan
+Items the owner approved are listed in docs/aidlc/adoption.md, one line each, the item name in backticks.
 """
-import argparse, glob, json, os, re, sys
+import argparse, json, os, re, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "aidlc-workflow-status", "scripts"))
 import aidlc_config, aidlc_specs as S  # shared readers
 
-TERMS = [r"\bKestrel", r"\bKESTREL_", r"\b742[01]\b", r"\bguard(?:Write|Delete|CloudWrite)\b", r"\bisProduction\b",
-         r"\broutes\.ts\b", r"\bk3s\b", r"\bkubeconfig\b", r"\bGKE\b", r"\bkubectl\b", r"\bKubernetes\b",
-         r"\bgcloud\b|\bGoogle Cloud\b", r"\btokens\.css\b", r"\bpnpm\b"]
-GLOBS = [".claude/skills/aidlc-*/**/*", ".claude/skills/design-hub-*/**/*", ".claude/agents/aidlc-*.md",
-         ".claude/commands/aidlc-*.md", "docs/aidlc/COMMANDS.md", "docs/aidlc/README.md", "aidlc/knowledge/roles/*.md"]
-SKIP = re.compile(r"(/tests?/|/evals?/|__pycache__|\.pyc$|learned-rules\.md$|adopt_scan\.py$|/aidlc-adopt/)")
+GENERATED_TIERS = {"*.md", "docs/*", ".claude/*", "aidlc/*", "*.test.*", "*.spec.*", "e2e/*", "*secret*", "*/auth*",
+                   "tests/*", "test/*", "src/test/*", ".github/workflows/*"}
+
+
+def instruction_files(root):
+    return [os.path.join(root, p) for p in (".claude/CLAUDE.md", "CLAUDE.md", "AGENTS.md") if os.path.isfile(os.path.join(root, p))]
+
+
+def tier_rows(root):
+    rows = []
+    for ln in S.read(os.path.join(root, "docs", "aidlc", "risk-tiers.md")).splitlines():
+        m = re.match(r"\|\s*`([^`]+)`\s*\|\s*(\d)\s*\|", ln)
+        if m:
+            rows.append(m.group(1))
+    return rows
+
+
+def items(cfg, root):
+    out = []
+    cmds = {k: v for k, v in cfg.get("commands", {}).items() if isinstance(v, str)}
+    missing = [k for k in ("build", "test", "lint") if not cmds.get(k)]
+    out.append(("commands", "todo" if missing else "check",
+                f"not set in [commands]: {', '.join(missing)}. Set them, or delete the key if the project has none" if missing
+                else "detected from the project: " + ", ".join(f"{k} = {v}" for k, v in cmds.items() if v)))
+    envs = cfg.get("environments") or []
+    deploy = [e for e in envs if isinstance(e, dict) and e.get("deploy_command")]
+    out.append(("environment", "check" if deploy else "todo",
+                "a deploy_command is set; ai_may_deploy must stay false (R9)" if deploy else
+                "[[environments]] has no deploy_command: write down what a release is here (a merge, a pipeline a person triggers)"))
+    people = cfg.get("people", {})
+    names = {v for v in people.values() if isinstance(v, str)}
+    out.append(("people", "todo" if not names or names <= {"Owner", ""} else "check",
+                "[people] still says Owner: name who approves each gate" if not names or names <= {"Owner", ""} else
+                "approvers: " + ", ".join(sorted(names)) + " (a name is a hint; an approval is recorded only when they say it, R4)"))
+    text = "\n".join(S.read(p) for p in instruction_files(root))
+    has_rules = bool(re.search(r"(?im)^#{1,4}\s*(forbidden|never)\b", text)) and bool(re.search(r"(?im)^#{1,4}\s*(mandated|always)\b", text))
+    out.append(("safety rules", "check" if has_rules else "todo",
+                "Forbidden and Mandated sections found: confirm they are current" if has_rules else
+                "no Forbidden / Mandated sections in the instruction file: write what the product must never do and always do"))
+    own = [g for g in tier_rows(root) if g not in GENERATED_TIERS]
+    out.append(("risk tiers", "check" if own else "todo",
+                f"{len(own)} row(s) beyond the fixed ones (docs, tests, secrets, auth, CI): confirm them" if own else
+                "only the fixed rows: add the paths where a person must line-review (money, personal data, migrations, deploy)"))
+    for key, what in (("smoke", "the release smoke test (smoke.py) has no checks configured"),
+                      ("docs", "the docs-drift check (doc_drift.py) has no usage or route files configured"),
+                      ("logs", "the log scan (log_scan.py) uses its default field names")):
+        out.append((f"[{key}]", "optional", what if not cfg.get(key) else f"[{key}] is configured"))
+    return out
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--format", choices=("md", "json"), default="md")
-    ap.add_argument("--terms", default="", help="more regexes, comma-separated, for what else is yours to retarget")
-    ap.add_argument("--lines", type=int, default=6, help="sample lines shown per file")
     a = ap.parse_args()
     cfg = aidlc_config.load()
     root = cfg["_repo_root"]
-    if cfg.get("project", {}).get("name", "").lower() == "kestrel":
-        print("This is Kestrel, the project the framework was written in: nothing to retarget.")
-        return
-    rx = re.compile("|".join(TERMS + [t for t in a.terms.split(",") if t]))
     done = S.read(os.path.join(root, "docs", "aidlc", "adoption.md"))
-    files, seen = [], set()
-    for g in GLOBS:
-        for p in sorted(glob.glob(os.path.join(root, g), recursive=True)):
-            rel = os.path.relpath(p, root)
-            if not os.path.isfile(p) or SKIP.search("/" + rel) or rel in seen:
-                continue
-            seen.add(rel)
-            try:
-                lines = open(p, encoding="utf-8").read().splitlines()
-            except UnicodeDecodeError:
-                continue
-            hits = [(i, ln.strip()) for i, ln in enumerate(lines, 1) if rx.search(ln)]
-            if hits:
-                files.append({"file": rel, "kind": "code" if rel.endswith(".py") else "prose", "hits": len(hits),
-                              "done": f"`{rel}`" in done, "sample": [{"line": i, "text": t[:160]} for i, t in hits[:a.lines]]})
-    files.sort(key=lambda f: (f["done"], f["kind"] != "prose", -f["hits"]))
-    todo = [f for f in files if not f["done"]]
+    rows = [{"item": n, "state": ("done" if f"`{n}`" in done else st), "detail": d} for n, st, d in items(cfg, root)]
+    name = cfg.get("project", {}).get("name") or "this project"
     if a.format == "json":
-        print(json.dumps({"project": cfg.get("project", {}).get("name"), "todo": len(todo), "files": files}, indent=2))
+        print(json.dumps({"project": name, "items": rows}, indent=2))
         return
-    print(f"# Retarget the framework for {cfg.get('project', {}).get('name') or 'this project'}\n")
-    print(f"{len(todo)} of {len(files)} file(s) still describe Kestrel. Prose first (reword it), then code (configure or skip).\n")
-    print("| File | Kind | Hits | State |\n|---|---|---|---|")
-    for f in files:
-        print(f"| `{f['file']}` | {f['kind']} | {f['hits']} | {'adapted' if f['done'] else 'to do'} |")
-    for f in todo[:12]:
-        print(f"\n## {f['file']}\n")
-        for s in f["sample"]:
-            print(f"- line {s['line']}: {s['text']}")
-    if len(todo) > 12:
-        print(f"\n...and {len(todo) - 12} more; run with --format json for all of them.")
+    todo = [r for r in rows if r["state"] == "todo"]
+    print(f"# Adopt the framework in {name}\n")
+    print(f"{len(todo)} item(s) to do, {sum(r['state'] == 'check' for r in rows)} to confirm, "
+          f"{sum(r['state'] == 'optional' for r in rows)} optional.\n")
+    print("| Item | State | What |\n|---|---|---|")
+    for r in sorted(rows, key=lambda r: ["todo", "check", "optional", "done"].index(r["state"])):
+        print(f"| {r['item']} | {r['state']} | {r['detail']} |")
 
 
 if __name__ == "__main__":

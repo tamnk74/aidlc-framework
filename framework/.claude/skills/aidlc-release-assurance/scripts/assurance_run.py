@@ -5,9 +5,10 @@ Usage: assurance_run.py --root NNN [--base v1.2.0|main] [--rc HEAD] [--steps bas
                         [--mutation] [--dry-run]
 
 The RC must be checked out (HEAD is the RC) with no modified tracked files: the result is evidence about
-one commit. Steps are commands from aidlc/config.toml [commands]; `scans` is `pnpm repo:check --scans`.
-Without --steps, the required ones run: baseline and scans always, test_int when the range touches
-src/server/ or test/, e2e when it touches src/web/, src/server/http/ or e2e/.
+one commit. Steps are commands from aidlc/config.toml [commands]; `scans` is the security-scan command.
+Without --steps, the required ones run: baseline always; test_int, e2e and scans when [commands] defines
+them (test_int and e2e only when the range touches the [release] integration_paths / e2e_paths prefixes,
+if those lists are set). A step with no command prints "skipped: <step>".
 --mutation runs mutation_check.py on every critical module the range touches, writes
 operations/release/mutation.json, and lists NEW survivors: ones no ticket's Develop run already recorded.
 Results go to operations/release/assurance.json, keyed by the RC's commit; a re-run of one step keeps the
@@ -21,18 +22,27 @@ import aidlc_config, aidlc_specs as S, aidlc_develop as D, aidlc_launch as L  # 
 MUTATION = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "aidlc-mutation-gate", "scripts", "mutation_check.py")
 
 
-def required(files):
+def required(files, cfg=None):
+    """Steps the range needs. test_int and e2e run when their [commands] entry exists and the change touches
+    the path prefixes in [release] integration_paths / e2e_paths (all changes when those are not set)."""
+    cfg = cfg or aidlc_config.load()
+    cmds, rel = cfg.get("commands", {}), cfg.get("release", {}) if isinstance(cfg.get("release"), dict) else {}
     steps = ["baseline"]
-    if any(f.startswith(("src/server/", "test/")) for f in files):
-        steps.append("test_int")
-    if any(f.startswith(("src/web/", "src/server/http/", "e2e/")) for f in files):
-        steps.append("e2e")
-    return steps + ["scans"]
+    for step, key in (("test_int", "integration_paths"), ("e2e", "e2e_paths")):
+        if step not in cmds:
+            print(f"skipped: {step} (no [commands] {step} in aidlc/config.toml)")
+            continue
+        paths = tuple(p for p in rel.get(key, []) if isinstance(p, str))
+        if not paths or any(f.startswith(paths) for f in files):
+            steps.append(step)
+    if "scans" in cmds:
+        steps.append("scans")
+    else:
+        print("skipped: scans (no [commands] scans in aidlc/config.toml)")
+    return steps
 
 
 def command(cfg, step):
-    if step == "scans":
-        return "pnpm repo:check --scans"
     cmd = cfg.get("commands", {}).get(step)
     if not cmd:
         sys.exit(f"no [commands] {step} in aidlc/config.toml")
@@ -63,7 +73,7 @@ def main():
     if not rc:
         sys.exit(f"unknown ref {a.rc}")
     files = L.changed_files(repo, base, rc)
-    steps = [s.strip() for s in a.steps.split(",") if s.strip()] or required(files)
+    steps = [s.strip() for s in a.steps.split(",") if s.strip()] or required(files, cfg)
     plan = [(s, command(cfg, s)) for s in steps]
     print(f"RC {rc[:12]} vs {base}: {len(files)} changed file(s); steps: {', '.join(steps)}")
     if a.dry_run:

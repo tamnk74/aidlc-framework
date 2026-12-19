@@ -4,8 +4,8 @@
 Usage: assurance_check.py --root NNN [--base v1.2.0|main] [--rc HEAD]
 
 FAIL: no operations/release/assurance.json, or it is for another commit than the RC; a required step
-      (baseline, scans; test_int when the range touches src/server/ or test/; e2e when it touches
-      src/web/, src/server/http/ or e2e/) not run or not green; a critical module touched with no mutation
+      (baseline; and scans, test_int, e2e when configured in [commands] and, for the last two, when the
+      range touches the [release] integration_paths / e2e_paths) not run or not green; a critical module touched with no mutation
       re-check, or a NEW survivor; a gap in operations/release/gaps.md with no test, with a failing test but
       no DEF-nnnn in qa/defects/, or with outcome other than DEF-nnnn or `kept`; a gap test that changes
       existing lines of a test file (gaps add tests; they never edit existing ones).
@@ -41,7 +41,7 @@ def main():
     elif ev.get("rc") != rc:
         fails.append(f"the assurance run is for {ev.get('rc', '?')[:12]}, the RC is {rc[:12]}: run it again on this commit")
     else:
-        for s in required(files):
+        for s in required(files, aidlc_config.load()):
             r = ev.get("steps", {}).get(s)
             if not r:
                 fails.append(f"step {s} was not run on the RC")

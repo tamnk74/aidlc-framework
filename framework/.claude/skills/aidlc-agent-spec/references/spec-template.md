@@ -9,7 +9,7 @@ The user can <do what>, so that <value>. Stories: US-001, US-002.
 
 | Read | Why |
 |---|---|
-| `src/server/gcp/changes.ts` | the existing node pool resize and `guardCloudWrite` |
+| `src/orders/refunds.ts` | the existing refund writer and its guard |
 | `construction/design-note.md` D-1, D-2 | the chosen approach |
 
 ## Files
@@ -18,13 +18,13 @@ The user can <do what>, so that <value>. Stories: US-001, US-002.
 |---|---|---|
 | `src/server/gcp/pools.ts` | create | reads node pool sizes for the view (D-1) |
 | `src/server/gcp/pools.test.ts` | create | unit tests for US-001.1, US-001.2 |
-| `src/server/http/routes.ts` | change | add `getNodePools` (GET /api/gke/...) |
+| `src/http/orders.ts` | change | add `getOrderRefunds` (GET /api/orders/...) |
 | `src/web/NodePoolsView.tsx` | create | the view |
 | `README.md` | change | the new view in "Views" |
 
 ## Interfaces
 
-- `getNodePools` (contract `construction/UOW-1/openapi.yaml`): GET `/api/gke/{project}/...` → `NodePool[]`
+- `getOrderRefunds` (contract `construction/UOW-1/openapi.yaml`): GET `/api/orders/{orderId}/refunds` → `Refund[]`
 - `export function listPools(client: GcpClient, project: string): Promise<NodePool[]>` (D-1)
 - `<NodePoolsView context={string} />`
 

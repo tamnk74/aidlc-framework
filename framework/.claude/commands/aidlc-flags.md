@@ -6,8 +6,7 @@ disable-model-invocation: true
 
 Flags for `$ARGUMENTS` (every feature when none is named).
 
-1. Read each ticket's `Flag:` line and each `operations/release/flags.md`. Permanent product flags (`--read-only`,
-   `--allow-deletes`, ...) are listed apart and never scheduled for removal.
+1. Read each ticket's `Flag:` line and each `operations/release/flags.md`. Permanent product flags (for example a read-only mode) are listed apart and never scheduled for removal.
 2. `release_manifest.py check --root <NNN>` for the rules: a rollout flag has an owner and a removal date; a
    flag fully on has a removal task.
 3. Report a table: flag, ticket, owner, remove by, state, removal task, stale (past its date, or fully on for more

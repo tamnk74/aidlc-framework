@@ -80,6 +80,6 @@ contradictions and gaps), then `aidlc-risk-identification` and `aidlc-gap-analys
 - **A brownfield source (README, code) disagrees with a stakeholder:** a contradiction too. The README
   is the user-facing contract: either the request changes it (the PO decides; the README changes) or
   the stakeholder is mistaken about today's behaviour.
-- **Market research for a single-user internal tool** (Kestrel has no market): skip it; compare
+- **Market research for a single-user internal tool** (no market): skip it; compare
   approaches and read Curate's evidence instead.
 - Stay in Analyze: themes describe needs and problems; a recommendation is a proposal for Ideate.

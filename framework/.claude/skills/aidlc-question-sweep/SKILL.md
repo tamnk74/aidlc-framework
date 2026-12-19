@@ -68,7 +68,7 @@ not. That last number tells the person whether the analysis had blind spots.
 
 ## Judgment calls
 
-- **The person is the only stakeholder** (as in Kestrel, where the repo owner is PO and user):
+- **The person is the only stakeholder** (for example a repo owner who is both PO and user):
   still ask; the sweep is about what nobody has thought of yet, not about who to ask.
 - **Too many questions:** the intent is too big or too vague. Ask the blocking ones only and
   propose narrowing the scope.

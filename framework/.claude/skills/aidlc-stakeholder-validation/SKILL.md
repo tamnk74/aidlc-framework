@@ -79,7 +79,7 @@ open. Next: `aidlc-requirements-brief`.
 
 ## Judgment calls
 
-- **One stakeholder** (in Kestrel the repo owner is user, PO and approver): the human review and the
+- **One stakeholder** (for example the repo owner is user, PO and approver): the human review and the
   decisions still happen; the read-back is the review itself.
 - **A stakeholder refines a requirement after the read-back:** that is a new source; extract it and
   update the requirement, then show the change, not the whole document.

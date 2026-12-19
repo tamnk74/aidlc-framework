@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shared readers for the Phase 5 (Curate) checkers: Kestrel's JSON log lines, route templates, defects across
+"""Shared readers for the Phase 5 (Curate) checkers: time helpers, defects across
 features, the learned-rules library and the curate folder.
 
 Not a command. Imported by log_scan.py, incident_triage.py, pir_check.py, rule_eval.py, learn_metrics.py,
@@ -15,7 +15,6 @@ import datetime, glob, json, os, re
 import aidlc_config, aidlc_specs as S
 
 DEFAULTS = {"dir": "aidlc/curate", "instruction_review_days": 90, "correction_review_days": 180}
-ROUTE = re.compile(r"method:\s*'(GET|POST|PUT|PATCH|DELETE)'\s*,\s*path:\s*'(/api/[^']*)'")
 LEARNED = ".claude/skills/aidlc-code-review/references/learned-rules.md"
 EVALS = ".claude/skills/aidlc-code-review/evals"
 
@@ -30,57 +29,7 @@ def curate_dir(cfg, *parts):
     return os.path.join(cfg.get("_repo_root", "."), settings(cfg)["dir"], *parts)
 
 
-# --- routes and logs -----------------------------------------------------------------------------
-
-def routes(repo):
-    """[(method, template, regex)] from src/server/http/routes.ts; ':name' and '{name}' match one segment."""
-    text = S.read(os.path.join(repo, "src", "server", "http", "routes.ts"))
-    out = []
-    for m in ROUTE.finditer(text):
-        tpl = m.group(2)
-        rx = "^" + re.sub(r":[A-Za-z_]\w*|\\\{[^}]*\\\}", "[^/]+", re.escape(tpl)) + "$"
-        out.append((m.group(1), tpl, re.compile(rx), m.start()))
-    # most specific first: fewer parameters, longer literal
-    out.sort(key=lambda r: (r[1].count(":"), -len(r[1])))
-    return out
-
-
-def template(path, method, table):
-    if not path:
-        return "-"
-    if not path.startswith("/api/"):
-        return "<static>"
-    for meth, tpl, rx, _ in table:
-        if (meth == method or not method) and rx.match(path):
-            return tpl
-    return "<unmatched>"
-
-
-def parse_logs(paths, since=None, until=None):
-    """(events, skipped): Kestrel's one-JSON-object-per-line logs; other lines are counted and skipped."""
-    events, skipped = [], 0
-    for p in paths:
-        with open(p, encoding="utf-8", errors="replace") as f:
-            for line in f:
-                line = line.strip()
-                i = line.find("{")
-                if i < 0:
-                    skipped += 1 if line else 0
-                    continue
-                try:
-                    e = json.loads(line[i:])
-                except ValueError:
-                    skipped += 1
-                    continue
-                if not isinstance(e, dict) or "ts" not in e or "msg" not in e:
-                    skipped += 1
-                    continue
-                ts = str(e["ts"])
-                if (since and ts < since) or (until and ts > until):
-                    continue
-                events.append(e)
-    events.sort(key=lambda e: e["ts"])
-    return events, skipped
+# --- time ---------------------------------------------------------------------------------------
 
 
 def iso(dt):
@@ -125,7 +74,7 @@ def all_defects(cfg):
             d.update({"feature": os.path.basename(F), "class": field("Defect class").lower().strip("-").strip(),
                       "env": env.group(1).strip().lower() if env else "", "date": date.group(1) if date else "",
                       "escaped": bool(re.search(r"(?i)^Escaped:\s*yes", t, re.M)) or
-                                 bool(env and re.search(r"(?i)\b(production|main|7420|user)\b", env.group(1)))})
+                                 bool(env and re.search(r"(?i)\b(production|main|user)\b", env.group(1)))})
             out.append(d)
     return out
 

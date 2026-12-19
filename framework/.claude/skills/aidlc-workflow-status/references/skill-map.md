@@ -14,8 +14,8 @@ Rules, gates and IDs are in `framework.md`. Paths are relative to the feature fo
 | 1 Analyze | Analyst; PO signs | aidlc-requirements-brief | inception/, validation.md | inception/requirements-brief.md; signed at G1, hand-off to Ideate |
 | 2 Ideate · decisions | Architect (+ design critic sub-agent) | aidlc-design-decisions | inception/, system/adr/, CLAUDE.md safety rules | construction/design-note.md (D-n, options, critic, choice) |
 | 2 Ideate · design | Designer | aidlc-design-brief | inception/ | design/design-brief.md |
-| 2 Ideate · design | Designer + PO | aidlc-prototype (when real users must try it) | brief, stories, src/web/tokens.css | design/prototypes/P-nn-*/ (variants, F-n findings, PO decision) |
-| 2 Ideate · design | Designer | design-hub-tokens | design system docs | design-hub/ tokens.json, tokens.css, rules.md |
+| 2 Ideate · design | Designer + PO | aidlc-prototype (when real users must try it) | brief, stories, the project's design tokens | design/prototypes/P-nn-*/ (variants, F-n findings, PO decision) |
+| 2 Ideate · design | Designer | design-hub-tokens | design system docs | design-hub/ token files (JSON and CSS), rules.md |
 | 2 Ideate · design | Designer | aidlc-screen-specs | brief, stories | design/flows.md, design/screens/ |
 | 2 Ideate · design | Designer | aidlc-html-design (uses design-hub-html-builder) | specs, tokens | design/html/ |
 | 2 Ideate · design | Designer | design-hub-review | html, design-hub rules | review report |
@@ -24,7 +24,7 @@ Rules, gates and IDs are in `framework.md`. Paths are relative to the feature fo
 | 2 Ideate · architecture | Architect | aidlc-architecture-design | inception, design | construction/architecture.md |
 | 2 Ideate · architecture | Architect | aidlc-adr-records | design-note.md choices | system/adr/ (global) |
 | 2 Ideate · architecture | Architect | aidlc-diagrams | the code, knowledge hub, design note, contracts | construction/diagrams.md |
-| 2 Ideate · architecture | Architect | aidlc-domain-api-design (+ kestrel-route-contract) | stories, design note, screens, routes.ts, errors.ts | construction/<unit>/ domain-model, api, openapi (x-kestrel-* fields) |
+| 2 Ideate · architecture | Architect | aidlc-domain-api-design (+ the project's contract check, if any) | stories, design note, screens, the project's route and error definitions | construction/<unit>/ domain-model, api, openapi (project safety fields) |
 | 2 Ideate · architecture | Architect | aidlc-threat-model (when the feature adds attack surface) | architecture, contracts, security NFRs | construction/threat-model.md (TM-nnn) |
 | 2 Ideate · test | QA | aidlc-test-strategy | requirements, architecture | qa/test-plan.md |
 | 2 Ideate · test | QA | aidlc-test-case-design | stories, plan, contracts, screens | qa/test-cases.md, test-cases.csv |
@@ -49,7 +49,7 @@ Rules, gates and IDs are in `framework.md`. Paths are relative to the feature fo
 | 4 Launch | Operations | aidlc-incident-response (runbooks) | alerts, failure modes | operations/runbooks/, incident-process.md |
 | 4 Launch | Operations | aidlc-deployment-plan | architecture, QA gate | operations/deployment-plan.md, release-checklist.md, rollback-rehearsal.json; input to G5 |
 | 4 Launch · pipeline | Operations + Developer | aidlc-pipeline-change | workflows, Dockerfile, compose.yaml | the change, pipeline-review.md (read by a person); input to G5 |
-| 4 Launch · data | Architect + Developer | aidlc-state-migration | plans' Migrations, KESTREL_*_FILE code | migrations.md (MIG-n); input to G5 |
+| 4 Launch · data | Architect + Developer | aidlc-state-migration | plans' Migrations, code that reads or writes local state | migrations.md (MIG-n); input to G5 |
 | 4 Launch · validate | QA + Operations | aidlc-release-validation | an instance the owner started | validation-<ring>.json, validation.md |
 | 4 Launch, 5 Curate | Operations + PO | aidlc-delivery-metrics | git history, evidence, defects | deployment frequency, change failure rate, mutation score, cycle time, bug escape rate, defect fix time, agent share; aidlc/curate/dashboard.md |
 | Any (after install) | Operations + owner | aidlc-adopt | the installed framework, the project's README, build file and CI | retargeted wording, tiers and commands; docs/aidlc/adoption.md |
@@ -88,7 +88,7 @@ above as the owning role and stops at every gate.
 | `/aidlc-adr <NNN> <D-n> <choice>` | Phase 2: record the person's choice, adr-records |
 | `/aidlc-diagram <NNN\|system> <kind> [subject]` | Phase 2: diagrams (context, container, sequence, dataflow, state, er) |
 | `/aidlc-prototype <NNN> <question>` | Phase 2: prototype variants; then findings and the PO's decision |
-| `/aidlc-contract <NNN> [UOW-n]` | Phase 2: domain-api-design + kestrel-route-contract |
+| `/aidlc-contract <NNN> [UOW-n]` | Phase 2: domain-api-design + the project's contract check, if any |
 | `/aidlc-spec <NNN> <UOW-n>` | Phase 2: agent-spec |
 | `/aidlc-ideate-check <NNN>` | Phase 2: every Ideate checker + the critic in validate mode, before G2 |
 | `/aidlc-develop <NNN> [T-nnn]` | Phase 3, one ticket: plan (approved) → tests first → build → review at the tier → G3 → delivery report |

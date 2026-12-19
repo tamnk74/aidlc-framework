@@ -18,7 +18,7 @@ AI pre-review: <path or link to the aidlc-code-review report; findings fixed or 
 ## Verified by hand
 
 <!-- What a person did, not what the tests did: ran the app and tried X; read the guard path; tried
-     --read-only. "Nothing beyond reading the diff" is an honest answer for Tier 1. -->
+     read-only mode. "Nothing beyond reading the diff" is an honest answer for Tier 1. -->
 
 ## Findings
 

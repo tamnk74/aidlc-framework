@@ -23,7 +23,7 @@ Each defect gets a `Defect class:`, a single word or kebab-case term that is the
 Write the rule as a row in `learned-rules.md`: the rule in one plain sentence, its class, its source (`DEF-nnnn` or `PM-nnnn`), today's date, status `proposed`, and how it is enforced.
 
 - **pattern**: a Python regex over added lines plus "Applies to" globs (`!glob` excludes). Use it when a line of code shows the mistake. Keep the regex narrow: a rule that flags good code gets ignored.
-- **review**: the reviewer judges by reading. Use it when the mistake needs context, such as "a new write route not routed through `guardWrite`".
+- **review**: the reviewer judges by reading. Use it when the mistake needs context, such as "a new write endpoint not routed through the project's write guard".
 - **test**: a test proves it. Name the test in the rule.
 
 Write the fixtures for every pattern rule:
@@ -74,7 +74,7 @@ Read it at every Curate review (`/aidlc-curate-check`). It informs; it does not 
 
 ## Model behaviour
 
-The guide also asks you to monitor model behaviour when the product uses AI. Kestrel calls no AI model, so there is nothing to monitor in the product. The AI that matters here is the one writing Kestrel. Its behaviour is measured through three signals:
+The guide also asks you to monitor model behaviour when the product uses AI. If the product calls no AI model there is nothing to monitor in the product; the AI that matters then is the one writing it. Its behaviour is measured through three signals:
 
 - the **AI involvement** section of each post-incident review;
 - the share of agent-authored commits behind defects (`delivery_metrics.py`);

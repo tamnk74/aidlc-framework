@@ -6,10 +6,10 @@ disable-model-invocation: true
 
 Release Plan for `$ARGUMENTS`, as Operations (`.claude/agents/aidlc-ops-agent.md`), with `aidlc-deployment-plan`.
 
-1. Read `references/kestrel-release-plan.md` of that skill, the manifest, `flags.md`, `migrations.md`, the
+1. Read the project-specific release plan reference of that skill, if the profile ships one, then the manifest, `flags.md`, `migrations.md`, the
    assurance result and `qa/release-readiness.md` (G4 must be approved; if not, stop).
-2. Write `operations/deployment-plan.md`: the standard sections plus What ships, Rings (RC → preview 7421 → main 7420
-   → optional `v*` image), the signal to widen and to roll back at each ring, who pulls the trigger (from `[people]`),
+2. Write `operations/deployment-plan.md`: the standard sections plus What ships, Rings (for example RC → preview → main
+   → optional image tag; the project's own rings), the signal to widen and to roll back at each ring, who pulls the trigger (from `[people]`),
    and the rollback path: a rollout flag off, or a tested revert. Write `release-checklist.md` with owners.
 3. Rehearse the rollback on the current RC: `/aidlc-rollback <NNN> rehearse`.
 4. `predeploy_check.py --root <NNN>`, then tell the person to type `/aidlc-gate G5 <NNN>`. Never deploy (R9).

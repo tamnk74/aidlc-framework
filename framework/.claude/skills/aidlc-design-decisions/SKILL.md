@@ -26,14 +26,14 @@ Read the signed-off brief `inception/requirements-brief.md` (problem, users, cri
 data classification, open questions, risks; G1 must be approved), then the detailed sources it cites,
 `inception/requirements.md`, `user-stories.md`, `units-of-work.md`; and the
 earlier ADRs in `aidlc/specs/system/adr/`, `aidlc/knowledge/roles/architect.md` and the pages it
-points to, and `.claude/CLAUDE.md` (Forbidden, Mandated). Then list every decision the brief leaves
-open. Typical ones for Kestrel:
+points to, and the project's `CLAUDE.md` (Forbidden, Mandated). Then list every decision the brief leaves
+open. Typical ones:
 
-- where the data comes from (Kubernetes API, a Google Cloud API, a local `KESTREL_*_FILE`) and how fresh it must be
+- where the data comes from (an external API, a database, a local state file) and how fresh it must be
 - request-response vs server-sent events vs WebSocket; polling interval
 - new route vs extending an existing one; new view vs a tab in an existing view
 - what is cached, where, for how long, and how it is invalidated
-- whether it writes anything, and which guard governs it (`guardWrite`, `guardDelete`, `guardCloudWrite`)
+- whether it writes anything, and which guard governs it (the project's write and delete guards)
 - a new dependency vs code we own; build vs buy
 
 One row per decision in the `## Decisions` table. `Drives` names the FR, NFR or US IDs that force the
@@ -99,5 +99,5 @@ no `Against the favourite` for a decision past `open`; an ADR still `proposed`; 
 
 The design note is the guide's **Design Note**: the chosen approach and the rejected alternatives. It
 feeds `aidlc-architecture-design` (bigger features), `aidlc-diagrams`, the contract
-(`aidlc-domain-api-design` with `kestrel-route-contract`) and the unit spec (`aidlc-agent-spec`).
+(`aidlc-domain-api-design`, plus any project route-contract skill) and the unit spec (`aidlc-agent-spec`).
 After G2 it is frozen; a changed decision goes through `aidlc-change-request` (R3).

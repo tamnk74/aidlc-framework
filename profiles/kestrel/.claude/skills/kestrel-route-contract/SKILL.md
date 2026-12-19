@@ -50,10 +50,10 @@ with fake names (`demo-ns`, `<project>`), never a Secret's value.
    add the fields above to every operation as you write it.
 2. Check the contract:
    ```bash
-   python3 .claude/skills/kestrel-route-contract/scripts/route_contract_check.py aidlc/specs/NNN-slug/construction/<unit>/openapi.yaml
+   python3 .claude/skills/kestrel-route-contract/scripts/contract_check.py aidlc/specs/NNN-slug/construction/<unit>/openapi.yaml
    python3 .claude/skills/aidlc-domain-api-design/scripts/openapi_check.py aidlc/specs/NNN-slug/construction/<unit>/openapi.yaml --stories aidlc/specs/NNN-slug/inception/user-stories.md
    ```
-   `route_contract_check.py` FAILS on: a path outside `/api/`; a `read` or `stream` that is not GET; a
+   `contract_check.py` FAILS on: a path outside `/api/`; a `read` or `stream` that is not GET; a
    missing or unknown Kestrel field; a `change` with guard `none`, without a required `confirm`, or
    without the guard's error codes; a `guardDelete` on anything but pods or deployments; a Google write
    other than the two that exist; an error code that is neither in `src/server` nor in

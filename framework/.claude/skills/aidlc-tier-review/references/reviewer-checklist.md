@@ -16,19 +16,19 @@ the review record ticks every one that applies. Keep each item on one line, star
 
 - [ ] I read every changed line of non-test code
 - [ ] Each acceptance criterion has a test at the level the ticket names, and I read those tests
-- [ ] Every new or changed route validates input with `zod` at the boundary and needs the session token
-- [ ] Errors carry a stable code from `src/server/errors.ts`; no stack trace or internal detail reaches the user
-- [ ] `--read-only` still blocks every write this change can reach
+- [ ] Every new or changed route validates input at the boundary and is authenticated
+- [ ] Errors carry a stable code from the project's error catalogue; no stack trace or internal detail reaches the user
+- [ ] Read-only mode (if the project has one) still blocks every write this change can reach
 - [ ] README updated when a user-visible option, view or safety rule changed
 - [ ] I ran it in the app (`pnpm start`) when the UI or a route changed, and say what I saw under Verified by hand
 
 ## Tier 3
 
 - [ ] I read every changed line of every Tier 3 file, line by line, and list each file under Line by line
-- [ ] Every cluster write goes through `guardWrite` / `guardDelete`, every Google Cloud write through `guardCloudWrite`
-- [ ] Production contexts (`prod`, `prd`) get no new change beyond the six the README lists, each behind a warning and the typed name
-- [ ] The typed name (`confirm`) is validated on the server for every change
-- [ ] No Secret value reaches the UI, an API response, a log or an error
-- [ ] The user's kubeconfig and gcloud configuration are never written; the bind address stays 127.0.0.1 by default
+- [ ] Every write goes through the project's write and delete guards (named in its CLAUDE.md Mandated rules)
+- [ ] Production targets get no new change beyond those the README lists, each behind a warning and the confirmation the project requires
+- [ ] The required confirmation (for example a typed name) is validated on the server for every change
+- [ ] No secret value reaches the UI, an API response, a log or an error
+- [ ] Configuration the project forbids writing is never written; network exposure defaults stay as the project's Forbidden rules say
 - [ ] The threat model rows (TM-nnn) this change mitigates are proven by a test
 - [ ] The mutation gate passed on every critical module this change touches (`mutation_check.py`)

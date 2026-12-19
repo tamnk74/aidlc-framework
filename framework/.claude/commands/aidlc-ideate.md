@@ -14,11 +14,10 @@ note with the rejected alternatives, an ADR per significant decision, the API an
      person chooses → `/aidlc-adr` (uses `aidlc-adr-records`)
    - **design** (Designer; only when the feature has a UI): `aidlc-design-brief` → `aidlc-prototype` (when the
      question needs real users; `/aidlc-prototype`) → `aidlc-screen-specs` → `aidlc-html-design` →
-     `aidlc-design-traceability`. Kestrel's design system is `src/web/tokens.css`; there is no `design-hub/`, so
-     the `design-hub-*` skills are skipped unless one is created.
+     `aidlc-design-traceability`. If the project has no `design-hub/`, the `design-hub-*` skills are skipped unless one is created.
    - **architecture** (Architect): `aidlc-architecture-design` (only for a feature that changes the system's shape;
-     otherwise the design note is enough) → `aidlc-diagrams` (`/aidlc-diagram`) → `aidlc-domain-api-design` with
-     `kestrel-route-contract` per unit (`/aidlc-contract`) → `aidlc-threat-model` when the feature adds attack
+     otherwise the design note is enough) → `aidlc-diagrams` (`/aidlc-diagram`) → `aidlc-domain-api-design` per unit
+     (`/aidlc-contract`, plus the project's contract check if it has one) → `aidlc-threat-model` when the feature adds attack
      surface or a decision is Tier 3
    - **test** (QA): `aidlc-test-strategy` → `aidlc-test-case-design`
    - **spec** (Architect), per unit, once its contract and test cases exist: `aidlc-agent-spec` (`/aidlc-spec`)

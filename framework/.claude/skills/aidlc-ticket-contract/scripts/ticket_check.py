@@ -9,7 +9,9 @@ FAIL: no ticket file or no Status line; a required section (Acceptance criteria,
       Risk tier, Flag, Rollback) missing or empty; T-nnn not in construction/tasks.md; a criterion that
       is not in inception/user-stories.md, or whose text differs from it; a level other than unit, int,
       contract or e2e; a data class not in the list; secret-values on a ticket below Tier 3; a gcp-write
-      that is not the Cloud Run traffic split or the GKE node pool size; a declared tier lower than the
+      (a write to an external cloud service) whose Data text matches none of the regexes in
+      `[develop] allowed_cloud_writes` of aidlc/config.toml (default: none, so every gcp-write needs the
+      owner's decision first); a declared tier lower than the
       highest tier of its files; no `Flag:` line, or `none` without a reason; a `change` file that does
       not exist, a `create` file that already does.
       --all: a criterion of a task's stories that no ticket covers.
@@ -17,7 +19,8 @@ FAIL: no ticket file or no Status line; a required section (Acceptance criteria,
       no spec for the unit.
 WARN: a criterion not in Given/When/Then form; a cluster-write, gcp-write or local-state criterion tested
       only at unit level; a file not in the unit's spec; a task estimated L or XL (slice it thinner);
-      a local-state write whose rollback does not mention the state file.
+      a local-state write whose rollback does not mention the state file (the file name pattern is
+      `[develop] state_file_pattern`; without it the rollback is only checked for "state file" or ".json").
 Exit 1 on any FAIL. The result is evidence for Develop entry and Gate G3, not an approval.
 """
 import argparse, os, re, sys
@@ -27,7 +30,6 @@ import aidlc_config, aidlc_specs as S, aidlc_develop as D  # shared readers
 
 SECTIONS = ("Acceptance criteria", "Data touched", "Files", "Risk tier", "Flag", "Rollback")
 CLASSES = ("none", "local-state", "cluster-read", "cluster-write", "secret-metadata", "secret-values", "gcp-read", "gcp-write")
-GCP_WRITES = re.compile(r"(?i)traffic split|node pool size|node-pool size|nodepool size")
 BOUNDARY = ("cluster-write", "gcp-write", "local-state", "cluster-read", "gcp-read")
 
 
@@ -35,7 +37,7 @@ def norm(s):
     return re.sub(r"[\s*_`]+", " ", s or "").strip().lower()
 
 
-def check_one(F, tid, repo, entry, fails, warns):
+def check_one(F, tid, repo, entry, fails, warns, cfg=None):
     t = D.ticket(F, tid)
     if not t:
         fails.append(f"{tid}: {os.path.relpath(D.ticket_path(F, tid))} not found (write it with aidlc-ticket-contract)")
@@ -59,6 +61,9 @@ def check_one(F, tid, repo, entry, fails, warns):
     if not t["criteria"]:
         fails.append(f"{tid}: the Acceptance criteria table has no US-n.m rows")
     classes = {d["class"] for d in t["data"]}
+    dev = (cfg or {}).get("develop", {}) or {}
+    allowed_writes = dev.get("allowed_cloud_writes", []) or []
+    state_rx = "(?i)state file|\\.json" + ("|" + dev["state_file_pattern"] if dev.get("state_file_pattern") else "")
     for cid, c in t["criteria"].items():
         if cid not in known:
             fails.append(f"{tid}: {cid} is not in inception/user-stories.md")
@@ -78,12 +83,12 @@ def check_one(F, tid, repo, entry, fails, warns):
     for d in t["data"]:
         if d["class"] not in CLASSES:
             fails.append(f"{tid}: data class '{d['class']}' is not one of {', '.join(CLASSES)}")
-        if d["class"] == "gcp-write" and not GCP_WRITES.search(d["data"]):
-            fails.append(f"{tid}: '{d['data']}' is a Google Cloud write other than the two that exist;"
+        if d["class"] == "gcp-write" and not any(re.search(rx, d["data"], re.I) for rx in allowed_writes):
+            fails.append(f"{tid}: '{d['data']}' is a cloud-service write that is not in [develop] allowed_cloud_writes;"
                          " it needs the owner's explicit decision before a ticket (Forbidden)")
     if "local-state" in classes and any(d["access"] == "write" for d in t["data"] if d["class"] == "local-state") \
-            and not re.search(r"(?i)KESTREL_\w+_FILE|state file|\.json", t["rollback"]):
-        warns.append(f"{tid}: it writes local state; say in Rollback what happens to the KESTREL_*_FILE after a revert")
+            and not re.search(state_rx, t["rollback"]):
+        warns.append(f"{tid}: it writes local state; say in Rollback what happens to the state file after a revert")
     # files and tier
     rows = D.tier_rows(repo)
     spec = S.read(os.path.join(F, "construction", t["unit"], "spec.md")) if t["unit"] else ""
@@ -144,7 +149,7 @@ def main():
         ids = sorted(f[:-3] for f in os.listdir(tdir) if re.match(r"T-\d+\.md$", f)) if os.path.isdir(tdir) else []
         if not ids:
             fails.append("no tickets in construction/tickets/ (slice the spec with aidlc-ticket-contract)")
-        got = [check_one(F, i, repo, a.entry, fails, warns) for i in ids]
+        got = [check_one(F, i, repo, a.entry, fails, warns, cfg) for i in ids]
         covered = {c for t in got if t for c in t["criteria"]}
         stories = S.stories(F)
         need = {ac for task in S.tasks(F) for sid in task["stories"] for ac in stories.get(sid, {}).get("acs", {})}
@@ -152,7 +157,7 @@ def main():
             fails.append(f"{ac} is in a task's story but in no ticket")
         print(f"{len(ids)} ticket(s), {len(covered)}/{len(need)} criteria covered")
     else:
-        t = check_one(F, a.ticket, repo, a.entry, fails, warns)
+        t = check_one(F, a.ticket, repo, a.entry, fails, warns, cfg)
         if t:
             print(f"{os.path.relpath(t['path'])}: {len(t['criteria'])} criteria, {len(t['files'])} file(s), Tier {t['tier']}")
     for x in fails:

@@ -4,7 +4,7 @@ argument-hint: "[<NNN>] [signals|incident|learn|upkeep|review]"
 disable-model-invocation: true
 ---
 
-Phase 5 Curate for `$ARGUMENTS`, as Operations with the Product Owner. Kestrel has no hosted service: the
+Phase 5 Curate for `$ARGUMENTS`, as Operations with the Product Owner. Where there is no hosted service, the
 signals are the owner's own instance logs, the defects they report, and the repo's history.
 
 Run the part named, or walk them in this order, one per turn:

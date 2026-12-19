@@ -24,7 +24,7 @@ tech stack and rules in `.claude/CLAUDE.md`, `package.json`, `aidlc/config.toml`
 
 1. **Read the stack and the area.** Name the parts of the system the requirements touch: modules,
    routes, views, external APIs and their quotas and scopes, local state files, the container. Read
-   the code there, not only the docs. Note the versions that matter (runtime, the Kubernetes client,
+   the code there, not only the docs. Note the versions that matter (runtime, the main client libraries,
    the APIs called).
 
 2. **Walk the risk categories** in `references/risk-catalog.md`: technical, dependency, security and
@@ -63,11 +63,10 @@ question owned by the Architect.
 
 ## Judgment calls
 
-- **Kestrel reading:** the usual high-impact risks are a write that escapes `guardWrite`,
-  `guardDelete` or `guardCloudWrite`, behaviour on a production context or under `--read-only`, a
-  Secret value reaching the UI or a log, a Google Cloud API scope wider than read-only, and a test
-  touching a real cluster. Any of them makes the change Tier 3 (`docs/aidlc/risk-tiers.md`) and asks
-  for a threat model at G2.
+- **Safety-rule risks:** the usual high-impact risks are a write that escapes the project's write guards,
+  behaviour on a production target or in read-only mode, a secret value reaching the UI or a log, an
+  external API scope wider than needed, and a test touching real infrastructure. Any of them makes the
+  change Tier 3 (`docs/aidlc/risk-tiers.md`) and asks for a threat model at G2.
 - **Small change lane:** check the safety-rule and dependency categories only.
 - **A risk that is really a missing requirement** ("nothing says what happens when the API is down")
   is a gap: route it through `aidlc-gap-analysis` instead.

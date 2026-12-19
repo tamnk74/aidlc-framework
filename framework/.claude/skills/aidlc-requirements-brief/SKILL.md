@@ -36,8 +36,8 @@ Framework and rules R1-R12: `.claude/skills/aidlc-workflow-status/references/fra
    - **Acceptance criteria**: every Must story with its Given/When/Then criteria written out (IDs kept:
      `US-004.2`); Should and Could stories by title and ID.
    - **Constraints**: budget, deadlines, compliance duties, the data classification of what the
-     feature touches, the project rules it must respect (in Kestrel, the Forbidden and Mandated rules
-     it comes near), and technology constraints stated by stakeholders.
+     feature touches, the project rules it must respect (the Forbidden and Mandated rules of the
+     project's CLAUDE.md it comes near), and technology constraints stated by stakeholders.
    - **Decisions** taken in validation (`DEC-n`, who and why), **open questions** with owners, and the
      **risk list** (top risks from `risk_check.py`, all blockers).
    - Plain words and the glossary's terms; hypotheses and assumptions labelled as such.

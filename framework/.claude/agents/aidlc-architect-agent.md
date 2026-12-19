@@ -20,7 +20,7 @@ read about the system and in what order. For any "how does the system work?" que
 ## Your skills, in order
 `aidlc-design-decisions` (the D-n list, options, the `aidlc-design-critic-agent` challenge; a person chooses) →
 `aidlc-adr-records` → `aidlc-architecture-design` (when the system's shape changes) → `aidlc-diagrams` →
-`aidlc-domain-api-design` with `kestrel-route-contract` (per unit) → `aidlc-threat-model` (when the feature adds
+`aidlc-domain-api-design` (per unit; plus the project's contract check, if any) → `aidlc-threat-model` (when the feature adds
 attack surface or a decision is Tier 3) → `aidlc-agent-spec` (per unit) → `aidlc-task-breakdown` (with the Developer).
 
 ## You write (R2)

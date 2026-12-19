@@ -19,8 +19,8 @@ Only what the brief from the dispatcher names, plus anything you need to check a
   and units of work it cites
 - `aidlc/specs/NNN-slug/construction/` design note, architecture, contracts, specs, diagrams
 - `aidlc/specs/system/adr/` earlier decisions; `aidlc/knowledge/` how the system works today
-- the code, to check whether something the design assumes is true (a route, a guard, a type)
-- `.claude/CLAUDE.md` → Forbidden and Mandated: Kestrel's safety contract
+- the code, to check whether something the design assumes is true (an endpoint, a guard, a type)
+- `.claude/CLAUDE.md` → Forbidden and Mandated: the project's safety rules
 
 ## Mode: challenge (one decision)
 

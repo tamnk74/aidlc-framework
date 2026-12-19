@@ -23,12 +23,12 @@ question -> 1. Frame -> 2. Variants -> 3. Check -> 4. Sessions -> 5. PO decides 
 Ask the Product Owner, and write at the top of `design/prototypes/P-nn-<slug>/README.md`
 (format in `references/prototype-template.md`):
 
-- **Question:** the one thing this prototype answers ("Can a user find the failing pod from the
-  namespace view in under 10 seconds?"). A prototype without a question is a design, not a prototype.
-- **Stories:** the US / AC IDs it explores. **Who tries it:** in Kestrel the user is the owner, or a
-  colleague who runs GKE clusters; name them.
+- **Question:** the one thing this prototype answers ("Can a user find the failed order from the
+  list view in under 10 seconds?"). A prototype without a question is a design, not a prototype.
+- **Stories:** the US / AC IDs it explores. **Who tries it:** name the real person or role who will try it
+  (the owner, a colleague, a customer).
 - **What would change our mind:** the result that would make us pick a different variant.
-- **Throwaway:** `Status: throwaway — never imported by src/, deleted or archived after the decision`.
+- **Throwaway:** `Status: throwaway — never imported by production code, deleted or archived after the decision`.
 
 ## Step 2: Variants
 
@@ -38,10 +38,10 @@ Build **two or three** variants in `design/prototypes/P-nn-<slug>/`: `variant-a.
 - **Different on purpose.** Variants differ in the thing the question is about (layout, flow,
   density, where the action lives), not in colour. Say in one line at the top of each what it tries.
 - **All the states.** Each variant shows the populated, empty, loading and error state, and for a
-  change the confirmation step with the typed name (Kestrel's `confirm`), and the `--read-only` and
-  production-context states when the screen can change something.
-- **Design system only.** Inline `src/web/tokens.css` and use `var(--token)` for colour, space,
-  radius and type. Reuse the patterns of the existing views in `src/web/` (tables, toolbars, dialogs,
+  change the confirmation step the project requires (for example a typed name), and the read-only and
+  production states when the screen can change something.
+- **Design system only.** Inline the project's design tokens CSS (`[design] tokens` in `aidlc/config.toml`) and use `var(--token)` for colour, space,
+  radius and type. Reuse the patterns of the existing views (tables, toolbars, dialogs,
   badges). No new colours, fonts or button styles: a prototype that invents its own buttons creates a
   rewrite later, and a reviewer rejects it on that ground alone. A token the design really needs is
   listed as a proposal in the README, not invented in the HTML.
@@ -61,7 +61,7 @@ python3 .claude/skills/aidlc-prototype/scripts/prototype_check.py design/prototy
 ```
 
 FAIL: a raw colour (`#hex`, `rgb()`, `hsl()`, named colour) outside `:root`; a `var(--x)` that is not
-in `src/web/tokens.css`; no `lang` on `<html>`; an `<img>` without `alt`; an input without a label; a
+in the tokens file; no `lang` on `<html>`; an `<img>` without `alt`; an input without a label; a
 button or link with no text or `aria-label`; `outline: none` with no replacement focus style; a
 `<script src>` or `fetch(` to the network; fewer than two variants; no README question. WARN: a
 clickable `<div>`/`<span>`; `tabindex` above 0; a variant that never shows an empty or error state.

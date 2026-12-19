@@ -14,7 +14,7 @@ Status: Draft
 | SRC-01 | Call about draining nodes | conversation | Tam (owner), 2026-12-16 | inception/sources/2026-12-16-call.md | internal | redacted copy |
 | SRC-02 | README, section "Node pools" | readme | repo, main@8e3260f | README.md | public | today's promise |
 | SRC-03 | Drain hangs on a PDB | defect | Curate, DEF-0004 | aidlc/specs/002-x/qa/defects/DEF-0004-drain.md | internal | escaped defect |
-| SRC-04 | kubectl drain documentation | research | kubernetes.io, read 2026-12-16 | https://kubernetes.io/docs/... | public | |
+| SRC-04 | payment provider API documentation | research | docs.example.com, read 2026-12-16 | https://docs.example.com/... | public | |
 ```
 
 Types: `conversation`, `email`, `notes`, `chat`, `document`, `ticket`, `support`, `readme`, `code`,

@@ -7,7 +7,7 @@ description: Developer and Operations skill, AI-DLC Phase 4 (Launch), first step
 
 Launch takes in work that review already approved. Before running anything, list exactly what that work is: which commits, which tickets, at which tier, behind which flag, undone how. A release whose contents nobody can list cannot be validated or rolled back with confidence.
 
-**Kestrel's reading.** The release candidate (RC) is a git ref, normally the feature branch with every ticket merged into it. The base is the last `v*` tag, or `main` when there is none. The release itself is the fast-forward merge the owner asks for (G5), then optionally a `v*` tag that builds and scans the container image (`.github/workflows/release.yml`). Release evidence lives in `<feature>/operations/release/`.
+**Default reading.** The release candidate (RC) is a git ref, normally the feature branch with every ticket merged into it. The base is the last `v*` tag, or the default branch when there is none. The release itself is the merge or deploy the approver asks for (G5), then optionally a `v*` tag; the project's deployment plan says how it ships. Release evidence lives in `<feature>/operations/release/`.
 
 ## Workflow
 
@@ -27,5 +27,5 @@ Launch takes in work that review already approved. Before running anything, list
 ## Rules
 
 - The manifest describes what was merged; it never adds work. A commit that does not belong goes back out, or into its own release.
-- Permanent product flags (`--read-only`, `--allow-deletes`) are not rollout flags and are never removed by this process.
+- Permanent product flags and safety switches (read-only mode, deletion opt-ins) are not rollout flags and are never removed by this process.
 - The release notes are a draft until the owner edits them; the AI does not publish them.

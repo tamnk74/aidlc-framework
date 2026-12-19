@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """Triage an incident: correlate the log anomalies around a time with what recently changed, and draft a summary.
 
-Usage: incident_triage.py --log ~/kestrel.log --at "2026-12-17T10:00" [--window 2h] [--days 14]
-                          [--title "500s on the overview"] [--write]
+Usage: incident_triage.py --log ~/app.log --at "2026-12-17T10:00" [--window 2h] [--days 14]
+                          [--title "500s on the orders list"] [--write]
 
 It compares the window before --at with the window after (log_scan.py's rules), lists the commits that reached
 the default branch in the last --days days (ticket, tier of the files, agent or person, model), maps each
-failing route to the modules its handler imports in routes.ts, and ranks the commits that touched those modules
+failing route to the source files that mention its path (git grep), and ranks the commits that touched those modules
 first. It also lists the rollout flags that are on and the mitigations the Release Plans name.
 The output is a DRAFT for a person to check against the evidence: it never mitigates, restarts or reverts.
 --write saves it to <curate dir>/triage/<date>-<slug>.md. Paths, names and messages from the logs are never
-copied: route templates, codes and src/ frames only. Read-only otherwise.
+copied: route templates, codes and file:line frames only. Read-only otherwise.
 """
-import argparse, datetime, glob, os, re, sys
+import argparse, datetime, glob, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "aidlc-workflow-status", "scripts"))
@@ -20,61 +20,53 @@ sys.path.insert(0, os.path.join(HERE, "..", "..", "aidlc-log-analysis", "scripts
 import aidlc_config, aidlc_specs as S, aidlc_develop as D, aidlc_curate as C  # shared readers
 import log_scan  # noqa: E402
 
-IMPORT = re.compile(r"import\s+(?:type\s+)?(?:\{([^}]*)\}|\*\s+as\s+(\w+)|(\w+))\s+from\s+'([^']+)'")
-
-
 def handler_modules(repo, tpl):
-    """Source files a route's handler calls, from routes.ts's imports. Best effort; routes.ts itself always."""
-    path = os.path.join(repo, "src", "server", "http", "routes.ts")
-    text = S.read(path)
-    names = {}
-    for m in IMPORT.finditer(text):
-        target = os.path.normpath(os.path.join("src/server/http", m.group(4))) if m.group(4).startswith(".") else None
-        if not target:
-            continue
-        for n in ([x.split(" as ")[-1].strip() for x in m.group(1).split(",")] if m.group(1) else [m.group(2) or m.group(3)]):
-            if n:
-                names[n] = target
-    out = ["src/server/http/routes.ts"]
-    i = text.find(f"path: '{tpl}'")
-    if i < 0:
-        return out
-    j = text.find("method:", i + 1)  # the next route starts with its method
-    block = text[max(0, text.rfind("{", 0, i)):(j if j > 0 else i + 600)]
-    for ident in re.findall(r"\b([A-Za-z_]\w*)\s*[.(]", block):
-        if ident in names and names[ident] not in out:
-            out.append(names[ident])
-    return out
+    """Source files that mention the route's literal prefix (the part before the first `:id`), via git grep.
+    Best effort: tests, docs and generated files are left out."""
+    lit = tpl.split(":id")[0].rstrip("/") or tpl
+    if len(lit) < 2:
+        return []
+    r = subprocess.run(["git", "-C", repo, "grep", "--untracked", "-l", "-F", "-e", lit, "--", ".",
+                        ":(exclude)*test*", ":(exclude)*.md", ":(exclude)aidlc/*", ":(exclude).claude/*",
+                        ":(exclude)docs/*", ":(exclude)*lock*"], capture_output=True, text=True)
+    return [x for x in r.stdout.splitlines() if x][:5]
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--log", nargs="+", required=True)
+    ap.add_argument("--log", nargs="+", required=True)  # JSON-lines log file(s)
     ap.add_argument("--at", default="now")
     ap.add_argument("--window", default="2h")
     ap.add_argument("--days", type=int, default=14)
     ap.add_argument("--title", default="incident")
     ap.add_argument("--write", action="store_true")
     ap.add_argument("--repo", default=None)
+    for name in ("ts", "level", "msg", "path", "method", "status", "code", "ms", "error"):
+        ap.add_argument(f"--{name}-field", default=name)
+    ap.add_argument("--request-msg", default="request")
+    ap.add_argument("--high-pattern", default=r"(?i)unhandled|panic|fatal")
     a = ap.parse_args()
     cfg = aidlc_config.load()
     repo = a.repo or cfg.get("_repo_root", ".")
     at, span = C.parse_when(a.at), C.parse_span(a.window)
-    table = C.routes(repo)
-    before, _ = C.parse_logs(a.log, C.iso(at - span), C.iso(at))
-    after, _ = C.parse_logs(a.log, C.iso(at), C.iso(at + span))
-    sb, sa = log_scan.summarize(before, table), log_scan.summarize(after, table)
+    f = {k: getattr(a, f"{k}_field") for k in ("ts", "level", "msg", "path", "method", "status", "code", "ms", "error")}
+    hi = re.compile(a.high_pattern)
+    before, _ = log_scan.read_events(a.log, f, C.iso(at - span), C.iso(at))
+    after, _ = log_scan.read_events(a.log, f, C.iso(at), C.iso(at + span))
+    if not before and not after:
+        print("skipped: no log events around the incident time (check --at, --window and the --*-field names)")
+    sb, sa = log_scan.summarize(before, a.request_msg, hi), log_scan.summarize(after, a.request_msg, hi)
     found = log_scan.anomalies(sa, sb if before else None)
     failing = [k for k, r in sa["routes"].items() if r["errors5xx"] or (r["p95"] and sb["routes"].get(k, {}).get("p95") and
                r["p95"] > 1.5 * sb["routes"][k]["p95"])]
-    failing = [k.split(" ", 1)[-1] for k in failing] + [k.split(" at ")[0] for k in sa["unhandled"]]
-    failing = [k for k in dict.fromkeys(failing) if k.startswith("/api/")]
+    failing = [k.split(" ", 1)[-1] for k in failing]
+    failing = [k for k in dict.fromkeys(failing) if k.startswith("/")]
     modules = []
     for k in failing:
         for f in handler_modules(repo, k.split(" ", 1)[-1]):
             if f not in modules:
                 modules.append(f)
-    frames = [k.split(" at ")[-1].split(":")[0] for k in sa["unhandled"]]
+    frames = [k.split(" at ")[-1].split(":")[0] for k in sa["high_events"]]
     br = cfg.get("project", {}).get("default_branch", "main")
     since = (at - datetime.timedelta(days=a.days)).strftime("%Y-%m-%d")
     raw = D.git(repo, "log", br, f"--since={since}", f"--until={C.iso(at)}",
@@ -90,7 +82,7 @@ def main():
         model = re.search(r"(?im)^Co-Authored-By:\s*(Claude[^<\n]*)", msg)
         human = re.search(r"(?im)^Model:\s*none", msg)
         task = re.findall(r"(?im)^Tasks?:\s*(.+)$", msg)
-        hit = [f for f in files if f in modules[1:] or f in frames]
+        hit = [x for x in files if x in modules or x in frames]
         commits.append({"sha": sha[:9], "date": date[:16], "subject": subj, "task": task[0].strip() if task else "-",
                         "by": model.group(1).strip() if model else ("person" if human else "unknown"),
                         "tier": max([D.tier_of(f, rows) for f in files if D.is_code(f)] or [1]), "hits": hit})
@@ -119,7 +111,7 @@ def main():
     L += ["", "## Mitigation options (the person decides and runs them)", "",
           "1. Turn the rollout flag off and restart, when the change sits behind one.",
           f"2. Revert the suspect commit on {br} (`git revert <sha>`) and restart; or roll back to the previous image tag.",
-          "3. Restart with `--read-only` while the cause is found, when the failure is on a write path.",
+          "3. Switch the failing path to a degraded or read-only mode, when the product has one and the failure is on a write path.",
           "", "Restore service first; the root cause comes after (`/aidlc-rca`)."]
     text = "\n".join(L) + "\n"
     print(text)

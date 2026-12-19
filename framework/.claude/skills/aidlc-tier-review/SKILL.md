@@ -5,7 +5,7 @@ description: Developer skill, AI-DLC Phase 3 (Develop), the human half of Gate G
 
 # AI-DLC review at the tier
 
-Not every change deserves the same review. A copy fix needs a glance; a change to `guardWrite` needs a person reading every line. The tier of the change, from the paths it touches, decides the standard, and the checklist makes that standard concrete enough to tick. The AI clears the mechanical comments first so the person spends their attention on what only a person can judge.
+Not every change deserves the same review. A copy fix needs a glance; a change to the write guard needs a person reading every line. The tier of the change, from the paths it touches, decides the standard, and the checklist makes that standard concrete enough to tick. The AI clears the mechanical comments first so the person spends their attention on what only a person can judge.
 
 ## Workflow
 

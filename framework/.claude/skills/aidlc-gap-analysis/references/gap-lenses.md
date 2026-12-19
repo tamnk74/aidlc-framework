@@ -25,14 +25,14 @@ found on the way go to `aidlc-risk-identification` (`references/risk-catalog.md`
 | 8 | **Integrations** | Each external system or API: contract, quota, credentials, versioning, what happens when it changes. | |
 | 9 | **Security and privacy** | Data classification, who may see it, what must never be shown or logged, audit needs, abuse by a legitimate user. | yes |
 | 10 | **Existing behaviour** | (Brownfield) What does the product do today in this area (README, code)? Which promise would change, and does the request say so? What regression would hurt? | yes |
-| 11 | **Project rules** | Does any requirement touch a Forbidden or Mandated rule of the project (in Kestrel: `.claude/CLAUDE.md`, and the safety contract in the README)? A request that needs one broken is a `high` gap for the PO, never a silent requirement. | yes |
+| 11 | **Project rules** | Does any requirement touch a Forbidden or Mandated rule of the project (the project's `CLAUDE.md`, and the safety contract in the README)? A request that needs one broken is a `high` gap for the PO, never a silent requirement. | yes |
 | 12 | **Operations and release** | How it is released, rolled back, supported and observed; any migration of existing data or settings; a feature flag. | |
 | 13 | **Testability** | Could QA write a failing test for each FR and NFR from its text alone? Which ones could pass on a broken product? | yes |
 | 14 | **Out of scope** | What will people assume is included? Write it down as excluded if it is. | |
 
-Kestrel reading of lens 11: a read-only start (`--read-only`), production contexts (`prod`, `prd`),
-Secret values, deletes, Google Cloud writes, the bind address and the session token are the usual
-places a request collides with the safety contract. A change there is Tier 3
+Reading of lens 11: read-only modes, production targets, secret values, deletes, writes to external
+services, network exposure and authentication are the usual places a request collides with a safety
+contract. A change there is Tier 3
 (`docs/aidlc/risk-tiers.md`) and needs a threat model at G2.
 
 ## 2. gap-analysis.md

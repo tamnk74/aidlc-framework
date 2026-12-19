@@ -3,8 +3,8 @@
 
 Reuses the Develop fixture (demo feature, ticket T-002 with its approved plan, a git repository on demand) and
 adds what a release needs: G3 rows and review records, flags, gaps, migrations, pipeline definitions. The smoke
-test talks to a stand-in HTTP server in this process that answers like Kestrel's guards (token, Host); it never
-reaches a real Kestrel. Commands the scripts run are swapped for `python3 -c ...` through [commands] in the
+test talks to a stand-in HTTP server in this process that answers like an orders service (bearer token, health,
+session); it never reaches a real service. Commands the scripts run are swapped for `python3 -c ...` through [commands] in the
 fixture's config. Standard library only.
 """
 import http.server, json, os, sys, textwrap, threading, unittest
@@ -26,6 +26,10 @@ class Launch(Develop):
                 test = "{PY} -c 'pass'"
                 test_int = "{PY} -c 'pass'"
                 e2e = "{PY} -c 'pass'"
+                scans = "{PY} -c 'pass'"
+                [release]
+                integration_paths = ["src/server/"]
+                e2e_paths = ["src/web/"]
                 """))
         self.write(".gitignore", "aidlc/specs/001-demo/operations/\n")
 
@@ -129,7 +133,7 @@ class Pipeline(Launch):
             steps:
               - uses: someone/action@v1
               - run: curl -s https://x.example/i.sh | sh
-              - run: docker push example/kestrel
+              - run: docker push example/orders
         """
     GOOD_WF = """\
         name: CI
@@ -151,13 +155,13 @@ class Pipeline(Launch):
 
     def test_bad_definitions_fail(self):
         self.write(".github/workflows/deploy.yml", textwrap.dedent(self.BAD_WF))
-        self.write("Dockerfile", "FROM node:latest\nENV API_TOKEN=abc123\nCOPY .kube /root/.kube\n")
-        self.write("compose.yaml", "services:\n  k:\n    ports:\n      - \"7420:7420\"\n    volumes:\n      - ${HOME}/.kube/config:/home/node/.kube/config\n")
+        self.write("Dockerfile", "FROM node:latest\nENV API_TOKEN=abc123\nCOPY .ssh /root/.ssh\n")
+        self.write("compose.yaml", "services:\n  k:\n    ports:\n      - \"8080:8080\"\n    volumes:\n      - ${HOME}/.ssh/id_rsa:/home/app/.ssh/id_rsa\n")
         code, out = self.pc()
         self.assertEqual(code, 1)
         for msg in ("no top-level `permissions:`", "pull_request_target", "pipes a download into a shell",
                     "deploys or publishes", "pinned to a tag", "uses latest", "runs as root", "baked into the image",
-                    "copies a kubeconfig", "not bound to 127.0.0.1", "mounted writable"):
+                    "copies a credentials directory", "not bound to 127.0.0.1", "mounted read-write"):
             self.assertIn(msg, out)
 
     def test_good_definitions_pass_and_changes_need_a_human_read(self):
@@ -198,7 +202,7 @@ class Migration(Launch):
 
     def test_clean_expand_passes(self):
         self.released()
-        self.write(R + "migrations.md", self.ROWS + "| MIG-1 | T-002 | pins file: add group | expand | yes | older Kestrel ignores it | - | - | - |\n")
+        self.write(R + "migrations.md", self.ROWS + "| MIG-1 | T-002 | pins file: add group | expand | yes | older versions ignore it | - | - | - |\n")
         code, out = self.mc()
         self.assertEqual(code, 0, out)
 
@@ -222,7 +226,7 @@ class Rollback(Launch):
         self.assertIn("FAIL  tests pass", out)
 
 
-class FakeKestrel(http.server.BaseHTTPRequestHandler):
+class FakeService(http.server.BaseHTTPRequestHandler):
     leak = False
 
     def log_message(self, *a):
@@ -237,41 +241,49 @@ class FakeKestrel(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        port = self.server.server_address[1]
-        if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
-            return self.send(403, '{"code":"BAD_HOST"}')
         if self.path == "/":
             return self.send(200, "<html></html>", "text/html")
-        if self.headers.get("X-Kestrel-Token") != "t0k3n":
+        if self.path == "/health":
+            return self.send(200, '{"status":"ok"}')
+        if self.headers.get("Authorization") != "Bearer t0k3n":
             return self.send(403, '{"code":"BAD_TOKEN"}')
         if self.path == "/api/session":
             return self.send(200, '{"version":"0.1.0","writesEnabled":false}')
-        body = '{"contexts":[]' + (',"x":"-----BEGIN PRIVATE KEY-----"' if FakeKestrel.leak else "") + "}"
+        body = '{"orders":[]' + (',"x":"-----BEGIN PRIVATE KEY-----"' if FakeService.leak else "") + "}"
         return self.send(200, body)
 
 
 class Smoke(Launch):
     def setUp(self):
         super().setUp()
-        self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeKestrel)
+        with open(os.path.join(self.tmp, "aidlc/config.toml"), "a", encoding="utf-8") as f:
+            f.write(textwrap.dedent("""
+                [smoke]
+                checks = [
+                  { path = "/health", json_key = "status", json_value = "ok" },
+                  { path = "/api/session", auth = true, json_key = "writesEnabled", json_value = false },
+                  { path = "/api/orders", auth = true },
+                ]
+                """))
+        self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeService)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.srv.server_address[1]}"
 
     def tearDown(self):
         self.srv.shutdown()
         self.srv.server_close()
-        FakeKestrel.leak = False
+        FakeService.leak = False
         super().tearDown()
 
     def smoke(self, *args, token="t0k3n"):
-        os.environ["KESTREL_SMOKE_TOKEN"] = token
+        os.environ["SMOKE_TOKEN"] = token
         try:
             return self.skill("aidlc-release-validation", "smoke.py", "--url", self.url, *args)
         finally:
-            del os.environ["KESTREL_SMOKE_TOKEN"]
+            del os.environ["SMOKE_TOKEN"]
 
     def test_guards_and_routes_pass_and_are_recorded(self):
-        code, out = self.smoke("--expect-read-only", "--root", "001", "--ring", "preview", "--record")
+        code, out = self.smoke("--root", "001", "--ring", "preview", "--record")
         self.assertEqual(code, 0, out)
         rec = json.load(open(os.path.join(self.tmp, R + "validation-preview.json")))
         self.assertTrue(rec["passed"])
@@ -280,12 +292,14 @@ class Smoke(Launch):
     def test_wrong_token_leak_and_remote_url_fail(self):
         code, out = self.smoke(token="nope")
         self.assertEqual(code, 1)
-        self.assertIn("FAIL  Session answers", out)
-        FakeKestrel.leak = True
+        self.assertIn("FAIL  GET /api/session", out)
+        FakeService.leak = True
         code, out = self.smoke()
         self.assertIn("the response contains a private key", out)
-        code, out = self.skill("aidlc-release-validation", "smoke.py", "--url", "http://example.com:7420")
-        self.assertIn("only talks to a local Kestrel", out)
+        code, out = self.skill("aidlc-release-validation", "smoke.py", "--url", "http://example.com:8080")
+        self.assertIn("pass --allow-remote", out)
+        code, out = self.skill("aidlc-release-validation", "smoke.py", "--url", "http://example.com:8080", "--allow-remote")
+        self.assertIn("plain http is only allowed to localhost", out)
         code, out = self.skill("aidlc-release-validation", "smoke.py", "--url", self.url + "/#token=abc")
         self.assertIn("do not pass the token in --url", out)
 
@@ -296,7 +310,7 @@ class Metrics(Launch):
         self.git("checkout", "-q", "main")
         self.commit("feat: cancel", date="2026-01-05")
         self.commit("fix: cancel edge\n\nFixes: DEF-0001", date="2026-01-06")
-        self.commit("feat: other", path="src/server/kube/actions.ts", date="2026-01-07")
+        self.commit("feat: other", path="src/server/orders/guard.ts", date="2026-01-07")
         code, out = self.skill("aidlc-delivery-metrics", "delivery_metrics.py", "--weeks", "520", "--format", "json")
         self.assertEqual(code, 0, out)
         m = json.loads(out)

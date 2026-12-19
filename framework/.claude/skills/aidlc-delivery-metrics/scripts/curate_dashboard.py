@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Curate dashboard: every Phase 5 signal on one page, read against the baseline, and the Curate exit check.
 
-Usage: curate_dashboard.py [--log ~/kestrel.log] [--weeks 12] [--write] [--check]
+Usage: curate_dashboard.py [--log ~/app.log] [--weeks 12] [--write] [--check]
 
 It runs, read-only, and summarises:
   log_scan.py (with --log)        anomalies against aidlc/curate/baseline.json
@@ -76,7 +76,7 @@ def main():
         except ValueError:
             L.append(f"log_scan.py could not read the logs: {(err or out).strip()[:200]}")
     else:
-        L.append("No logs given (`--log ~/kestrel.log`). Kestrel's logs live wherever the owner's instance writes stderr.")
+        L.append("skipped: no logs given (`--log ~/app.log`, JSON lines; capture them where the service writes them).")
     # delivery
     code, out, _ = run("aidlc-delivery-metrics/scripts/delivery_metrics.py", ["--weeks", str(a.weeks)])
     table = [ln for ln in out.splitlines() if ln.startswith("|")]

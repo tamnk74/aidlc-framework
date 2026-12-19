@@ -36,8 +36,8 @@ connector): `public`, `internal`, `confidential`, `restricted`.
   it with any tool. Ask the person for a redacted version or a summary they write, and register that.
 - `confidential`: read it only in this session's tools; never send it to a web search or an outside
   service. Cite it; quote the minimum.
-- In Kestrel, a Secret's value is always `restricted` (first Forbidden rule), and so is anything from
-  the user's kubeconfig or gcloud configuration.
+- Credentials, secret values and anything the project's Forbidden rules say must never be shown are
+  always `restricted`.
 
 **Read through governed access, not pasted copies.** Prefer, in this order: a repo path (for the
 system as it is today, the knowledge hub `aidlc/knowledge/` through `aidlc-knowledge-hub`, citing the
@@ -47,7 +47,7 @@ Record the route in the `Access` column. Pasted text is the fallback: when it ma
 
 **Curate's backlog.** Look for work sent back to Analyze: `aidlc/specs/*/operations/feedback/triage.md`
 rows routed to a new intent, open postmortem actions in `operations/postmortems/`, escaped defects,
-and the project's own backlog (in Kestrel, `docs/aidlc/improvement-backlog.md`). Register each item
+and the project's own backlog (by default `docs/aidlc/improvement-backlog.md`). Register each item
 you use as a source and cite its ID.
 
 Write `inception/sources.md` (format in `references/templates.md`): one `SRC-nn` row per source with

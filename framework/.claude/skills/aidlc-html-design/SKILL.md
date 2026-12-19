@@ -11,13 +11,13 @@ The design is built from the spec, not from imagination. Each screen file carrie
 
 - `aidlc/specs/NNN-slug/design/screens/**/*.md` (specs), `flows.md`, `design-brief.md`
 - `aidlc/specs/NNN-slug/inception/user-stories.md` (for criteria text and IDs)
-- Design system: `design-hub/tokens.css` and `design-hub/rules.md` if present. If the design-hub-tokens / design-hub-html-builder skills are available, follow them for token usage and Figma-friendly structure; their rules take priority over defaults here. If no design system exists, ask whether to create a minimal token set; don't silently invent a brand.
+- Design system: the design-hub tokens CSS and `design-hub/rules.md` if present. If the design-hub-tokens / design-hub-html-builder skills are available, follow them for token usage and Figma-friendly structure; their rules take priority over defaults here. If no design system exists, ask whether to create a minimal token set; don't silently invent a brand.
 - If specs are missing, run aidlc-screen-specs first.
 
 ## Build rules
 
 1. **One file per screen** at `aidlc/specs/NNN-slug/design/html/<SCR-id>-<slug>.html`: self-contained (inline CSS and JS, no external assets), semantic HTML, `lang`, viewport meta, one `h1`.
-2. **Tokens only.** Inline `tokens.css` and use `var(--token)` for color, spacing, radius, type, shadow. No raw hex or off-grid px. Missing token needs go in your reply as proposed tokens.
+2. **Tokens only.** Inline the tokens CSS and use `var(--token)` for color, spacing, radius, type, shadow. No raw hex or off-grid px. Missing token needs go in your reply as proposed tokens.
 3. **Traceability attributes** (these are what the checker reads):
    - `data-screen="SCR-001"` on the root frame
    - `data-story="US-001"` on the section/element that serves a story (space-separated for several)

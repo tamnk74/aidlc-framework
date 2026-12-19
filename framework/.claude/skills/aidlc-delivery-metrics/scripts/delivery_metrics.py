@@ -3,9 +3,9 @@
 
 Usage: delivery_metrics.py [--weeks 12] [--branch main] [--fail-window 14] [--format md|json]
 
-Kestrel's reading (no hosted deploys): a deploy is a commit that reaches the default branch with a code
-change (subject feat/fix/perf/refactor, Conventional Commits) plus each v* tag; main is fast-forward only, so
-each such commit is one release the owner asked for.
+Default reading: a deploy is a commit that reaches the default branch with a code change (subject
+feat/fix/perf/refactor, Conventional Commits) plus each v* tag. A project that deploys differently says
+so in its deployment plan and reads the numbers with that in mind.
 - Deployment frequency: deploys per week in the window, and the weekly series (flat frequency with rising
   output means a queue).
 - Change failure rate: deploys followed within --fail-window days by a revert of them or by a fix that
@@ -16,7 +16,7 @@ each such commit is one release the owner asked for.
 - Cycle time, ticket to production: from the first commit that adds construction/tickets/T-nnn.md to the
   first commit on the default branch whose `Task:` trailer names it. Median and 90th percentile, in days.
 Curate adds:
-- Bug escape rate: defects found after release (`Escaped: yes`, or found on main / 7420) per 10 deploys, and
+- Bug escape rate: defects found after release (`Escaped: yes`, or found on the default branch or in production) per 10 deploys, and
   their share of all defects in the window (defects carry a date).
 - Defect fix time: from a defect's date to the first commit on the default branch with `Fixes: DEF-nnnn`.
   The slow tail of cycle time; compare its median with the ticket median.
@@ -152,7 +152,7 @@ def main():
           f" ticket file added → first commit on {br} naming it ({ct['tickets']} tickets) |")
     be, fx, ag = out["bug_escape"], out["defect_fix_days"], out["agent_share"]
     print(f"| Bug escape rate | {(str(be['per_10_deploys']) + ' per 10 deploys, ' + str(be['share']) + '% of defects') if be['defects'] else 'no defects recorded'} |"
-          f" defects with `Escaped: yes` or found on {br} / 7420 ({be['escaped']} of {be['defects']}) |")
+          f" defects with `Escaped: yes` or found on {br} or in production ({be['escaped']} of {be['defects']}) |")
     print(f"| Defect fix time | {('median ' + str(fx['median']) + ' d, p90 ' + str(fx['p90']) + ' d') if fx['fixed'] else 'not measured yet'} |"
           f" defect date → first `Fixes: DEF` on {br} ({fx['fixed']} fixed) |")
     print(f"| Agent share | {ag['deploys'] if ag['deploys'] is not None else '-'}% of deploys, {ag['failed'] if ag['failed'] is not None else '-'}% of failed deploys |"

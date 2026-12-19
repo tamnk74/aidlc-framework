@@ -2,9 +2,11 @@
 """Tests for the Phase 5 (Curate) checkers. Run: python3 test_curate_scripts.py
 
 Reuses the Develop fixture (demo feature, risk tiers, a server module with its test, a git repository on
-demand) and adds a tiny Kestrel surface: a routes.ts, a USAGE block in main.ts, package.json, a README and an
-instruction file. Logs are synthetic JSON lines written into the temp folder. Every test runs the real script.
-Nothing reaches a real Kestrel, cluster or Google Cloud. Standard library only.
+demand) and adds a tiny orders-service
+surface: app/server.py (a USAGE block and the route literals), package.json, a README and an
+instruction file, wired to the checkers through the [docs], [instructions] and [debt] tables of
+aidlc/config.toml. Logs are synthetic JSON lines written into the temp folder. Every test runs the real
+script. Nothing reaches a real service. Standard library only.
 """
 import json, os, sys, textwrap, unittest
 
@@ -15,39 +17,28 @@ CLAUDE = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 PM = "aidlc/specs/001-demo/operations/postmortems/PM-0001-overview-500s.md"
 LEARNED = ".claude/skills/aidlc-code-review/references/learned-rules.md"
 SURFACE = {
-    "src/server/http/routes.ts": """\
-        import { overview } from '../orders/cancel.ts';
-        export const routes = [
-          {
-            method: 'GET',
-            path: '/api/ctx/:context/overview',
-            handler: ({ params }) => overview(params.context),
-          },
-          {
-            method: 'POST',
-            path: '/api/ctx/:context/orders/:name/cancel',
-            handler: () => 1,
-          },
-        ];
-        """,
-    "src/server/main.ts": """\
-        const USAGE = `Usage: pnpm start [options]
+    "app/server.py": """\
+        USAGE = '''Usage: python app/server.py [options]
 
-          --port <n>        port (default 7420)
-          --read-only       disable writes
-        `;
+          --port <n>        port (default 8080)
+          --dry-run         report only
+        '''
+        ROUTES = [
+            ("GET", "/api/orders/:id/overview"),
+            ("POST", "/api/orders/:id/cancel"),
+        ]
         """,
     "package.json": json.dumps({"name": "demo", "scripts": {"start": "tsx src/server/main.ts", "test": "vitest"},
                                 "dependencies": {"zod": "1"}}),
-    "README.md": "# Demo\n\nStart with `pnpm start`. Options: `--port`, `--read-only`.\n"
-                 "The overview is `GET /api/ctx/:context/overview`.\n",
+    "README.md": "# Demo\n\nStart with `pnpm start`. Options: `--port`, `--dry-run`.\n"
+                 "The overview is `GET /api/orders/:id/overview`.\n",
     ".claude/CLAUDE.md": """\
         # Demo
-        Run `pnpm test`. Guards live in `src/server/kube/actions.ts`; the check is `guard`.
+        Run `pnpm test`. Guards live in `src/server/orders/guard.ts`; the check is `guard`.
 
         ## Forbidden
 
-        - NEVER allow a write when started with `--read-only`.
+        - NEVER apply a change when started with `--dry-run`.
 
         ## Mandated
 
@@ -58,13 +49,27 @@ SURFACE = {
 
         ## Forbidden
 
-        - NEVER allow a write when started with `--read-only`.
+        - NEVER apply a change when started with `--dry-run`.
 
         ## Mandated
 
         - ALWAYS validate input with `zod`.
         """,
 }
+
+
+CONFIG = """
+[docs]
+usage_file = "app/server.py"
+usage_pattern = "(?s)USAGE = '''(.*?)'''"
+route_files = ["app/server.py"]
+route_prefix = "/api/"
+package_manager = "pnpm"
+[instructions]
+flag_files = ["app/server.py"]
+[debt]
+sibling_test_roots = ["src/server"]
+"""
 
 
 def log(ts, **kw):
@@ -76,7 +81,10 @@ class Curate(Develop):
         super().setUp()
         for rel, body in SURFACE.items():
             self.write(rel, textwrap.dedent(body))
-        self.write("src/server/orders/cancel.ts", "export function overview(c: string) {\n  return c;\n}\n")
+        with open(os.path.join(self.tmp, "aidlc/config.toml"), "a", encoding="utf-8") as f:
+            f.write(CONFIG)
+        self.write("src/server/orders/cancel.ts",
+                   "export function overview(c: string) {\n  return c; // GET /api/orders/:id/overview\n}\n")
 
     def curate(self, skill, script, *args):
         return self.run_script(skill, script, *args)
@@ -84,31 +92,37 @@ class Curate(Develop):
     def logs(self, bad=False):
         lines = []
         for m in range(0, 60, 2):
-            lines.append(log(f"2026-01-10T09:{m:02d}:00.000Z", method="GET", path="/api/ctx/staging-eu/overview", status=200, ms=40))
-            lines.append(log(f"2026-01-10T10:{m:02d}:00.000Z", method="GET", path="/api/ctx/staging-eu/overview",
+            lines.append(log(f"2026-01-10T09:{m:02d}:00.000Z", method="GET", path="/api/orders/48213/overview", status=200, ms=40))
+            lines.append(log(f"2026-01-10T10:{m:02d}:00.000Z", method="GET", path="/api/orders/48213/overview",
                              status=500 if bad and m % 4 == 0 else 200, code="INTERNAL" if bad and m % 4 == 0 else None, ms=45))
         if bad:
-            lines.append(log("2026-01-10T10:30:00.000Z", level="error", msg="unhandled", path="/api/ctx/staging-eu/overview",
-                             error="TypeError: boom secret-cluster-name\n    at overview (/Users/someone/demo/src/server/orders/cancel.ts:2:3)"))
-        self.write("kestrel.log", "\n".join(lines) + "\n")
-        return os.path.join(self.tmp, "kestrel.log")
+            lines.append(log("2026-01-10T10:30:00.000Z", level="error", msg="unhandled", path="/api/orders/48213/overview",
+                             error="TypeError: boom secret-customer-name\n    at overview (/Users/someone/demo/src/server/orders/cancel.ts:2:3)"))
+        self.write("app.log", "\n".join(lines) + "\n")
+        return os.path.join(self.tmp, "app.log")
 
 
 class LogsAndTriage(Curate):
     def test_scan_flags_errors_without_leaking_values(self):
-        code, out = self.curate("aidlc-log-analysis", "log_scan.py", self.logs(bad=True), "--format", "json")
+        path = self.logs(bad=True)
+        base = os.path.join(self.tmp, "baseline.json")
+        code, out = self.curate("aidlc-log-analysis", "log_scan.py", path, "--to", "2026-01-10T09:59:59",
+                                "--baseline", base, "--save-baseline")
+        self.assertEqual(code, 0, out)
+        code, out = self.curate("aidlc-log-analysis", "log_scan.py", path, "--from", "2026-01-10T10:00:00",
+                                "--baseline", base, "--format", "json")
         self.assertEqual(code, 0, out)
         data = json.loads(out)
         whats = " ".join(a["what"] for a in data["anomalies"])
-        self.assertIn("/api/ctx/:context/overview", whats)
+        self.assertIn("/api/orders/:id/overview", whats)
         self.assertIn("src/server/orders/cancel.ts:2", whats)
-        for leaked in ("staging-eu", "secret-cluster-name", "/Users/someone", "boom"):
+        for leaked in ("48213", "secret-customer-name", "/Users/someone", "boom"):
             self.assertNotIn(leaked, out)
 
     def test_triage_ranks_the_commit_behind_the_failing_route(self):
         self.repo()
         self.git("checkout", "-q", "main")
-        self.commit(f"feat: unrelated\n\nTask: 001/T-001\n{CLAUDE}", date="2026-01-08", path="src/server/kube/actions.ts")
+        self.commit(f"feat: unrelated\n\nTask: 001/T-001\n{CLAUDE}", date="2026-01-08", path="src/server/orders/guard.ts")
         self.commit(f"feat: overview change\n\nTask: 001/T-002\n{CLAUDE}", date="2026-01-09", path="src/server/orders/cancel.ts")
         code, out = self.curate("aidlc-incident-response", "incident_triage.py", "--log", self.logs(bad=True),
                                 "--at", "2026-01-10T10:00", "--window", "1h", "--days", "30", "--title", "overview 500s", "--write")
@@ -118,7 +132,7 @@ class LogsAndTriage(Curate):
         self.assertIn("src/server/orders/cancel.ts", rows[0])
         self.assertIn("Claude Opus 5.5", rows[0])
         self.assertTrue(os.path.isfile(os.path.join(self.tmp, "aidlc/curate/triage/2026-01-10-overview-500s.md")))
-        self.assertNotIn("staging-eu", out)
+        self.assertNotIn("48213", out)
 
 
 class PostIncident(Curate):
@@ -259,7 +273,7 @@ class Upkeep(Curate):
         self.edit("aidlc/active-memory/project.md", "with `zod`.", "with `zod` at the route.")
         code, out = self.curate("aidlc-instruction-review", "instruction_check.py", "--repo", self.tmp)
         self.assertEqual(code, 1)
-        for x in ("pnpm `test:all`", "flag `--frobnicate`", "symbol `guardAll`", "## Mandated: in .claude/CLAUDE.md but not in project.md"):
+        for x in ("script `test:all`", "flag `--frobnicate`", "symbol `guardAll`", "## Mandated: in .claude/CLAUDE.md but not in project.md"):
             self.assertIn(x, out)
 
     def test_review_cadence(self):
@@ -271,33 +285,33 @@ class Upkeep(Curate):
     def test_docs_drift(self):
         code, out = self.curate("aidlc-living-docs", "doc_drift.py")
         self.assertEqual(code, 0, out)
-        self.edit("src/server/main.ts", "--read-only       disable writes", "--read-only       disable writes\n  --verbose         more logs")
-        self.edit("README.md", "The overview", "`pnpm lint` first. Also `GET /api/ctx/:context/gone`. The overview")
+        self.edit("app/server.py", "--dry-run         report only", "--dry-run         report only\n  --verbose         more logs")
+        self.edit("README.md", "The overview", "`pnpm lint` first. Also `GET /api/orders/:id/gone`. The overview")
         code, out = self.curate("aidlc-living-docs", "doc_drift.py")
         self.assertEqual(code, 1)
         self.assertIn("never mentions `--verbose`", out)
         self.assertIn("`pnpm lint` is not a script", out)
-        self.assertIn("/api/ctx/:context/gone matches no route", out)
+        self.assertIn("/api/orders/:id/gone matches no route", out)
 
     def test_new_route_without_readme_change_fails(self):
         self.repo()
-        self.edit("src/server/http/routes.ts", "];", "  { method: 'GET', path: '/api/new', handler: () => 1 },\n];")
+        self.edit("app/server.py", "/api/orders/:id/cancel\"),\n", "/api/orders/:id/cancel\"),\n    (\"GET\", \"/api/new\"),\n")
         code, out = self.curate("aidlc-living-docs", "doc_drift.py", "--base", "main")
         self.assertEqual(code, 1)
-        self.assertIn("new route GET /api/new, and README.md did not change", out)
+        self.assertIn("new route /api/new, and README.md did not change", out)
 
     def test_debt_ranks_tier_three_first(self):
-        self.write("src/server/kube/untested.ts", "// TODO make this faster\nexport const y = 2;\n")
-        self.write("src/server/kube/actions.ts", "// eslint-disable-next-line no-console\nexport const z = 1;\n")
+        self.write("src/server/orders/untested.ts", "// TODO make this faster\nexport const y = 2;\n")
+        self.write("src/server/orders/guard.ts", "// eslint-disable-next-line no-console\nexport const z = 1;\n")
         self.repo()
         code, out = self.curate("aidlc-tech-debt", "debt_scan.py", "--format", "json")
         self.assertEqual(code, 0, out)
         items = json.loads(out)["items"]
         kinds = {(i["kind"], i["where"].split(":")[0]) for i in items}
-        self.assertIn(("no-test", "src/server/kube/untested.ts"), kinds)
-        self.assertIn(("todo", "src/server/kube/untested.ts"), kinds)
-        self.assertIn(("no-test", "src/server/kube/actions.ts"), kinds)
-        self.assertEqual(items[0]["where"], "src/server/kube/actions.ts")
+        self.assertIn(("no-test", "src/server/orders/untested.ts"), kinds)
+        self.assertIn(("todo", "src/server/orders/untested.ts"), kinds)
+        self.assertIn(("no-test", "src/server/orders/guard.ts"), kinds)
+        self.assertEqual(items[0]["where"], "src/server/orders/guard.ts")
         self.assertEqual(items[0]["tier"], 3)
 
 

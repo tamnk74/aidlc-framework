@@ -19,7 +19,7 @@ read about the system and in what order. For any "how does the system work?" que
 
 ## Your skills, in order
 `aidlc-design-brief` → `aidlc-prototype` (throwaway variants, when real users must try the idea; the PO decides
-which findings change the design) → `design-hub-tokens` (when there is no design system; Kestrel's is `src/web/tokens.css`) → `aidlc-screen-specs` →
+which findings change the design) → `design-hub-tokens` (when there is no design system) → `aidlc-screen-specs` →
 `aidlc-html-design` (builds with `design-hub-html-builder`) → `design-hub-review` →
 `aidlc-design-traceability` → `design-hub-figma-sync` (optional). In Launch: `aidlc-design-traceability` verify mode.
 

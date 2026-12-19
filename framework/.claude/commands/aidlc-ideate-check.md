@@ -9,7 +9,7 @@ Validate the Ideate output of `$ARGUMENTS` against the requirements from Analyze
 1. Run every checker whose artifact exists, and list the ones whose artifact is missing:
    - `decisions_check.py --root <feature>` (design note)
    - `diagram_check.py <feature>/construction/diagrams.md`
-   - per unit: `route_contract_check.py` and `openapi_check.py --stories` on `construction/<unit>/openapi.yaml`,
+   - per unit: `openapi_check.py --stories` (and the project's contract check, if any) on `construction/<unit>/openapi.yaml`,
      `spec_check.py --root <feature> --unit <UOW-n>`
    - per prototype: `prototype_check.py design/prototypes/P-nn-<slug> --root <feature>`
    - `design_trace.py` (UI only), `threat_check.py` (when there is a threat model), `tc_check.py`, `tasks_check.py`

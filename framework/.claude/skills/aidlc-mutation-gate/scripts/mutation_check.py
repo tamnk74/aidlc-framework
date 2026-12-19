@@ -7,9 +7,9 @@ Usage:
   mutation_check.py --root NNN --ticket T-003 --base main --verify  read the recorded result only (Gate G3)
 
 A critical module is a changed non-test .ts/.tsx file under src/ at [develop] critical_tier or above in
-docs/aidlc/risk-tiers.md (Kestrel: Tier 3, the safety guards). For each one the script copies src/, test/,
+docs/aidlc/risk-tiers.md (Tier 3: the safety guards and other modules whose failure is costly). For each one the script copies src/, test/,
 scripts/ and the config files to a temporary folder (node_modules linked, never the working tree, so a
-running Kestrel never sees a mutant), checks the sibling x.test.ts passes, then makes small mutants one at
+a running instance never sees a mutant), checks the sibling x.test.ts passes, then makes small mutants one at
 a time (=== to !==, && to ||, < to <=, true to false, `if (!x)` to `if (x)`, `throw` to `void`) and runs
 the tests against each. A mutant the tests fail on is killed; one they pass on survived. A timeout counts
 as killed. Score = killed / mutants.
@@ -17,6 +17,7 @@ as killed. Score = killed / mutants.
 FAIL: a critical module with no sibling test; its tests fail before any mutation; a score below
       [develop] mutation_min (default 70); --verify: no recorded result for a critical module, or the
       module changed since (sha256 differs), or the recorded score is below the minimum.
+Extra folder names to leave out of the copy go in `[develop] mutation_ignore` (a list).
 With --root and --ticket the result is kept in construction/evidence/T-nnn-mutation.json (or in --out), survivors listed:
 each survivor is a test to add (or an equivalent mutant to name in the review).
 Exit 1 on any FAIL. Evidence for Gate G3 on Tier 3 changes.
@@ -42,6 +43,7 @@ OPS = [
 ]
 SKIP_LINE = re.compile(r"^\s*(//|\*|/\*|import\b|export\s+(type|interface)\b|type\s|interface\s)")
 COPY_DIRS = ("src", "test", "scripts", "e2e")
+IGNORE = []  # extra folder names left out of the temporary copy: [develop] mutation_ignore
 COPY_FILES = ("package.json", "vitest.config.ts", "tsconfig.json", "tsconfig.node.json", "tsconfig.server.json", "vite.config.ts")
 
 
@@ -81,7 +83,7 @@ def mirror(repo):
     for d in COPY_DIRS:
         if os.path.isdir(os.path.join(repo, d)):
             shutil.copytree(os.path.join(repo, d), os.path.join(tmp, d),
-                            ignore=shutil.ignore_patterns(".k3s", "node_modules", "dist", "coverage"))
+                            ignore=shutil.ignore_patterns(".git", "node_modules", "dist", "coverage", *IGNORE))
     for f in COPY_FILES:
         if os.path.isfile(os.path.join(repo, f)):
             shutil.copy2(os.path.join(repo, f), os.path.join(tmp, f))
@@ -122,6 +124,7 @@ def main():
     a = ap.parse_args()
     cfg = aidlc_config.load()
     st = D.settings(cfg)
+    IGNORE.extend((cfg.get("develop", {}) or {}).get("mutation_ignore", []) or [])
     repo = os.path.abspath(a.repo or cfg.get("_repo_root", "."))
     lo = a.min if a.min is not None else float(st["mutation_min"])
     cap = a.max or int(st["mutation_max_mutants"])

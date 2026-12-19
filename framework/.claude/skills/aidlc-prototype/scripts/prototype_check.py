@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """Check a throwaway prototype: design tokens only, basic accessibility, no network, real alternatives.
 
-Usage: prototype_check.py <design/prototypes/P-nn-slug> [--root aidlc/specs/NNN-slug] [--tokens src/web/tokens.css]
+Usage: prototype_check.py <design/prototypes/P-nn-slug> [--root aidlc/specs/NNN-slug] [--tokens path/to/tokens.css]
 
 The folder is resolved inside the feature when --root is given. Every *.html in it is checked; the
-variants are the variant-*.html files. A verbatim copy of tokens.css inlined in a page is ignored, so
+variants are the variant-*.html files. A verbatim copy of the tokens file inlined in a page is ignored, so
 inlining the design system is the expected way to use it.
-FAIL: a raw colour (#hex, rgb(), hsl(), a named colour) outside :root; var(--x) not in tokens.css;
+FAIL: a raw colour (#hex, rgb(), hsl(), a named colour) outside :root; var(--x) not in the tokens file;
       no lang on <html>; <img> without alt; an input, select or textarea with no label; a button or link
       with no text and no aria-label; outline none/0 in a rule with no other focus style; a remote
       <script src>, <link href> or fetch(); fewer than two variants; a README with no Question line.
 WARN: a <div>/<span> with onclick; tabindex above 0; a variant that never says empty or error;
       the keyboard and screen-reader pass not filled in.
+The tokens file is --tokens, else `[design] tokens` in aidlc/config.toml, else the first tokens.css
+found under design-hub/, design/ or src/ (exit 1 with a message when none exists).
 Exit 1 on any FAIL. Automated checks cover only part of WCAG 2.2 AA: a person still tests by hand.
 """
 import argparse, glob, html.parser, os, re, sys
@@ -85,7 +87,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("folder")
     ap.add_argument("--root", help="feature folder, number (003) or name")
-    ap.add_argument("--tokens", default=None, help="design tokens (default: src/web/tokens.css)")
+    ap.add_argument("--tokens", default=None, help="design tokens CSS (default: [design] tokens, else the first tokens.css under design-hub/, design/ or src/)")
     a = ap.parse_args()
     cfg = aidlc_config.load()
     repo = cfg.get("_repo_root", ".")
@@ -95,10 +97,20 @@ def main():
         folder = os.path.join(F, folder) if F else folder
     if not os.path.isdir(folder):
         sys.exit(f"{folder} not found: build the prototype with the aidlc-prototype skill")
-    tokens_path = a.tokens or os.path.join(repo, "src", "web", "tokens.css")
+    tokens_path = a.tokens or (cfg.get("design", {}) or {}).get("tokens", "")
+    if tokens_path and not os.path.isabs(tokens_path):
+        tokens_path = os.path.join(repo, tokens_path)
+    if not tokens_path:
+        for top in ("design-hub", "design", "src"):
+            hits = sorted(glob.glob(os.path.join(repo, top, "**", "tokens.css"), recursive=True))
+            if hits:
+                tokens_path = hits[0]
+                break
+    if not tokens_path:
+        sys.exit("no design tokens CSS found under design-hub/, design/ or src/: name it with --tokens or [design] tokens in aidlc/config.toml")
     tokens_css = S.read(tokens_path)
     if not tokens_css:
-        sys.exit(f"{tokens_path} not found: name the design tokens with --tokens")
+        sys.exit(f"{tokens_path} not found or empty: name the design tokens with --tokens")
     tokens = set(re.findall(r"--([\w-]+)\s*:", tokens_css))
     fails, warns = [], []
     pages = sorted(glob.glob(os.path.join(folder, "*.html")))

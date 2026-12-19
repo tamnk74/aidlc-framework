@@ -41,7 +41,7 @@ The risk in syncing is creating a second, drifting copy of the design: duplicate
 
 ## 5. Handoff (Figma to code)
 
-When the user wants a developer handoff, read the Figma frames through the connector and produce `design-hub/handoff/<screen>.md`: frame sizes and breakpoints, layout (auto layout direction, gap, padding as token names), components used with variants, text styles, variables used, states, assets/icons list, and open questions. Use token names, never raw values, so engineering maps straight to `tokens.css`. If the Figma file uses a raw value where a token exists, flag it as a drift.
+When the user wants a developer handoff, read the Figma frames through the connector and produce `design-hub/handoff/<screen>.md`: frame sizes and breakpoints, layout (auto layout direction, gap, padding as token names), components used with variants, text styles, variables used, states, assets/icons list, and open questions. Use token names, never raw values, so engineering maps straight to the tokens CSS. If the Figma file uses a raw value where a token exists, flag it as a drift.
 
 ## Rules
 

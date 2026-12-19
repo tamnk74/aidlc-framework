@@ -174,13 +174,58 @@ class Installer(unittest.TestCase):
         self.assertEqual(json.loads(self.read(MANIFEST))["profile"], "kestrel")
 
 
-class Build(unittest.TestCase):
-    def test_framework_matches_its_source_when_the_source_is_here(self):
-        src = os.path.expanduser(os.environ.get("AIDLC_SOURCE", "~/workspace/kestrel"))
-        if not os.path.isdir(os.path.join(src, ".claude", "skills", "aidlc-workflow-status")):
-            self.skipTest("the Kestrel source tree is not on this machine (set AIDLC_SOURCE)")
-        p = run([sys.executable, os.path.join(PKG, "tools", "build.py"), "--source", src, "--check"], PKG, check=False)
-        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+class InstalledFramework(unittest.TestCase):
+    """The framework's own suites, run from an installed copy (they expect a project around them)."""
+
+    PROFILES = (("generic", ()), ("kestrel", ("--profile", "kestrel")))
+
+    def test_every_suite_passes_in_an_installed_project_for_each_profile(self):
+        for profile, args in self.PROFILES:
+            with self.subTest(profile=profile):
+                tmp = tempfile.mkdtemp(prefix="aidlc-suites-")
+                self.addCleanup(shutil.rmtree, tmp)
+                proj = os.path.join(tmp, "shop")
+                os.makedirs(proj)
+                with open(os.path.join(proj, "package.json"), "w", encoding="utf-8") as f:
+                    f.write(json.dumps({"name": "shop", "scripts": {"test": "vitest run"}}))
+                run(["git", "init", "-q", "-b", "main"], proj)
+                run([sys.executable, os.path.join(PKG, "install.py"), "install", proj, *args], tmp)
+                suites = sorted(glob_tests(proj))
+                self.assertTrue(suites, "no test suites were installed")
+                for t in suites:
+                    p = run([sys.executable, t], proj, check=False)
+                    self.assertEqual(p.returncode, 0, f"{profile}: {os.path.relpath(t, proj)}\n{p.stdout}\n{p.stderr}"[-3000:])
+
+
+def glob_tests(proj):
+    for d, _dirs, files in os.walk(os.path.join(proj, ".claude", "skills")):
+        if os.path.basename(d) == "tests":
+            for f in files:
+                if f.startswith("test_") and f.endswith(".py"):
+                    yield os.path.join(d, f)
+
+
+class Generic(unittest.TestCase):
+    def test_the_generic_framework_names_no_product(self):
+        """The core is stack- and product-neutral: Kestrel's wording lives only in profiles/kestrel/."""
+        import re
+        bad = re.compile(r"kestrel|KESTREL_|\b742[01]\b|guard(?:Write|Delete|CloudWrite)|\bk3s\b|kubeconfig|\bGKE\b|kubectl|Kubernetes|"
+                         r"gcloud|Google Cloud|Cloud Run|Cloud SQL", re.I)
+        hits = []
+        for d, _dirs, files in os.walk(os.path.join(PKG, "framework")):
+            for f in files:
+                p = os.path.join(d, f)
+                if f == "learned-rules.md" or "__pycache__" in p:
+                    continue
+                try:
+                    text = open(p, encoding="utf-8").read()
+                except UnicodeDecodeError:
+                    continue
+                for i, ln in enumerate(text.splitlines(), 1):
+                    if bad.search(ln):
+                        hits.append(f"{os.path.relpath(p, PKG)}:{i}: {ln.strip()[:100]}")
+        self.assertEqual(hits, [], "\n".join(hits[:20]))
+
 
 if __name__ == "__main__":
     unittest.main()
