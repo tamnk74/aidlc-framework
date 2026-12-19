@@ -1,0 +1,61 @@
+---
+title: Roles and hand-offs
+description: Who starts when, what each role hands to the next, and the gate that marks the hand-off.
+---
+
+import { Aside, LinkCard, CardGrid } from '@astrojs/starlight/components';
+
+AI-DLC is a relay. Each role starts from what the previous one handed over, produces its part, checks it, and
+hands it on at a gate. Every hand-off is a **file in `aidlc/specs/NNN-slug/`** plus, at a gate, **a person's
+decision in `gates.md`**. Nothing is handed over by memory or by chat.
+
+<Aside type="note" title="One person, six roles">
+Kestrel has one user, so the repo owner holds every approving role (`[people]` in `aidlc/config.toml`).
+The roles still matter. Claude adopts the role's persona (`.claude/agents/aidlc-<role>-agent.md`), works only
+on that role's files (R2), and asks for each gate separately, naming the role it asks you to speak as. Read
+each page as "when you wear this hat".
+</Aside>
+
+## The chain
+
+| # | Role | Starts when | Hands off | To | At |
+|---|---|---|---|---|---|
+| 1 | [Product Owner](/roles/product-owner/) | You have an intent | The signed Requirements Brief: stories, criteria, units, NFRs | Architect, Designer, QA | **G1** |
+| 2 | [Architect](/roles/architect/) | G1 is approved | Decisions, ADRs, contracts, threat model, one spec per unit, the task plan | Developer | **G2** |
+| 2 | [Designer](/roles/designer/) (UI only) | G1 is approved | Screen specs and HTML designs traced to every criterion | Architect, QA, Developer | **G2** |
+| 2 | [QA](/roles/qa/) | G1 is approved | Test plan and test cases for every criterion and NFR | Developer (tests to build), self at Launch | **G2** |
+| 3 | [Developer](/roles/developer/) | G2 is approved for the unit | Merged, reviewed changes, each ticket tested at its level | Operations, QA | **G3** per change |
+| 4 | [Operations](/roles/operations/) | All tickets are merged | The release candidate (manifest, flags, rollbacks) | QA | entry criteria |
+| 4 | [QA](/roles/qa/) | The RC is collected | Assurance, results, defects, the readiness recommendation | Product Owner, Operations | **G4** |
+| 4 | [Operations](/roles/operations/) | G4 is approved | Release plan, rehearsed rollback, the validated preview ring | Release approver | **G5**, then the merge |
+| 5 | [Operations](/roles/operations/) + [Product Owner](/roles/product-owner/) | The release is in production | Post-incident reviews, rules, doc updates, ranked backlog items with evidence | Product Owner | the next intent |
+
+```text
+ PO ──G1──▶ Architect ┐
+            Designer  ├──G2──▶ Developer ──G3──▶ Ops (RC) ──▶ QA ──G4──▶ Ops ──G5──▶ merge ──▶ Ops + PO (Curate)
+            QA        ┘                                                                              │
+ ▲                                                                                                   │
+ └──────────────────────────────── backlog item with evidence → /aidlc-new ◀─────────────────────────┘
+```
+
+## Rules every hand-off follows
+
+- **Write it down.** The receiving role reads files, never the conversation that produced them. Fresh-context
+  checkers (the analyst, design critic, QA, reviewer and release critic sub-agents) prove the files stand alone.
+- **Check before you hand off.** Each role has a check command. A hand-off with a known FAIL says so and names
+  who accepts it.
+- **A person approves.** The gate row is written only on the named person's words (R4). A full PASS table is
+  evidence, not approval.
+- **Problems go back to their owner.** A wrong criterion goes to the PO, a wrong test case to QA, a wrong
+  contract to the Architect. A frozen spec changes only through a change request (`/aidlc-cr`, R3). Never patch
+  around it.
+- **`/aidlc NNN`** tells anyone, at any time, where the feature is, who holds it and what is next.
+
+<CardGrid>
+  <LinkCard title="Product Owner" href="/roles/product-owner/" description="Intent → G1; priorities in Curate." />
+  <LinkCard title="Architect" href="/roles/architect/" description="Decisions, contracts, specs, plan → G2." />
+  <LinkCard title="Designer" href="/roles/designer/" description="Screens traced to criteria → G2; design review at Launch." />
+  <LinkCard title="Developer" href="/roles/developer/" description="Ticket → plan → tests first → build → review → G3." />
+  <LinkCard title="QA" href="/roles/qa/" description="Test plan and cases → G2; assurance and readiness → G4." />
+  <LinkCard title="Operations" href="/roles/operations/" description="RC, release, rollback → G5; Curate after." />
+</CardGrid>

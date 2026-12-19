@@ -1,0 +1,10 @@
+---
+// Lanes from framework.md section 9.
+import { lanes, inline } from './catalog';
+---
+<table class="rb-table">
+  <thead><tr><th>Lane</th><th>When</th><th>Path</th></tr></thead>
+  <tbody>
+    {lanes.map((l) => (<tr><td><strong>{l.lane}</strong></td><td>{l.when}</td><td set:html={inline(l.path)} /></tr>))}
+  </tbody>
+</table>

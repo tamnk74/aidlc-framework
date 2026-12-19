@@ -1,0 +1,74 @@
+---
+title: QA
+description: Test plan and cases before code (G2); assurance, execution, defects and the release recommendation after (G4).
+---
+
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+**You own** the test plan, test cases, results, defects and the release recommendation. **You approve** G2 and
+G4 as QA lead. **Persona:** `aidlc-qa-agent`. Fresh-context checks come from the `aidlc-qa-independent-agent`
+and `aidlc-release-critic-agent` sub-agents. **Role guide:** `aidlc/knowledge/roles/qa.md`.
+
+**You judge from the spec, never from the code (R5).** You read requirements, design, contracts and test
+artifacts, not developer source.
+
+## Part 1, Ideate: you start when
+
+G1 is approved. You receive the brief, stories and NFRs from the Product Owner, and later the screens and
+contracts as they appear.
+
+<Steps>
+
+1. **Test plan.** Run `/aidlc-ideate NNN test`. It starts with `aidlc-test-strategy` and covers:
+   - test levels per component;
+   - how each NFR is verified;
+   - environments: the k3s cluster and the fake Google API, never real ones;
+   - entry and exit criteria with numbers;
+   - the severity scale.
+2. **Test cases.** `aidlc-test-case-design` writes positive, negative, boundary, security and accessibility
+   cases, each `TC-nnn` traced to the criterion or NFR it proves. Include the guards: `--read-only`, production
+   contexts, the typed name, hidden Secret values.
+3. **Independent check.** The QA independent agent reviews the cases against the criteria with no knowledge of
+   how they were written.
+
+</Steps>
+
+**Hand-off check:** `tc_check.py`, inside `/aidlc-ideate-check NNN`. **Hand-off:** you approve G2 as QA lead.
+The cases go to the **Developer**, who builds each criterion's test at its level.
+
+## Part 2, Launch: you start when
+
+Operations has collected the release candidate (`/aidlc-rc NNN`). Every PR is merged and reviewed at its tier.
+
+<Steps>
+
+1. **Assure the RC.** Run `/aidlc-assure NNN`. It runs the full suite on the checked-out RC (init, k3s int, e2e,
+   scans) and the mutation re-check on touched critical modules. Then a fresh-context release critic lists what
+   no test proves. Each gap becomes one test written by someone else: failing, it becomes a `DEF` for the
+   Developer; passing, it is kept.
+2. **Execute the cases.** Run `aidlc-test-execution` with `/aidlc-launch NNN test`. Map automated results to
+   `TC` IDs, and run the manual cases in the running app. Log each failure with `results_tool.py defect ...
+   --class <class>`.
+3. **Design review** (UI). The Designer runs verify mode. Mismatches that break a criterion are your defects.
+4. **Retest.** When a defect is marked `fixed`, you re-run its case and close it. A developer never closes one
+   (R7).
+5. **Readiness.** `aidlc-release-readiness` checks the exit criteria and writes the recommendation: GO, GO with
+   accepted risks (each with a named owner), or NO-GO.
+
+</Steps>
+
+## Hand-off: G4 Release Readiness
+
+Run `/aidlc-gate G4 NNN`. You and the Product Owner approve. The recommendation, known issues and risk owners go
+to **Operations** for the release.
+
+## You come back
+
+- **During the rollout**, release validation per ring (`/aidlc-smoke <port> NNN <ring>`, read-only), with
+  Operations.
+- **In Curate**, escaped defects carry `--escaped` and a class, so the learn loop can count them.
+
+<Aside type="caution">
+Never weaken a case to get a GO. A criterion you cannot test goes back to the PO, and a missing environment goes
+to Operations.
+</Aside>

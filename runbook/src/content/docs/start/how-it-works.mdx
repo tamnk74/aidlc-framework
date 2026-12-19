@@ -1,0 +1,67 @@
+---
+title: How it works
+description: The pieces of AI-DLC in Kestrel, who does what, and the rules that never bend.
+---
+
+import LaneTable from '../../../components/LaneTable.astro';
+import { FileTree, Aside } from '@astrojs/starlight/components';
+
+AI-DLC is a spec-driven way of working (ADR-0009): nothing is built until it has been written down,
+checked and approved. Claude Code does the writing and checking. A person makes every decision.
+
+## The pieces
+
+| Piece | Where | What it is |
+|---|---|---|
+| Slash commands | `.claude/commands/` | What you type: `/aidlc`, `/aidlc-next 003`, `/aidlc-gate G2 003`. Each runs one step and stops. |
+| Skills | `.claude/skills/` | The method for one kind of work (write test cases, design a contract), with its own checker script. |
+| Personas | `.claude/agents/` | The role Claude adopts for a step: PO, Designer, Architect, Developer, QA, Ops; plus read-only reviewers that run in a fresh context. |
+| Specs | `aidlc/specs/NNN-slug/` | One folder per feature: everything written for it, and its gate log. |
+| System truth | `aidlc/specs/system/`, `aidlc/knowledge/` | ADRs, glossary, architecture; the knowledge hub, partly generated from the code. |
+| Configuration | `aidlc/config.toml` | Commands, people, QA thresholds. Read with `aidlc_config.py show`. |
+| Rulebook | `.claude/skills/aidlc-workflow-status/references/framework.md` | Phases, gates, IDs, rules R1-R12, lanes. |
+
+<FileTree>
+- aidlc/specs/003-node-pool-view/
+  - gates.md the gate log, one row per decision
+  - inception/ Analyze: sources, requirements, stories, units, requirements-brief.md
+  - design/ Ideate design track: brief, prototypes, screens
+  - construction/ Ideate architecture: design-note, contracts, specs, tasks
+  - qa/ test plan, test cases, results, defects, release readiness
+  - operations/ release checklist, release/, runbooks, postmortems with AI involvement, retro
+- aidlc/curate/ Curate across features: log baseline, triage drafts, dashboard, debt, learn metrics
+- .claude/skills/aidlc-code-review/references/learned-rules.md review rules LR-n learned from incidents, with evals/
+- docs/aidlc/improvement-backlog.md what re-enters Analyze, with evidence
+</FileTree>
+
+## Who does what
+
+Kestrel has one user, so one person holds every approving role. The roles still exist: Claude asks for
+each gate separately, as the role it names.
+
+| Role | Approves | Here |
+|---|---|---|
+| Product Owner | G1, G2, G4 | the repo owner |
+| Architect | G2 | the repo owner |
+| QA lead | G2, G4 | the repo owner |
+| Design lead | G2 for a UI | the repo owner |
+| Release approver | G5 (the merge to main) | the repo owner |
+
+Each role's workflow, from where it starts to what it hands over: [Roles and hand-offs](/roles/).
+
+<Aside type="caution" title="The rules that never bend">
+- **R4 People approve.** Claude never writes a gate row, a `Validated` status, an `accepted` ADR or a GO
+  it did not hear from you, by name, in the conversation.
+- **R8 Never weaken a test to go green.** A wrong test goes back to its owner.
+- **R9 AI prepares, people deploy.** Claude never merges to main, pushes or tags.
+- **Kestrel's safety contract** (`.claude/CLAUDE.md`, Forbidden and Mandated) is checked in every phase:
+  no Secret values shown, writes only through the guards with the typed name, `--read-only` wins.
+</Aside>
+
+All twelve rules: [Rules R1-R12](/reference/rules/).
+
+## Lanes: use only what the change needs
+
+`/aidlc-new` picks the lane and says why. Skipping a phase is fine; skipping a gate is not.
+
+<LaneTable />

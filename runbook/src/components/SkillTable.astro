@@ -1,0 +1,14 @@
+---
+// The skills of one phase, read from .claude/skills/*/SKILL.md by scripts/sync.mjs.
+import { skills, inline, summary } from './catalog';
+interface Props { phase: number }
+const list = skills.filter((s) => s.phase === Astro.props.phase);
+---
+<table class="rb-table">
+  <thead><tr><th>Skill</th><th>Role</th><th>What it does</th></tr></thead>
+  <tbody>
+    {list.map((s) => (
+      <tr><td><code>{s.name}</code></td><td>{s.role}</td><td set:html={inline(summary(s.description))} /></tr>
+    ))}
+  </tbody>
+</table>

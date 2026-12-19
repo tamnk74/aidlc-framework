@@ -1,0 +1,53 @@
+---
+title: Run your first feature
+description: A full cycle from an idea to a commit on main, command by command.
+---
+
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+This is the whole cycle for a feature. Each command does one step and stops; type the next one when you
+are ready. If you lose your place, `/aidlc 003` tells you where you are and what to type next.
+
+<Steps>
+
+1. **Start.** Make a branch from main, then describe the outcome you want, and for whom.
+
+   ```sh
+   git switch -c feat/node-pool-view main
+   ```
+   ```
+   /aidlc-new Let me see each GKE node pool's size and autoscaling limits next to its nodes
+   ```
+   Claude picks the lane, creates `aidlc/specs/003-node-pool-view/`, and asks its first questions. Answer them.
+
+2. **Analyze.** Keep typing `/aidlc-next 003` (or the named steps in [Analyze](/phases/analyze/)) until
+   the Requirements Brief is written and its checks pass. Point Claude at any material: notes, issues, the README.
+
+3. **Gate G1.** `/aidlc-gate G1 003`. Read the pack. Say "G1 approved" (or approved with conditions, or rejected)
+   in your own words. Only then is the row written.
+
+4. **Ideate.** `/aidlc-ideate 003`: decisions first (you choose each one), then the design, contract, test
+   cases, one spec per unit and the task plan. `/aidlc-ideate-check 003` validates it all against the brief.
+
+5. **Gate G2: spec freeze.** `/aidlc-gate G2 003`. After this, a change to a criterion, contract or screen is
+   a change request (`/aidlc-cr`).
+
+6. **Develop.** `/aidlc-develop 003` per task: failing tests first, then code, then Claude's own review.
+
+7. **Gate G3.** `/aidlc-gate G3 003 T-001`. Review the diff yourself; Claude never approves its own code.
+
+8. **Launch.** `/aidlc-launch 003 test`, then `/aidlc-gate G4 003`. `/aidlc-launch 003 ops` writes the
+   release checklist and rollback, then `/aidlc-gate G5 003`.
+
+9. **Release.** Ask for it: "commit it and merge it into main". The merge is fast-forward, done only when you ask.
+
+10. **Curate.** `/aidlc-curate`: run it on your own instance with the logs in a file. The dashboard reads
+    the signals; incidents go through triage, root cause and a post-incident review; findings become rules,
+    skills, doc and instruction updates. The cycle ends with backlog items and the next intent.
+
+</Steps>
+
+<Aside type="tip">
+Run `/kestrel-verify` on the branch whenever you want the Definition of Done checked: baseline, integration
+and e2e where the change needs them, ending in Ready or Not ready.
+</Aside>

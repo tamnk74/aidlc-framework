@@ -1,0 +1,66 @@
+---
+title: Product Owner
+description: From an intent to the signed Requirements Brief (G1), and back again in Curate with priorities.
+---
+
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+**You own** what is built and why: requirements, acceptance criteria, priority. **You approve** G1, and with
+others G2 and G4. **Persona:** `aidlc-po-agent`. **Role guide:** `aidlc/knowledge/roles/product-owner.md`.
+
+## You start when
+
+You can say the intent in one or two sentences: who wants what outcome, and why. It might come from you, an
+issue, a defect pattern, or a backlog item handed back from Curate.
+
+## Your workflow
+
+<Steps>
+
+1. **Start the feature.** Run `/aidlc-new <who wants what outcome>`. Claude picks the lane (feature, small
+   change, bug fix, spike) and says why, creates `aidlc/specs/NNN-slug/`, and starts Analyze.
+2. **Gather and extract.** Run `/aidlc-extract NNN <files, links, notes>`. Each source is classified before
+   anything reads it. Every requirement is quoted from its source (`EX-nnn`).
+3. **Synthesize** when there are several sources or outside research: `/aidlc-synthesize NNN`.
+4. **Draft the requirements.** Run `/aidlc-analyze NNN requirements`. Answer the clarifying questions; Claude
+   waits for you.
+5. **Risks and gaps.** Run `/aidlc-risks NNN`, `/aidlc-gaps NNN` and `/aidlc-questions NNN`. The question
+   sweep runs a fresh-context analyst that never saw your conversation.
+6. **Validate.** Run `/aidlc-validate NNN`. Strike what no source supports, read the requirements back, and
+   decide each conflict (`DEC-n`).
+7. **Stories and units.** Run `/aidlc-analyze NNN stories`. Every criterion is written as Given/When/Then, and
+   every story belongs to a unit of work.
+8. **The brief.** Run `/aidlc-brief NNN`. This is the one document you sign.
+
+</Steps>
+
+## Your stops
+
+- Every answer to a clarifying question, every `DEC-n`, and every accepted assumption is yours.
+- NFRs carry numbers. "Fast" is not a requirement; "the node list loads in under 2 s for 500 nodes" is.
+
+## Hand-off check
+
+Run `/aidlc-gate G1 NNN`. It runs the risk, gap, source and brief checkers, the ambiguity ratio (open questions
+÷ requirements, under 10%), and lists the open questions.
+
+## Hand-off: G1
+
+Say it in your own words: "G1 approved" or "approved with conditions: ...". Claude records exactly that. The
+brief, stories and units go to the **Architect**, the **Designer** (when there is a UI) and **QA**, who start
+Ideate in parallel.
+
+## You come back
+
+- **At G2.** You confirm the design still serves the brief, as one of the approvers.
+- **For a change request.** After G2, a change to the spec goes through `/aidlc-cr NNN <change>`. You see the
+  impact first, then you decide (R3).
+- **At G4.** You weigh QA's recommendation and the known issues, and decide whether to release.
+- **In Curate.** You and Operations triage feedback (`aidlc-ops-feedback-loop`). You pick which debt
+  (`/aidlc-debt`) and post-incident findings enter `docs/aidlc/improvement-backlog.md`, and you rank it. The top
+  item becomes the next `/aidlc-new`. The relay starts again with you.
+
+<Aside type="caution">
+Never let a story through that only makes sense in sequence with another, or a criterion with no pass/fail
+line. Every requirement names its source.
+</Aside>

@@ -1,0 +1,68 @@
+---
+title: 5 Curate
+description: Run the release, learn from it - incidents, rules and skills with evals, living docs and instructions, debt - and feed the next cycle.
+---
+
+import CommandTable from '../../../components/CommandTable.astro';
+import SkillTable from '../../../components/SkillTable.astro';
+import PhaseCriteria from '../../../components/PhaseCriteria.astro';
+import GateTable from '../../../components/GateTable.astro';
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+**Roles:** Operations with the Product Owner; the read-only triage agent helps in an incident. **Ends at:**
+backlog items with evidence, and the next intent, which starts the next G1.
+
+Kestrel has no hosted service. The signals are your own instance's logs, the defects you report and the repo's
+history. Keep the logs in a file: `pnpm start --no-open 2>> ~/kestrel.log`. Records across features live in
+`aidlc/curate/`.
+
+<PhaseCriteria phase={5} />
+
+## Procedure
+
+`/aidlc-curate` runs these in order, one per turn, or name one: `signals`, `incident`, `learn`, `upkeep`, `review`.
+
+<Steps>
+
+1. **Signals** – `/aidlc-dashboard --log ~/kestrel.log`: log anomalies against the baseline, delivery,
+   bug escape, the learn loop, debt and the exit checks, on one page. On a normal day, save the baseline with
+   `log_scan.py --save-baseline`.
+2. **Triage (read-only)** – when something breaks: `/aidlc-triage ~/kestrel.log <time> "<symptom>"`. The
+   triage agent compares the logs before and after, ranks the recent commits behind the failing routes, and
+   lists the mitigations.
+3. **Mitigate (you)** – flag off, `git revert <sha>`, the previous image, or restart with `--read-only`.
+   Restore service first. The AI never runs it.
+4. **Root cause** – `/aidlc-rca`: the agent traces the cause to a line, a commit and the missing check. You
+   accept or reject it; only your words write `Root cause accepted by:`.
+5. **Fix** – through the normal pipeline: `/aidlc-fix <DEF>`, failing test first, review at its tier, Launch.
+6. **Post-incident review** – `/aidlc-pir`, with the AI checklist: which agent, which model, what review
+   missed, what a human verified. Actions are typed: prevent, detect, mitigate, process, rule, skill,
+   instruction, eval, doc, backlog.
+7. **Learn** – `/aidlc-learn <DEF|PM>`: a learned review rule `LR-n` with bad and good fixtures. It stays
+   proposed until you accept it, then the code review blocks on it. `/aidlc-skillify` turns a task done three
+   times into a skill with evals. `/aidlc-learn metrics` shows whether each rule stopped its defect class.
+8. **Upkeep** – `/aidlc-docs` (README, runbook and docs against the code; you check the diff) and
+   `/aidlc-instructions` (every name `CLAUDE.md` cites exists; the scheduled review removes stale rules).
+   Also `/aidlc-debt`, ranked by risk tier, and `/aidlc-perf` for slow routes.
+9. **Review** – the retrospective with `delivery_metrics.py` and `learn_metrics.py`. Then fold the
+   architecture into the knowledge hub (`kb_build.py build`) and re-rank
+   `docs/aidlc/improvement-backlog.md`; each item keeps its evidence. `/aidlc-curate-check` for the exit
+   criteria.
+10. **Next intent** – the top backlog item; `/aidlc-new <intent>` starts the next cycle in Analyze.
+
+</Steps>
+
+<Aside type="note" title="What is measured">
+- **Change failure rate**: reverts and `Fixes: DEF` (strict), or a fix on the same files (loose).
+- **Bug escape rate**: per release, and the repeat rate per defect class after its rule.
+- **Cycle time**: ticket to `main`, with defect fixes as the slow tail.
+- **Agent share**: of deploys and of failed deploys.
+
+Kestrel calls no AI model, so there is no model behaviour to monitor in the product. The AI writing Kestrel is
+measured through the AI section of each post-incident review and through `/aidlc-audit`.
+</Aside>
+
+## Commands and skills
+
+<CommandTable phase={5} />
+<SkillTable phase={5} />

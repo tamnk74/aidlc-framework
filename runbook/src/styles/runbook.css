@@ -1,0 +1,4 @@
+/* Small additions to Starlight's theme: compact tables for the generated catalogs. */
+.rb-table { font-size: var(--sl-text-sm); }
+.rb-table td:first-child { white-space: nowrap; }
+.rb-phase { font-size: var(--sl-text-xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--sl-color-gray-3); }

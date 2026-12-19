@@ -1,0 +1,41 @@
+---
+title: Gates
+description: What each gate checks, who approves it, and exactly how an approval is recorded.
+---
+
+import GateTable from '../../components/GateTable.astro';
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+A gate is a checkpoint where a person decides. Claude prepares the evidence; it never decides.
+
+<GateTable />
+
+## Running a gate
+
+<Steps>
+
+1. Type `/aidlc-gate <G> <NNN> [scope]`, for example `/aidlc-gate G2 003 UOW-1`. It runs
+   `aidlc_gate.py` and the specs doctor, and shows every check as PASS, WARN, FAIL or MANUAL. Nothing is hidden.
+2. Read the evidence, and the documents themselves for G1 and G2. MANUAL rows are yours to look at.
+3. Answer in your own words:
+   - "G2 approved."
+   - "G2 approved with conditions: ADR-0010 accepted before T-003 starts."
+   - "G2 rejected: the contract has no error example for a missing node pool."
+4. Only then does Claude write the row in `gates.md`, with your name and words, and ask the owning role to set
+   `Status: Validated on <date>` on the approved documents.
+
+</Steps>
+
+<Aside type="caution" title="A PASS table is not an approval">
+`aidlc_gate.py` never writes the log and exits 1 on a FAIL. A FAIL can still be approved, but only by the
+approver, by name, as a condition. A gate row Claude wrote without hearing you is a defect: tell it to remove it.
+</Aside>
+
+## Conditions
+
+An `approved-with-conditions` row stays open until a later row says the condition is met. The next gate's pack
+lists every open condition from earlier gates, so none is forgotten.
+
+## Skipping
+
+A lane may skip a phase, never a gate: every lane passes G1 for scope, G3 for code, and G5 before main.

@@ -1,0 +1,25 @@
+---
+// Gates G1-G5 with their evidence and approvers (framework.md section 3), plus who that is here (config [people]).
+import { gates, people, inline } from './catalog';
+interface Props { only?: string }
+const list = gates.filter((g) => !Astro.props.only || g.gate.startsWith(Astro.props.only));
+const roles: Record<string, string> = {
+  'Product Owner': 'product_owner', Architect: 'architect', 'QA lead': 'qa_lead', 'Design lead': 'design_lead',
+  'Release approver': 'release_approver',
+};
+const who = (approvers: string) =>
+  Object.entries(roles).filter(([r]) => approvers.includes(r)).map(([r, k]) => `${r}: ${people[k] ?? '?'}`).join(', ');
+---
+<table class="rb-table">
+  <thead><tr><th>Gate</th><th>When</th><th>Evidence the AI prepares</th><th>Approvers</th></tr></thead>
+  <tbody>
+    {list.map((g) => (
+      <tr>
+        <td><strong>{g.gate}</strong></td>
+        <td>{g.when}</td>
+        <td set:html={inline(g.evidence)} />
+        <td><span set:html={inline(g.approvers)} />{who(g.approvers) && <><br /><span class="rb-phase">{who(g.approvers)}</span></>}</td>
+      </tr>
+    ))}
+  </tbody>
+</table>

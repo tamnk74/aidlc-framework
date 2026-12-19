@@ -1,0 +1,72 @@
+---
+title: Architect
+description: From the signed brief to decisions, contracts, unit specs and the task plan (G2), and the technical calls after.
+---
+
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+**You own** the technical shape: decisions, ADRs, NFR tactics, contracts, the threat model, unit specs. **You
+approve** G2 and decide technical disputes. **Persona:** `aidlc-architect-agent`. **Role guide:**
+`aidlc/knowledge/roles/architect.md`.
+
+## You start when
+
+G1 is approved and `requirements.md` is `Validated`. You receive the brief, stories, units and NFRs from the
+Product Owner. Check with `/aidlc NNN`.
+
+## Your workflow
+
+<Steps>
+
+1. **Open decisions first.** Run `/aidlc-decisions NNN`. It lists every choice the brief leaves open (`D-n`).
+2. **Options and a critic.** Run `/aidlc-options NNN`. Each decision gets two or three options with trade-offs.
+   A fresh-context design critic argues against the favourite.
+3. **You choose; then the ADR.** Run `/aidlc-adr NNN D-n <option and why>`. Record an ADR only for a choice
+   someone could reasonably reverse.
+4. **Architecture**, only when the system's shape changes: `/aidlc-ideate NNN architecture`. Otherwise the
+   design note is enough. Add diagrams from the real code with `/aidlc-diagram NNN <kind>`.
+5. **Contracts, per unit.** Run `/aidlc-contract NNN UOW-n`. Each route gets its method, path, `zod` schema,
+   response, error codes and a sample. Kestrel's guard, the typed `confirm` name and `isProduction` are part of
+   the contract.
+6. **Threat model**, when the feature adds a route, a WebSocket, a write or a Tier 3 path: the
+   `aidlc-threat-model` skill. Each `TM-nnn` has a mitigation proved by a test case or task.
+7. **One spec per unit**, once its contract and test cases exist: `/aidlc-spec NNN UOW-n`.
+8. **The plan, last, with the Developer.** Run `/aidlc-ideate NNN plan` (`aidlc-task-breakdown`).
+9. **Check the whole design.** Run `/aidlc-ideate-check NNN`. It runs every checker, the end-to-end trace, and
+   the critic in validate mode against the brief.
+
+</Steps>
+
+## Your stops
+
+- **Every `D-n` choice** is a person's. The critic's report is input, not a decision.
+- **A Forbidden or Mandated rule, or a Tier 3 path** (`docs/aidlc/risk-tiers.md`): a threat model at G2 and a
+  line-by-line review at G3.
+- **A new Google Cloud write** beyond the two that exist needs the owner's explicit decision.
+
+## Hand-off check
+
+Run `/aidlc-gate G2 NNN UOW-n`. It includes:
+
+- decisions, OpenAPI and route-contract checks;
+- spec, threat, test-case and task checks;
+- design traceability (UI only).
+
+## Hand-off: G2 Spec Freeze
+
+G2 has four approvers: you, the Product Owner, the QA lead, and the Design lead (UI only). Each approval is
+recorded by name. The frozen spec, contracts and tasks go to the **Developer**. From now on a change needs
+`/aidlc-cr` (R3).
+
+## You come back
+
+- **In Develop.** A plan that touches a Tier 3 path, or that changes an interface, needs your read before code.
+  So does a technical dispute. Line-by-line review of Tier 3 changes at G3.
+- **For a change request.** You assess the technical impact.
+- **In Curate.** You keep ADRs current: `/aidlc-debt` flags ADRs left `proposed`. You fold architecture changes
+  into the knowledge hub with `kb_build.py build`.
+
+<Aside type="caution">
+Reuse the existing structure: a new server module is `src/server/<area>/<name>.ts` with its `.test.ts`, a new
+view is `src/web/<Name>View.tsx`. Never design a route that skips `guardWrite` or `guardCloudWrite`.
+</Aside>

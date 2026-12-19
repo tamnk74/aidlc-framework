@@ -1,0 +1,54 @@
+# Builds the runbook (runbook/) and publishes it to GitHub Pages on every push to main that touches the docs or
+# the framework they are generated from. One-time setup: Settings > Pages > Source: GitHub Actions.
+name: Runbook
+
+on:
+  push:
+    branches: [main]
+    paths: ["runbook/**", "framework/**", "templates/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: runbook/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: runbook
+      - run: pnpm check
+        working-directory: runbook
+      - run: pnpm build
+        working-directory: runbook
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: runbook/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

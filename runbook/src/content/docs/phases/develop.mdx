@@ -1,0 +1,62 @@
+---
+title: 3 Develop
+description: Slice the spec into tickets, approve each plan, test first, build in small batches, review at the risk tier; G3 for every change.
+---
+
+import CommandTable from '../../../components/CommandTable.astro';
+import SkillTable from '../../../components/SkillTable.astro';
+import PhaseCriteria from '../../../components/PhaseCriteria.astro';
+import GateTable from '../../../components/GateTable.astro';
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+**Role:** Developer, with a coder sub-agent (worktree) and a reviewer sub-agent. **Ends at:** G3 Code
+Review, for every change.
+
+**Receives:** the approved spec and contract from Ideate, the ADRs (settled, not reopened), the repo
+instructions with the risk tiers. **Hands off:** a ticket contract per slice, a plan approved before
+any code, a risk-tiered pull request with tests of every criterion, and merged code Launch can roll back.
+
+<PhaseCriteria phase={3} />
+
+## Procedure, per ticket
+
+<Steps>
+
+1. **Slice the spec.** `/aidlc-tickets 003` writes one ticket per thin slice in
+   `construction/tickets/T-nnn.md`: criteria copied word for word with the test level each needs (unit,
+   int, contract, e2e), the data it touches, its risk tier, its flag and its rollback.
+2. **Plan, then approve.** `/aidlc-plan 003 T-004`: Claude reads the repo and writes the plan (files with
+   tiers, interfaces, migrations, test surface, blast radius, rollback, agent and lane), then **stops**.
+   You approve or revise it. No code before your `Approved by:`.
+3. **Tests from the criteria.** `/aidlc-tests 003 T-004`: tests named after the criterion they prove
+   (`US-004.2`), at the level the ticket names. Their failing run is recorded before any code exists.
+4. **Build in a small batch.** `/aidlc-build 003 T-004`: attended in the conversation, or, for Tier 1-2
+   work, the coder sub-agent in its own git worktree (`--unattended`). Until green; `./init.sh`; commits
+   name the ticket and the model; under the size cap (400 lines of non-test code).
+5. **Review at the tier.** `/aidlc-review 003 T-004`: the tier from the paths, Claude's pre-review
+   (diff guard and the fresh-context reviewer), the mutation gate on Tier 3 guards, then the review record
+   **you** fill in. A Tier 3 file is read line by line. You may review what the agent wrote; not what you
+   wrote by hand.
+6. **G3.** `/aidlc-develop-check 003 T-004`, then `/aidlc-gate G3 003 T-004`. After G3, the delivery
+   report; the merge happens when you ask for it.
+
+</Steps>
+
+<Aside type="caution">
+Never edit an assertion, delete a test or add a skip to make a check pass (R8). After two failed repair
+attempts at the same check, Claude stops and shows you the failure log.
+</Aside>
+
+<Aside>
+Side tasks, any time: `/aidlc-refactor` (green before and after), `/aidlc-debug` (root cause and a failing
+test, then `/aidlc-fix`), `/aidlc-explain` (read-only), `/aidlc-mutate` (do the tests really catch it?).
+</Aside>
+
+## Gate G3
+
+<GateTable only="G3" />
+
+## Commands and skills
+
+<CommandTable phase={3} />
+<SkillTable phase={3} />

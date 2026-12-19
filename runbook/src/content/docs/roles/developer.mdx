@@ -1,0 +1,92 @@
+---
+title: Developer
+description: From a frozen unit spec to merged, reviewed changes - ticket, approved plan, tests first, build, review at the tier (G3).
+---
+
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+**You own** the code, the tests, the tickets and the plans. **You approve** G3, but only for a change you did not
+write (R6). **Persona:** `aidlc-developer-agent`. Unattended work goes to the `aidlc-coder-agent` sub-agent.
+**Role guide:** `aidlc/knowledge/roles/developer.md`.
+
+## You start when
+
+G2 is approved for the unit: frozen spec, contract and test cases. Two more conditions:
+
+- `docs/aidlc/risk-tiers.md` maps the paths you will touch;
+- the instruction file is current (`/aidlc-instructions check`).
+
+You receive the unit's spec and tasks from the Architect and the test cases from QA.
+
+## Your workflow, per ticket
+
+`/aidlc-develop NNN [T-nnn]` runs these in order and stops where a person must act. Each step is also its own
+command. Work on `feat/NNN-slug`, one ticket at a time.
+
+<Steps>
+
+1. **Slice.** Run `/aidlc-tickets NNN UOW-n`. Each ticket is a contract with these parts:
+   - its criteria, each with a test level (unit, int, contract, e2e);
+   - the data it touches and its risk tier;
+   - a flag and a rollback.
+2. **Plan, then wait.** Run `/aidlc-plan NNN T-nnn`. The plan lists:
+   - the files, the interfaces and the test surface;
+   - the blast radius;
+   - the agent and lane.
+
+   **A person approves the plan before any code** (`Approved by: <name> on <date>`).
+3. **Tests first.** Run `/aidlc-tests NNN T-nnn`. Write each criterion's test at its level, named after its ID
+   (`US-004.2 ...`). Run it and record the red run.
+4. **Build.** Run `/aidlc-build NNN T-nnn`: attended, or `--unattended` for the coder agent in its own worktree
+   (Tier 1-2 only). Stay inside the plan and under the size cap. Every commit carries a `Task: NNN/T-nnn`
+   trailer and the model.
+5. **Pre-review.** Run `/aidlc-review NNN T-nnn`. It finds the change's tier, then runs:
+   - the diff guard, the learned review rules (`rule_eval.py --diff main`);
+   - the fresh-context reviewer agent.
+
+   It prepares the human review at that tier.
+6. **Mutation gate**, for any Tier 3 module touched: `/aidlc-mutate NNN T-nnn`. The tests must kill at least 70%
+   of mutants.
+7. **Check the ticket.** Run `/aidlc-develop-check NNN T-nnn`. It runs every Phase 3 checker, then the G3
+   pack.
+8. **UI changes:** verify them in the running app on a free port.
+
+</Steps>
+
+Help while building:
+
+- `/aidlc-debug <error>`: a root cause proved with a failing test;
+- `/aidlc-explain <file or symbol>`;
+- `/aidlc-refactor <area>`: green before, green after, no behaviour change.
+
+A bug outside a ticket takes the bug-fix lane: `/aidlc-fix DEF-nnnn`.
+
+## Your stops
+
+- **The plan approval** is a person's.
+- **A failing check after two repair attempts:** stop and show the log.
+- **A test that seems wrong** goes back to QA, and a criterion that seems wrong goes back to the PO. Never edit
+  an assertion, delete a test or add a skip (R8).
+- **A spec that cannot be built as written:** `/aidlc-cr`, not a quiet deviation.
+
+## Hand-off: G3 Code Review
+
+Run `/aidlc-gate G3 NNN T-nnn`. A person who did not write the change reviews it at its tier, and a Tier 3
+change line by line. Only their words record G3. Then the owner asks for the commit (`feat: <what the user can
+now do>`, with the `Task:` trailer). `aidlc-delivery-report` shows the unit's progress.
+
+When every ticket in scope is merged, the work goes to **Operations**, who collects the release candidate, and
+to **QA**, who assures it.
+
+## You come back
+
+- A gap that QA's assurance finds as a failing test comes back to you as a `DEF`.
+- A defect after release comes back through `/aidlc-fix`, then `/aidlc-learn` for the rule that would have
+  caught it.
+- Debt items you are given come through the backlog, never as "only cleanup" without a ticket.
+
+<Aside type="caution">
+Every cluster write goes through `guardWrite`/`guardDelete`, and every Google Cloud write through
+`guardCloudWrite`, with the typed name validated server-side and input validated with `zod`. Never show a Secret
+value. Tests never touch real clusters, Google Cloud or your own state files.
+</Aside>

@@ -1,0 +1,58 @@
+---
+title: 1 Analyze
+description: Turn an intent into a signed-off Requirements Brief, ready for Gate G1.
+---
+
+import CommandTable from '../../../components/CommandTable.astro';
+import SkillTable from '../../../components/SkillTable.astro';
+import PhaseCriteria from '../../../components/PhaseCriteria.astro';
+import GateTable from '../../../components/GateTable.astro';
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+**Role:** Product Owner / Analyst. **Ends at:** G1 Requirements Signoff. **Hands off:**
+`inception/requirements-brief.md`, the one document every later phase starts from.
+
+<PhaseCriteria phase={1} />
+
+## Procedure
+
+Run `/aidlc-analyze 003` to take the steps in order, or type a step's own command. One skill per turn;
+each one stops for your answers or your review.
+
+<Steps>
+
+1. **Gather and extract.** Point Claude at the material: notes, issues, the README, incidents sent back
+   by Curate. Each source is classified before use, and every requirement it yields quotes its source line.
+   Secret values and personal data are never copied in.
+2. **Synthesize** when there are two or more sources: themes, contradictions and who decides each one.
+3. **Draft the requirements.** Claude asks its questions first and waits. Then FRs and NFRs, each with a
+   source and a number where it is an NFR.
+4. **Risks and gaps.** A ranked risk register with owners, the gaps routed to questions or assumptions, and a
+   fresh-context analyst looking for questions nobody asked. Kestrel's safety rules are one of the lenses.
+5. **Review and validate.** Strike what no source supports, add what Claude missed, read it back to whoever
+   asked, and record each conflict as a decision with a named person.
+6. **Stories, units and the brief.** Given/When/Then criteria, units of work, then the Requirements Brief.
+
+</Steps>
+
+When the brief check and the traceability check pass, Claude says G1 is ready.
+
+## Gate G1
+
+<GateTable only="G1" />
+
+`/aidlc-gate G1 003` prints the pack. Read the brief itself, not only the table: G1 is where you agree what
+is being built. See [Gates](/gates/) for how to answer.
+
+## If something fails
+
+| Symptom | Do this |
+|---|---|
+| A requirement has no source | Name the source, or drop the requirement. Claude does not invent one. |
+| Ambiguity is at or above 10% | Answer the open questions, or accept the remaining ones by name at G1. |
+| G2 is already approved for the feature | Analyze is closed: use `/aidlc-cr` to change the spec. |
+
+## Commands and skills
+
+<CommandTable phase={1} />
+<SkillTable phase={1} />

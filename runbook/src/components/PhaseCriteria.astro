@@ -1,0 +1,14 @@
+---
+// Entry and exit criteria of one phase, from framework.md section 3.
+import { criteria, inline } from './catalog';
+interface Props { phase: number }
+const row = criteria.find((c) => c.phase.startsWith(String(Astro.props.phase)));
+---
+{row ? (
+  <table class="rb-table">
+    <tbody>
+      <tr><th>Ready to start when</th><td set:html={inline(row.entry)} /></tr>
+      <tr><th>Done when</th><td set:html={inline(row.exit)} /></tr>
+    </tbody>
+  </table>
+) : <p>No criteria found in framework.md for phase {Astro.props.phase}.</p>}

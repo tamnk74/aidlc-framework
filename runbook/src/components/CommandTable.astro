@@ -1,0 +1,19 @@
+---
+// The slash commands of one phase (0 = any time), read from .claude/commands by scripts/sync.mjs.
+import { commands, inline } from './catalog';
+interface Props { phase: number; only?: string[] }
+const { phase, only } = Astro.props;
+const list = commands.filter((c) => (only ? only.includes(c.name) : c.phase === phase));
+---
+<table class="rb-table">
+  <thead><tr><th>Command</th><th>Arguments</th><th>What it does</th></tr></thead>
+  <tbody>
+    {list.map((c) => (
+      <tr>
+        <td><code>{c.name}</code></td>
+        <td>{c.args && <code>{c.args}</code>}</td>
+        <td set:html={inline(c.description)} />
+      </tr>
+    ))}
+  </tbody>
+</table>

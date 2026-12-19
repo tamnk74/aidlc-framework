@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.astro/
+# Built from the framework files by scripts/sync.mjs on every dev, build and check
+src/generated/
+src/content/docs/reference/

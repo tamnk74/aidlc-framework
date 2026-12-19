@@ -1,0 +1,65 @@
+---
+title: 4 Launch
+description: Collect and assure the release candidate (G4), plan data steps and a rehearsed rollback, then ring by ring to main (G5) and validate.
+---
+
+import CommandTable from '../../../components/CommandTable.astro';
+import SkillTable from '../../../components/SkillTable.astro';
+import PhaseCriteria from '../../../components/PhaseCriteria.astro';
+import GateTable from '../../../components/GateTable.astro';
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+**Roles:** QA, Designer (design review), Operations, and a fresh-context release critic. **Ends at:** G4
+Release Readiness and G5 Deployment Approval, then the main ring validated.
+
+**Receives:** merged work approved at its risk tier, each ticket with its flag, tier and rollback; the pipeline,
+suites and container definitions. **Hands off:** assurance results on the integrated build, pipeline changes a
+person read, a Release Plan with a rehearsed rollback, and a recorded validation in production.
+
+<PhaseCriteria phase={4} />
+
+<Aside>
+Kestrel has no hosted environment. The **release candidate** is the feature branch; the **canary** is your
+preview instance on 7421; **production** is your 7420 instance after the fast-forward merge you ask for, then
+optionally a `v*` tag that builds and scans the image. Claude never merges unasked, pushes, tags or restarts
+your instances (R9): you run every ring.
+</Aside>
+
+## Procedure
+
+<Steps>
+
+1. **Collect the merged work.** `/aidlc-rc 003`: the manifest of commits and tickets with their tiers, flags
+   and rollbacks, the draft release notes, and the entry criteria.
+2. **Verify the integrated build.** `/aidlc-assure 003`: the full suite on the RC (init, k3s, e2e, scans), a
+   mutation re-check on the touched safety guards, and a fresh-context critic. Each gap becomes one new test;
+   a failing one is a defect for Develop.
+3. **Test and decide.** QA runs the designed test cases (`/aidlc-launch 003 test`), the Designer compares the
+   running product with the screens, then **G4**: `/aidlc-gate G4 003`.
+4. **Plan data and infrastructure steps.** `/aidlc-migration 003` for state-file changes (expand → contract),
+   `/aidlc-pipeline` for CI or container changes, which you read before they take effect.
+5. **Write the Release Plan and rehearse the rollback.** `/aidlc-release-plan 003` (rings, signals, who pulls
+   the trigger), `/aidlc-rollback 003 rehearse` (the revert, tested in a throwaway worktree).
+6. **Preview ring.** You restart 7421 on the RC; `/aidlc-smoke 7421 003 preview`. Then **G5**:
+   `/aidlc-gate G5 003`, and you say "merge it into main".
+7. **Main ring.** You restart 7420; `/aidlc-smoke 7420 003 main`. Then `/aidlc-launch-check 003` and
+   `/aidlc-flags 003`: a removal ticket for every flag that is fully on.
+
+</Steps>
+
+<Aside type="caution">
+The smoke token stays in your terminal: `export KESTREL_SMOKE_TOKEN=...` before Claude runs `/aidlc-smoke`, or
+run it yourself. Never paste it into the conversation.
+</Aside>
+
+**Measure:** `/aidlc-metrics` gives deployment frequency, change failure rate, mutation score and cycle time.
+
+## Gates G4 and G5
+
+<GateTable only="G4" />
+<GateTable only="G5" />
+
+## Commands and skills
+
+<CommandTable phase={4} />
+<SkillTable phase={4} />

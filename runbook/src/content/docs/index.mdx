@@ -1,0 +1,53 @@
+---
+title: Kestrel AI-DLC runbook
+description: How to take a change in Kestrel from an idea to main with the AI-DLC spec-driven workflow.
+template: splash
+hero:
+  tagline: Take a change from an idea to a commit on main, one phase and one gate at a time. Claude does the work; you make every decision.
+  actions:
+    - text: Run your first feature
+      link: start/first-feature/
+      icon: right-arrow
+    - text: How it works
+      link: start/how-it-works/
+      variant: minimal
+---
+
+import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+## The cycle
+
+Every change runs through five phases. Each one ends at a gate that a person approves, never the AI.
+
+<CardGrid>
+  <Card title="1 Analyze → G1" icon="magnifier">
+    Turn an intent into a signed-off Requirements Brief: cited requirements, stories with Given/When/Then
+    criteria, risks, gaps and questions. [Run it](phases/analyze/)
+  </Card>
+  <Card title="2 Ideate → G2" icon="pencil">
+    Turn the brief into a plan an agent can execute: decisions with rejected alternatives, ADRs, the API
+    contract, test cases and one spec per unit. [Run it](phases/ideate/)
+  </Card>
+  <Card title="3 Develop → G3" icon="laptop">
+    Build each task test-first against the frozen spec; someone who did not write it reviews it.
+    [Run it](phases/develop/)
+  </Card>
+  <Card title="4 Launch → G4, G5" icon="rocket">
+    Prove the build meets the spec, then the owner asks for the merge to main. [Run it](phases/launch/)
+  </Card>
+  <Card title="5 Curate → next intent" icon="seti:pipeline">
+    Run the release and learn from it: incidents, rules and skills with evals, living docs, debt. Then feed the next intent. [Run it](phases/curate/)
+  </Card>
+  <Card title="Gates" icon="approve-check">
+    What each gate checks, who approves it, and how an approval is recorded. [Read](gates/)
+  </Card>
+</CardGrid>
+
+## When something goes wrong
+
+<CardGrid>
+  <LinkCard title="Roles and hand-offs" description="Each role's workflow from start to hand-off, and the gate that marks it." href="roles/" />
+  <LinkCard title="When something breaks" description="Triage read-only, you mitigate, root cause, fix, post-incident review, a rule so it does not come back." href="operate/incidents/" />
+  <LinkCard title="Troubleshooting" description="A gate fails, the doctor complains, a server is stale, two sessions share a tree." href="operate/troubleshooting/" />
+  <LinkCard title="Every command" description="All slash commands, generated from .claude/commands." href="reference/commands/" />
+</CardGrid>
