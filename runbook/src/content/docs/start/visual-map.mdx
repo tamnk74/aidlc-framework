@@ -1,0 +1,52 @@
+---
+title: The cycle at a glance
+description: One picture of the whole AI-DLC cycle, one of who hands what to whom, and one per phase from its first step to its gate.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Seven pictures show the framework from the first intent to the next one. Click any picture to open the SVG at full size. They are drawn by `runbook/scripts/diagrams.mjs`: the command and skill names come from the framework files, so they match what is installed.
+
+<Aside type="tip" title="How to read them">
+Rounded boxes are work the AI prepares. A red diamond is a gate, where a person decides in their own words and Claude records exactly that (R4). Each colour is one role.
+</Aside>
+
+## 1. The whole cycle
+
+Start with an intent, pass five phases and five gates, reach production, and feed what you learn into the next intent. Each phase lists its roles, every command and every skill.
+
+[![The AI-DLC cycle: five phases, five gates, and the loop back through the improvement backlog](/aidlc-framework/diagrams/cycle.svg)](/aidlc-framework/diagrams/cycle.svg)
+
+## 2. Who hands what to whom
+
+Sixteen hand-offs, in order. Each row says who gives, what they give, how it is checked and who receives it. The red rows are the five gates.
+
+[![The relay of hand-offs between roles, from the first intent to the next one](/aidlc-framework/diagrams/handoffs.svg)](/aidlc-framework/diagrams/handoffs.svg)
+
+## 3. Each phase, step by step
+
+Every step names its role, its command, its skill and what it produces, and ends at the gate.
+
+### Phase 1: Analyze
+
+[![Phase 1 Analyze, step by step](/aidlc-framework/diagrams/phase-1.svg)](/aidlc-framework/diagrams/phase-1.svg)
+
+### Phase 2: Ideate
+
+[![Phase 2 Ideate, step by step](/aidlc-framework/diagrams/phase-2.svg)](/aidlc-framework/diagrams/phase-2.svg)
+
+### Phase 3: Develop
+
+[![Phase 3 Develop, step by step](/aidlc-framework/diagrams/phase-3.svg)](/aidlc-framework/diagrams/phase-3.svg)
+
+### Phase 4: Launch
+
+[![Phase 4 Launch, step by step](/aidlc-framework/diagrams/phase-4.svg)](/aidlc-framework/diagrams/phase-4.svg)
+
+### Phase 5: Curate
+
+[![Phase 5 Curate, step by step](/aidlc-framework/diagrams/phase-5.svg)](/aidlc-framework/diagrams/phase-5.svg)
+
+## Use them elsewhere
+
+The SVG files are in the repository under `runbook/public/diagrams/`. They are plain SVG with no scripts, so they open in a browser, drop into a slide deck or a README, and scale without blurring.

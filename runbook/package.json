@@ -5,10 +5,11 @@
   "description": "The AI-DLC framework runbook: install it, then run each phase, gate and lane. Built with Astro Starlight from the framework files in ../framework/.claude",
   "scripts": {
     "sync": "node scripts/sync.mjs",
-    "dev": "node scripts/sync.mjs && astro dev",
-    "build": "node scripts/sync.mjs && astro build",
+    "dev": "node scripts/sync.mjs && node scripts/diagrams.mjs && astro dev",
+    "build": "node scripts/sync.mjs && node scripts/diagrams.mjs && astro build",
     "preview": "astro preview",
-    "check": "node scripts/sync.mjs && astro check"
+    "check": "node scripts/sync.mjs && node scripts/diagrams.mjs && astro check",
+    "diagrams": "node scripts/sync.mjs && node scripts/diagrams.mjs"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.43.3",

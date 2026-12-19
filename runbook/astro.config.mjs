@@ -16,7 +16,7 @@ export default defineConfig({
       customCss: ['./src/styles/runbook.css'],
       sidebar: [
         { label: 'Install', items: ['install', 'install/install', 'install/upgrade', 'install/adopt', 'install/profiles'] },
-        { label: 'Start here', items: ['start/how-it-works', 'start/first-feature', 'start/daily'] },
+        { label: 'Start here', items: ['start/visual-map', 'start/how-it-works', 'start/first-feature', 'start/daily'] },
         {
           label: 'Phases',
           items: ['phases/analyze', 'phases/ideate', 'phases/develop', 'phases/launch', 'phases/curate'],
