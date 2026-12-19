@@ -1,0 +1,16 @@
+---
+description: Start a new AI-DLC feature from a business intent. Picks the lane, creates the folder, runs Phase 1 Analyze
+argument-hint: "<intent in a sentence or two>"
+disable-model-invocation: true
+---
+
+New work: $ARGUMENTS
+
+1. If the intent is empty, ask for it (who wants what outcome) and stop.
+2. Pick the lane (framework section 9: feature, small change, bug fix, spike, change request, security fix)
+   and say why. A bug goes to `/aidlc-fix`; a change to a frozen spec goes to `/aidlc-cr`; stop there.
+3. For the feature and small-change lanes: create the folder with
+   `python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_config.py new-feature "<short slug>" --title "<Title>"`.
+   It takes the next free number (never reuse one), creates the gate log and adds the row to `aidlc/specs/README.md`.
+4. Adopt the Product Owner persona (`.claude/agents/aidlc-po-agent.md`) and run the
+   `aidlc-requirements-analysis` skill. Its questions come first: stop after asking them.

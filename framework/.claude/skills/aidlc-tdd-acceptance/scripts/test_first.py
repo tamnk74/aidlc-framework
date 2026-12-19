@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Prove tests came first: record the failing run before the code, then check each criterion has a test at its level.
+
+Usage:
+  test_first.py record-red   --root NNN --ticket T-003 -- pnpm exec vitest run --project unit src/x.test.ts
+  test_first.py record-green --root NNN --ticket T-003 -- pnpm exec vitest run --project unit src/x.test.ts
+  test_first.py check        --root NNN --ticket T-003 [--repo .]
+
+record-red runs the command and keeps it as construction/evidence/T-nnn-red.json only when it FAILS:
+  tests that pass before the implementation exists prove nothing (exit 1, nothing recorded).
+record-green keeps T-nnn-green.json only when the same kind of command PASSES.
+check FAIL: no ticket; a criterion with no test that names its ID in a file of its level ([develop.levels]
+      in aidlc/config.toml; default unit src/**/*.test.ts, int test/*.int.test.ts, contract route tests,
+      e2e e2e/features/*.feature); no red record; a red record that exited 0.
+check WARN: the red output names none of the ticket's criterion IDs; no green record, or a green record
+      older than the red one; a skipped or focused test (.skip, .only, @skip) in a file that names a criterion.
+Exit 1 on any FAIL. Never edit an assertion to go green (R8).
+"""
+import argparse, datetime, fnmatch, json, os, re, subprocess, sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "aidlc-workflow-status", "scripts"))
+import aidlc_config, aidlc_specs as S, aidlc_develop as D  # shared readers
+
+SKIP = re.compile(r"\b(it|test|describe|Scenario)\.(skip|only|todo)\b|@skip\b|\bxit\(|\bfit\(")
+SKIP_DIRS = {"node_modules", ".git", "dist", "coverage", ".astro", "runbook", "aidlc"}
+
+
+def walk(repo):
+    for d, subs, files in os.walk(repo):
+        subs[:] = [s for s in subs if s not in SKIP_DIRS and not s.startswith(".")]
+        for f in files:
+            yield os.path.relpath(os.path.join(d, f), repo)
+
+
+def tagged(cid, text):
+    alt = cid.replace("-", "_").replace(".", "_")
+    return re.search(rf"(?<![\w.]){re.escape(cid)}(?![\d])|{re.escape(alt)}(?!\d)", text) is not None
+
+
+def record(a, F, want_fail):
+    if not a.cmd:
+        sys.exit("give the test command after --")
+    cmd = a.cmd
+    started = datetime.datetime.now().isoformat(timespec="seconds")
+    p = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    out = (p.stdout + p.stderr)
+    tail = "\n".join(out.splitlines()[-40:])
+    kind = "red" if want_fail else "green"
+    if want_fail and p.returncode == 0:
+        print(tail)
+        print("Result: FAIL: the tests passed before the implementation exists; they do not prove the criteria. Nothing recorded.")
+        sys.exit(1)
+    if not want_fail and p.returncode != 0:
+        print(tail)
+        print("Result: FAIL: the tests still fail. Nothing recorded.")
+        sys.exit(1)
+    path = D.evidence_path(F, a.ticket, kind)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"ticket": a.ticket, "kind": kind, "command": " ".join(cmd), "exit": p.returncode,
+                   "at": started, "tail": tail}, f, indent=2)
+    print(tail)
+    print(f"Result: PASS: {kind} run recorded in {os.path.relpath(path)}")
+
+
+def check(a, F, repo, cfg):
+    fails, warns = [], []
+    t = D.ticket(F, a.ticket)
+    if not t:
+        print(f"FAIL: {os.path.relpath(D.ticket_path(F, a.ticket))} not found")
+        print("Result: FAIL")
+        sys.exit(1)
+    levels = D.settings(cfg)["levels"]
+    files = list(walk(repo))
+    texts = {}
+
+    def text(p):
+        if p not in texts:
+            texts[p] = S.read(os.path.join(repo, p))
+        return texts[p]
+
+    found = {}
+    for cid, c in t["criteria"].items():
+        globs = levels.get(c["level"], [])
+        hits = [p for p in files if any(fnmatch.fnmatch(p, g) for g in globs) and tagged(cid, text(p))]
+        if not hits and c["level"] == "e2e":
+            hits = [p for p in files if p.startswith("e2e/") and tagged(cid, text(p))]
+        found[cid] = hits
+        if not hits:
+            fails.append(f"{cid}: no {c['level']} test names it (looked in {', '.join(globs) or 'no globs'})")
+        for p in hits:
+            for line in text(p).splitlines():
+                if SKIP.search(line) and (tagged(cid, line) or "only" in line):
+                    warns.append(f"{p}: skipped or focused test near {cid}: {line.strip()[:80]}")
+                    break
+    red = S.read(D.evidence_path(F, a.ticket, "red"))
+    green = S.read(D.evidence_path(F, a.ticket, "green"))
+    r = json.loads(red) if red else None
+    g = json.loads(green) if green else None
+    if not r:
+        fails.append(f"no red run recorded: run the new tests before the code with `test_first.py record-red --ticket {a.ticket} -- <cmd>`")
+    elif r.get("exit") == 0:
+        fails.append("the recorded red run exited 0")
+    elif not any(tagged(cid, r.get("tail", "")) for cid in t["criteria"]):
+        warns.append("the red run's output names none of the ticket's criteria; put the ID in each test name")
+    if not g:
+        warns.append(f"no green run recorded (`test_first.py record-green --ticket {a.ticket} -- <cmd>`)")
+    elif r and g.get("at", "") < r.get("at", ""):
+        warns.append("the green run is older than the red run")
+    print(f"{a.ticket}: {sum(1 for v in found.values() if v)}/{len(found)} criteria have a test at their level; "
+          f"red {'recorded ' + r['at'] if r else 'missing'}; green {'recorded ' + g['at'] if g else 'missing'}")
+    for cid, hits in found.items():
+        print(f"  {cid} ({t['criteria'][cid]['level']}): {', '.join(hits[:3]) or '-'}")
+    for x in fails:
+        print("FAIL:", x)
+    for x in warns:
+        print("WARN:", x)
+    print("Result:", "FAIL" if fails else "PASS")
+    sys.exit(1 if fails else 0)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("action", choices=["record-red", "record-green", "check"])
+    ap.add_argument("--root", required=True, help="feature folder, number (003) or name")
+    ap.add_argument("--ticket", required=True, help="T-nnn")
+    ap.add_argument("--repo", default=None)
+    argv = sys.argv[1:]
+    cmd = argv[argv.index("--") + 1:] if "--" in argv else []
+    a = ap.parse_args(argv[:argv.index("--")] if "--" in argv else argv)
+    a.cmd = cmd
+    cfg = aidlc_config.load()
+    repo = a.repo or cfg.get("_repo_root", ".")
+    F = S.resolve_feature(a.root, aidlc_config.specs_root(cfg))
+    if not F:
+        sys.exit(f"no feature folder matches '{a.root}'")
+    if a.action == "check":
+        check(a, F, repo, cfg)
+    else:
+        record(a, F, a.action == "record-red")
+
+
+if __name__ == "__main__":
+    main()

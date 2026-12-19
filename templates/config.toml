@@ -1,0 +1,82 @@
+# AI-DLC project configuration. Every AI-DLC script reads its defaults from this file.
+# Personal overrides go in aidlc/config.local.toml (git-ignored). Env: AIDLC_CONFIG, AIDLC_SPECS_ROOT.
+# Check it with: python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_config.py validate
+
+[project]
+name = "{{name}}"
+description = "{{description}}"
+default_branch = "{{default_branch}}"
+
+[specs]
+root = "aidlc/specs"             # one NNN-slug folder per feature
+system_dir = "system"
+adr_dir = "system/adr"           # relative to specs.root
+glossary = "system/glossary.md"
+architecture = "system/architecture.md"
+feature_pattern = "{nnn}-{slug}"
+gate_log = "gates.md"
+
+# System context for people and AI: role guides, product and engineering pages. Build and check it with
+# .claude/skills/aidlc-knowledge-hub/scripts/kb_build.py. Set `profile` to generate pages from your code.
+[knowledge]
+root = "aidlc/knowledge"
+
+[framework]
+skills_dir = ".claude/skills"
+agents_dir = ".claude/agents"
+mirror_dirs = []                 # no copies: .claude/ is the only install
+
+# Exit criteria for release_gate.py (the feature's test plan may set stricter numbers).
+[qa]
+min_pass_must = 100
+min_pass_all = 95
+max_open_critical = 0
+max_open_major = 0
+
+# What the scripts run. Detected from your project ({{stack}}); correct them, and delete what you do not have.
+[commands]
+{{commands}}
+
+# What "a release" means here is yours to write down. Rule R9: the AI never deploys.
+[[environments]]
+name = "production"
+deploy_command = ""              # e.g. "git merge --ff-only <branch>", or the pipeline a person triggers
+ai_may_deploy = false
+
+# Phase 3 Develop (aidlc_develop.py). Caps and floors may be tightened; raising a cap or lowering
+# mutation_min to let one change through is not allowed (R8).
+[develop]
+max_code_lines = 400             # changed lines of non-test code in one change (batch_check.py)
+max_diff_lines = 800             # changed lines in all, tests included
+mutation_min = 70                # % of mutants the tests must kill in a critical module (mutation_check.py)
+mutation_max_mutants = 40        # per module
+critical_tier = 3                # a changed source file at this tier or above is a critical module
+
+# Phase 5 Curate: where its records go and how often the instruction file is reviewed.
+[curate]
+dir = "aidlc/curate"
+instruction_review_days = 90
+correction_review_days = 180
+
+# Who to ask at each gate. Names are hints only: an approval is recorded only when that person says so (R4).
+[people]
+product_owner = "{{person}}"
+architect = "{{person}}"
+qa_lead = "{{person}}"
+design_lead = "{{person}}"
+release_approver = "{{person}}"
+
+# The framework audits itself (aidlc-audit): cost and tokens per skill run from Claude Code's
+# transcripts, set against what each feature produced. 0 means no limit.
+[audit]
+dir = "aidlc/audit"
+transcripts_dir = ""            # empty: ~/.claude/projects/<this repo's path>
+idle_minutes = 60
+min_turn_share = 0.25
+budget_usd_per_feature = 150
+max_cost_per_run_usd = 15
+max_reruns = 3
+max_tool_error_rate = 0.10
+max_user_turns = 8
+min_aidlc_share = 0.5
+framework_paths = []

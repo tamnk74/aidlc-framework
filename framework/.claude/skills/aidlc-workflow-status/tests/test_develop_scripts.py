@@ -1,0 +1,422 @@
+#!/usr/bin/env python3
+"""Tests for the Phase 3 (Develop) checkers. Run: python3 test_develop_scripts.py
+
+Reuses the demo feature of test_aidlc_scripts.py (one story with two criteria, one unit, tasks T-001 and
+T-002, G2 approved for UOW-1) and adds a tiny Kestrel-shaped repository: a guard module with its test, the
+risk-tier table, a ticket, a plan and a review record. Tests that need history make a real git repository
+in the temp folder. Each test runs the real script, the way a person would. Standard library only; the
+mutation gate's vitest run is not exercised here (only its mutant maker and --verify).
+"""
+import json, os, subprocess, sys, unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from test_aidlc_scripts import Fixture, SKILLS  # noqa: E402
+
+sys.path.insert(0, os.path.join(SKILLS, "aidlc-mutation-gate", "scripts"))
+import mutation_check  # noqa: E402
+
+AC1 = "Given an order under 15 minutes old, when I cancel, then it shows Cancelled."
+AC2 = "Given another user's order, when I cancel it, then I get 404."
+G = "aidlc/specs/001-demo/construction/"
+
+REPO = {
+    "docs/aidlc/risk-tiers.md": """\
+        | Path glob | Tier | Why |
+        |-----------|------|-----|
+        | `*.md` | 1 | docs |
+        | `*.test.ts` | 1 | tests only |
+        | `aidlc/*` | 1 | records |
+        | `src/server/kube/actions.ts` | 3 | write guards |
+        """,
+    "src/server/orders/cancel.ts": "export function cancel(age: number) {\n  return age < 15;\n}\n",
+    "src/server/orders/cancel.test.ts": f"it('US-001.1 cancels a fresh order', () => {{}});\nit('US-001.2 hides foreign orders', () => {{}});\n",
+    "src/server/kube/actions.ts": "export function guard(ro: boolean) {\n  if (!ro) return true;\n  throw new Error('read-only');\n}\n",
+    "aidlc/specs/001-demo/construction/UOW-1/spec.md":
+        "# Spec\nStatus: Draft\n\n## Files\n\n| File | Action |\n|---|---|\n| `src/server/orders/cancel.ts` | change |\n"
+        "| `src/server/orders/cancel.test.ts` | change |\n",
+}
+
+TICKET = f"""\
+    # T-002: A customer can cancel a fresh order
+    Status: Ready
+    Unit: UOW-1 · Spec: `construction/UOW-1/spec.md`
+
+    ## Acceptance criteria
+
+    | ID | Given / When / Then | Level | Test cases |
+    |---|---|---|---|
+    | US-001.1 | {AC1} | unit | TC-001 |
+    | US-001.2 | {AC2} | unit | TC-003 |
+
+    ## Data touched
+
+    | Data | Access | Class |
+    |---|---|---|
+    | none | - | none |
+
+    ## Files
+
+    | File | Action | Why |
+    |---|---|---|
+    | `src/server/orders/cancel.ts` | change | the rule |
+    | `src/server/orders/cancel.test.ts` | change | US-001.1, US-001.2 |
+
+    ## Risk tier
+
+    Tier: 2 · plain server module
+
+    ## Flag
+
+    Flag: none: a pure function, ships whole
+
+    ## Rollback
+
+    `git revert <sha>` on main.
+    """
+
+PLAN = """\
+    # Plan: T-002
+    Status: Approved
+    Ticket: `construction/tickets/T-002.md`
+
+    ## Approach
+
+    Change the age rule in cancel.ts, copying the pattern of the existing guard.
+
+    ## Files
+
+    | File | Action | Tier | Why |
+    |---|---|---|---|
+    | `src/server/orders/cancel.ts` | change | 2 | the rule |
+    | `src/server/orders/cancel.test.ts` | change | 1 | the tests |
+
+    ## Interfaces
+
+    None.
+
+    ## Migrations
+
+    None.
+
+    ## Test surface
+
+    | Criterion | Level | Test file | Test name | Fails first because |
+    |---|---|---|---|---|
+    | US-001.1 | unit | `src/server/orders/cancel.test.ts` | US-001.1 cancels a fresh order | rule missing |
+    | US-001.2 | unit | `src/server/orders/cancel.test.ts` | US-001.2 hides foreign orders | rule missing |
+
+    ## Blast radius
+
+    Only the cancel route. Not the --read-only path.
+
+    ## Rollback
+
+    `git revert`.
+
+    ## Agent and lane
+
+    - Agent: claude-opus-5-5 in Claude Code, attended
+    - Workspace: branch feat/001-cancel
+    - Task source: /aidlc-build 001 T-002
+
+    ## Approval
+
+    Approved by: Lan on 2026-01-05
+    """
+
+
+class Develop(Fixture):
+    def setUp(self):
+        super().setUp()
+        import textwrap
+        for rel, body in REPO.items():
+            self.write(rel, textwrap.dedent(body))
+        self.write(G + "tickets/T-002.md", textwrap.dedent(TICKET))
+        self.write(G + "plans/T-002.md", textwrap.dedent(PLAN))
+
+    def run_skill(self, skill, script, *args):
+        code, out = self.run_script(skill, script, *args)
+        return code, out
+
+    def git(self, *args, date=None):
+        env = dict(os.environ)
+        if date:
+            env.update(GIT_AUTHOR_DATE=f"{date}T10:00:00", GIT_COMMITTER_DATE=f"{date}T10:00:00")
+        return subprocess.run(["git", "-C", self.tmp, "-c", "user.name=Lan", "-c", "user.email=lan@example.test", *args],
+                              capture_output=True, text=True, env=env, check=True)
+
+    def repo(self):
+        """A git repository: everything committed on main, then a feature branch."""
+        self.git("init", "-q", "-b", "main")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "base", date="2026-01-01")
+        self.git("checkout", "-q", "-b", "feat/001-cancel")
+
+    def commit(self, msg, date="2026-01-06", path="src/server/orders/cancel.ts", body="export const x = 1;\n"):
+        with open(os.path.join(self.tmp, path), "a", encoding="utf-8") as f:
+            f.write(body)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", msg, date=date)
+
+
+class Ticket(Develop):
+    def tc(self, *args):
+        return self.run_skill("aidlc-ticket-contract", "ticket_check.py", "--root", "001", *args)
+
+    def test_good_ticket_passes_entry(self):
+        code, out = self.tc("--ticket", "T-002", "--entry")
+        self.assertEqual(code, 0, out)
+
+    def test_reworded_criterion_fails(self):
+        self.edit(G + "tickets/T-002.md", "it shows Cancelled.", "it is gone.")
+        code, out = self.tc("--ticket", "T-002")
+        self.assertEqual(code, 1)
+        self.assertIn("US-001.1 is reworded", out)
+
+    def test_tier_below_its_files_fails(self):
+        self.edit(G + "tickets/T-002.md", "| `src/server/orders/cancel.ts` | change | the rule |",
+                  "| `src/server/orders/cancel.ts` | change | the rule |\n| `src/server/kube/actions.ts` | change | guard |")
+        code, out = self.tc("--ticket", "T-002")
+        self.assertEqual(code, 1)
+        self.assertIn("declared Tier 2, but its files or data make it Tier 3", out)
+
+    def test_new_google_write_and_bare_flag_fail(self):
+        self.edit(G + "tickets/T-002.md", "| none | - | none |", "| Cloud SQL backups | write | gcp-write |")
+        self.edit(G + "tickets/T-002.md", "Flag: none: a pure function, ships whole", "Flag: none")
+        code, out = self.tc("--ticket", "T-002")
+        self.assertEqual(code, 1)
+        self.assertIn("other than the two that exist", out)
+        self.assertIn("needs a reason", out)
+
+    def test_all_finds_a_criterion_in_no_ticket(self):
+        self.edit(G + "tickets/T-002.md", f"| US-001.2 | {AC2} | unit | TC-003 |\n", "")
+        code, out = self.tc("--all")
+        self.assertEqual(code, 1)
+        self.assertIn("US-001.2 is in a task's story but in no ticket", out)
+
+    def test_entry_needs_ready_and_g2(self):
+        self.edit(G + "tickets/T-002.md", "Status: Ready", "Status: Draft")
+        self.edit("aidlc/specs/001-demo/gates.md", "| G2 | 2026-01-03 | approved |", "| G2 | 2026-01-03 | rejected |")
+        code, out = self.tc("--ticket", "T-002", "--entry")
+        self.assertEqual(code, 1)
+        self.assertIn("not Ready", out)
+        self.assertIn("G2 (spec and contract) is not approved", out)
+
+
+class Plan(Develop):
+    def pc(self, *args):
+        return self.run_skill("aidlc-task-plan", "plan_check.py", "--root", "001", "--ticket", "T-002", *args)
+
+    def test_approved_plan_passes(self):
+        code, out = self.pc("--require-approved")
+        self.assertEqual(code, 0, out)
+        self.assertIn("approved by Lan on 2026-01-05", out)
+
+    def test_missing_or_ai_approval_fails(self):
+        self.edit(G + "plans/T-002.md", "Approved by: Lan on 2026-01-05", "Approved by: Claude on 2026-01-05")
+        code, out = self.pc("--require-approved")
+        self.assertEqual(code, 1)
+        self.assertIn("an AI never approves", out)
+        self.edit(G + "plans/T-002.md", "Approved by: Claude on 2026-01-05", "")
+        code, out = self.pc("--require-approved")
+        self.assertIn("a person approves the plan before code", out)
+
+    def test_test_surface_must_cover_each_criterion_at_its_level(self):
+        self.edit(G + "plans/T-002.md", "| US-001.2 | unit |", "| US-001.2 | e2e |")
+        self.edit(G + "plans/T-002.md", "| US-001.1 | unit | `src/server/orders/cancel.test.ts` | US-001.1 cancels a fresh order | rule missing |\n", "")
+        code, out = self.pc()
+        self.assertEqual(code, 1)
+        self.assertIn("US-001.1 has no row in Test surface", out)
+        self.assertIn("US-001.2: the ticket asks for a unit test", out)
+
+    def test_unattended_on_tier3_fails(self):
+        self.edit(G + "plans/T-002.md", "| `src/server/orders/cancel.ts` | change | 2 | the rule |",
+                  "| `src/server/orders/cancel.ts` | change | 2 | the rule |\n| `src/server/kube/actions.ts` | change | 2 | guard |")
+        self.edit(G + "plans/T-002.md", "in Claude Code, attended", "as aidlc-coder-agent in a worktree, unattended")
+        code, out = self.pc()
+        self.assertEqual(code, 1)
+        self.assertIn("planned as Tier 2, but risk-tiers.md makes it Tier 3", out)
+        self.assertIn("unattended work on Tier 3", out)
+
+    def test_code_before_approval_and_outside_the_plan(self):
+        self.repo()
+        self.commit("feat: early\n\nTask: 001/T-002", date="2026-01-04")
+        self.commit("feat: guard\n\nTask: 001/T-002", date="2026-01-06", path="src/server/kube/actions.ts")
+        code, out = self.pc("--require-approved", "--base", "main")
+        self.assertEqual(code, 1)
+        self.assertIn("before the plan was approved on 2026-01-05", out)
+        self.assertIn("src/server/kube/actions.ts (Tier 3) changed but is not in the plan", out)
+
+
+class TestFirst(Develop):
+    def tf(self, *args):
+        return self.run_skill("aidlc-tdd-acceptance", "test_first.py", *args)
+
+    def test_red_refuses_a_passing_run(self):
+        code, out = self.tf("record-red", "--root", "001", "--ticket", "T-002", "--", sys.executable, "-c", "pass")
+        self.assertEqual(code, 1)
+        self.assertIn("passed before the implementation exists", out)
+        self.assertFalse(os.path.exists(os.path.join(self.F, "construction", "evidence", "T-002-red.json")))
+
+    def test_red_then_check_passes(self):
+        code, out = self.tf("check", "--root", "001", "--ticket", "T-002")
+        self.assertEqual(code, 1)
+        self.assertIn("no red run recorded", out)
+        code, out = self.tf("record-red", "--root", "001", "--ticket", "T-002", "--", sys.executable, "-c",
+                            "print('FAIL US-001.1 cancels a fresh order'); raise SystemExit(1)")
+        self.assertEqual(code, 0, out)
+        code, out = self.tf("record-green", "--root", "001", "--ticket", "T-002", "--", sys.executable, "-c", "pass")
+        self.assertEqual(code, 0, out)
+        code, out = self.tf("check", "--root", "001", "--ticket", "T-002")
+        self.assertEqual(code, 0, out)
+        self.assertIn("2/2 criteria have a test at their level", out)
+
+    def test_a_criterion_without_a_test_at_its_level_fails(self):
+        self.edit(G + "tickets/T-002.md", f"| US-001.2 | {AC2} | unit |", f"| US-001.2 | {AC2} | int |")
+        code, out = self.tf("check", "--root", "001", "--ticket", "T-002")
+        self.assertEqual(code, 1)
+        self.assertIn("US-001.2: no int test names it", out)
+
+
+class Batch(Develop):
+    def bc(self, *args):
+        return self.run_skill("aidlc-agent-run", "batch_check.py", "--root", "001", "--ticket", "T-002", "--base", "main", *args)
+
+    def test_small_traced_batch_passes(self):
+        self.repo()
+        self.commit("feat: cancel\n\nTask: 001/T-002\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>")
+        code, out = self.bc()
+        self.assertEqual(code, 0, out)
+
+    def test_untraced_commit_other_task_and_cap_fail(self):
+        self.repo()
+        self.commit("feat: no trailer")
+        self.commit("feat: other\n\nTask: 001/T-001\nModel: none")
+        self.commit("feat: big\n\nTask: 001/T-002\nModel: none", body="x\n" * 30)
+        code, out = self.bc("--cap", "10")
+        self.assertEqual(code, 1)
+        self.assertIn("has no `Task: NNN/T-nnn` trailer", out)
+        self.assertIn("names 001/T-001, not 001/T-002", out)
+        self.assertIn("over the cap of 10", out)
+        self.assertIn("states no model", out)
+
+    def test_on_main_fails(self):
+        self.repo()
+        self.git("checkout", "-q", "main")
+        code, out = self.bc()
+        self.assertEqual(code, 1)
+        self.assertIn("on main", out)
+
+
+class Tier(Develop):
+    REVIEW = """\
+        # Review: T-002
+        Status: Draft
+        Tier: 3
+        AI pre-review: construction/reviews/T-002-ai.md
+
+        ## Checklist
+
+        {items}
+
+        ## Line by line
+
+        - src/server/kube/actions.ts: read every line
+
+        ## Verified by hand
+
+        Ran it with --read-only and tried the write: refused.
+
+        ## Findings
+
+        None.
+
+        Reviewed by: {who} on 2026-01-07
+        """
+
+    def record(self, who="Minh", drop=0):
+        sys.path.insert(0, os.path.join(SKILLS, "aidlc-tier-review", "scripts"))
+        import tier_check
+        items = ["- [x] " + i for i in tier_check.items(3)]
+        import textwrap
+        self.write(G + "reviews/T-002.md", textwrap.dedent(self.REVIEW).format(items="\n".join(items[drop:]), who=who))
+
+    def tc(self, *args):
+        return self.run_skill("aidlc-tier-review", "tier_check.py", "--root", "001", "--ticket", "T-002", "--base", "main", *args)
+
+    def test_the_change_takes_its_highest_tier(self):
+        self.repo()
+        self.commit("feat: guard\n\nTask: 001/T-002", path="src/server/kube/actions.ts")
+        code, out = self.tc()
+        self.assertEqual(code, 0, out)
+        self.assertIn("Tier 3: a person who did not write it", out)
+        self.assertIn("the ticket says Tier 2, the change is Tier 3", out)
+
+    def test_complete_record_passes(self):
+        self.repo()
+        self.commit("feat: guard\n\nTask: 001/T-002\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
+                    path="src/server/kube/actions.ts")
+        self.record(who="Lan")  # Lan's git identity, but the agent wrote the code: Lan may review it
+        code, out = self.tc("--review")
+        self.assertEqual(code, 0, out)
+
+    def test_unticked_item_self_review_and_ai_fail(self):
+        self.repo()
+        self.commit("feat: guard\n\nTask: 001/T-002\nModel: none", path="src/server/kube/actions.ts")
+        self.record(who="Lan", drop=1)
+        code, out = self.tc("--review")
+        self.assertEqual(code, 1)
+        self.assertIn("checklist item not ticked", out)
+        self.assertIn("Lan wrote part of this change by hand", out)
+        self.record(who="Claude")
+        code, out = self.tc("--review")
+        self.assertIn("an AI never approves a change", out)
+
+
+class Mutation(Develop):
+    def test_mutants_skip_comments_strings_and_imports(self):
+        src = "import { a } from 'b';\n// if (x === y)\nconst s = 'a === b';\nif (!ro && x < 3) return true;\n"
+        ops = sorted(m["op"] for m in mutation_check.mutants(src, 100))
+        self.assertEqual(ops, ["&& to ||", "< to <=", "drop !", "true to false"])
+        self.assertEqual(len(mutation_check.mutants(src, 2)), 2)
+
+    def test_verify_needs_a_fresh_recorded_score(self):
+        self.repo()
+        self.commit("feat: guard\n\nTask: 001/T-002", path="src/server/kube/actions.ts")
+        mc = ("aidlc-mutation-gate", "mutation_check.py", "--root", "001", "--ticket", "T-002", "--base", "main", "--verify")
+        code, out = self.run_skill(*mc)
+        self.assertEqual(code, 1)
+        self.assertIn("no recorded mutation result", out)
+        digest = mutation_check.sha(os.path.join(self.tmp, "src/server/kube/actions.ts"))
+        ev = {"at": "2026-01-06T10:00:00", "files": {"src/server/kube/actions.ts":
+              {"sha256": digest, "total": 4, "killed": 4, "score": 100.0, "survived": []}}}
+        self.write(G + "evidence/T-002-mutation.json", json.dumps(ev))
+        code, out = self.run_skill(*mc)
+        self.assertEqual(code, 0, out)
+        self.commit("feat: more\n\nTask: 001/T-002", path="src/server/kube/actions.ts")
+        code, out = self.run_skill(*mc)
+        self.assertEqual(code, 1)
+        self.assertIn("changed since the mutation run", out)
+
+    def test_no_critical_module_means_the_gate_does_not_apply(self):
+        self.repo()
+        self.commit("feat: cancel\n\nTask: 001/T-002")
+        code, out = self.run_skill("aidlc-mutation-gate", "mutation_check.py", "--base", "main", "--verify")
+        self.assertEqual(code, 0, out)
+        self.assertIn("does not apply", out)
+
+
+class GateG3(Develop):
+    def test_g3_pack_runs_the_phase3_checks_for_the_named_ticket(self):
+        self.repo()
+        self.commit("feat: cancel\n\nTask: 001/T-002\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>")
+        code, out = self.ws("aidlc_gate.py", "G3", "--root", "001", "--scope", "T-002, PR #1", "--base", "main")
+        for name in ("Ticket contract (T-002)", "Plan approved by a person", "Tests first", "Small batch",
+                     "Risk tier of the change", "Mutation gate"):
+            self.assertIn(name, out)
+        self.assertIn("no red run recorded", out)  # tests-first evidence is missing, so the pack fails
+        self.assertEqual(code, 1)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

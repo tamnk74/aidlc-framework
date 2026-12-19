@@ -1,0 +1,22 @@
+{
+  "$description": "PLACEHOLDER starter values. Replace with the team's real Design Hub values before use.",
+  "color": {
+    "blue": { "400": { "$value": "#60a5fa", "$type": "color" }, "600": { "$value": "#2563eb", "$type": "color" } },
+    "neutral": { "0": { "$value": "#ffffff", "$type": "color" }, "100": { "$value": "#f4f4f5", "$type": "color" },
+                 "700": { "$value": "#3f3f46", "$type": "color" }, "900": { "$value": "#18181b", "$type": "color" } },
+    "action": { "primary": { "$value": "{color.blue.600}", "$type": "color" } },
+    "surface": { "default": { "$value": "{color.neutral.0}", "$type": "color" }, "muted": { "$value": "{color.neutral.100}", "$type": "color" } },
+    "text": { "default": { "$value": "{color.neutral.900}", "$type": "color" }, "muted": { "$value": "{color.neutral.700}", "$type": "color" },
+              "on-action": { "$value": "{color.neutral.0}", "$type": "color" } }
+  },
+  "spacing": { "base": { "$value": "4px", "$type": "dimension" }, "1": { "$value": "4px", "$type": "dimension" },
+               "2": { "$value": "8px", "$type": "dimension" }, "3": { "$value": "12px", "$type": "dimension" },
+               "4": { "$value": "16px", "$type": "dimension" }, "6": { "$value": "24px", "$type": "dimension" },
+               "8": { "$value": "32px", "$type": "dimension" } },
+  "radius": { "sm": { "$value": "4px", "$type": "dimension" }, "md": { "$value": "8px", "$type": "dimension" } },
+  "font": { "family": { "sans": { "$value": "Inter, system-ui, sans-serif", "$type": "fontFamily" } },
+            "size": { "sm": { "$value": "14px", "$type": "dimension" }, "body": { "$value": "16px", "$type": "dimension" },
+                      "lg": { "$value": "20px", "$type": "dimension" }, "xl": { "$value": "28px", "$type": "dimension" } } },
+  "$themes": { "dark": { "color.surface.default": "{color.neutral.900}", "color.surface.muted": "{color.neutral.700}",
+                         "color.text.default": "{color.neutral.0}", "color.text.muted": "{color.neutral.100}" } }
+}

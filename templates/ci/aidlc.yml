@@ -1,0 +1,36 @@
+# AI-DLC checks (installed with `install.py install --ci`). Evidence for gates G3 and G5: the framework is
+# consistent, the config is valid, the instruction file cites only what exists, and no active learned
+# review rule is broken by the branch. Your own build and test jobs stay in your own workflow.
+name: AI-DLC
+
+on:
+  push:
+    branches: [{{default_branch}}]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  aidlc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Framework and config are consistent
+        run: |
+          python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_doctor.py
+          python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_config.py validate
+      - name: Instruction file cites only what exists
+        run: python3 .claude/skills/aidlc-instruction-review/scripts/instruction_check.py
+      - name: No active learned review rule is broken
+        if: github.event_name == 'pull_request'
+        run: python3 .claude/skills/aidlc-learn-loop/scripts/rule_eval.py --diff origin/${{ github.base_ref }}
+      - name: The pipeline itself is least-privilege
+        run: python3 .claude/skills/aidlc-pipeline-change/scripts/pipeline_check.py

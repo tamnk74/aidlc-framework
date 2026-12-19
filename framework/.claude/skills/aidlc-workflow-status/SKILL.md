@@ -1,0 +1,117 @@
+---
+name: aidlc-workflow-status
+description: Orchestrator of the AI-DLC spec-driven development framework. Shows where a project stands across the five phases (Analyze, Ideate, Develop, Launch, Curate) and gates G1-G5 by scanning aidlc/specs, picks the lane (feature, small change, bug fix, spike), adopts the right role persona, names the next skill and the human who must approve, and records gate decisions in the gate log. Use whenever the user says /aidlc, asks where are we, project status, what is next, which AI-DLC skill or role to use, how to start or resume an AI-DLC project, wants to pass or record a gate, what is missing before release, or wants an overview of the lifecycle and roles, even if they only say "what now?" or "continue".
+---
+
+# AI-DLC orchestrator
+
+The AI-DLC skills form one spec-driven lifecycle: each phase reads what the previous one wrote, and
+humans approve each step forward. This skill is the conductor. It reports facts from the files,
+routes to the next skill and role, and keeps the gate log. It never approves anything itself.
+
+Read `references/framework.md` once per session before routing: it defines the phases, gates G1-G5,
+the artifact layout, the IDs, the roles and rules R1-R12 that every other skill and persona cites.
+`references/skill-map.md` is the one-page index.
+
+## Workflow
+
+1. **Scan.**
+   ```bash
+   python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_status.py              # one line per feature
+   python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_status.py --root aidlc/specs/NNN-slug
+   ```
+   Read `aidlc/config.toml` first (`aidlc_config.py show`): it says where the specs live (`specs.root`, default `aidlc/specs`), which repositories, services, ports and environments exist, and the QA thresholds; use those, not guesses. No config yet: `aidlc_config.py init`. Specs live in `specs.root`, one `NNN-slug/` folder per feature plus `system/` (ADRs, product
+   glossary, architecture pointers); rules in `aidlc/specs/README.md`. Without `--root` the script lists
+   the features; pick the one the user means (ask if several are active). (`--format json` is available.) It reports, per phase, each step as `missing`, `draft`,
+   `validated` or with measured progress; the gate log; stale artifacts (upstream newer than
+   downstream); and the first incomplete step with its skill, role and approver.
+2. **Explain in plain language.** Phase reached, what is validated, what is draft, which gate is
+   next and who approves it, and the single recommended next step. Say which steps are optional for
+   this project (the design track when there is no UI; Curate before the first release).
+3. **Pick the lane** for new work (framework section 9): feature, small change, bug fix or spike.
+   State the lane and why. Ask the user if it is unclear.
+4. **Adopt the persona** of the role that owns the next step: read `.claude/agents/aidlc-<role>-agent.md`
+   and its guide in the knowledge hub (`aidlc/knowledge/roles/`), and follow the persona's
+   "You write / You decide / You must not" lists while running that skill. Say which
+   role you are acting as. Switch persona when the step changes owner.
+5. **Run the skill** only after the user agrees to the next step. For "continue", restate the
+   position in two lines and proceed with the recommended skill once they say go.
+
+## Gates
+
+At the end of a phase, prepare the gate:
+
+1. Run the gate pack. It runs the checks the gate needs (framework section 3) and prints one table:
+   ```bash
+   python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_gate.py G2 --root aidlc/specs/NNN-slug --scope "UOW-1"
+   ```
+   `--base <ref>` and `--tests <folder>` for G3; `--allow-open-tasks` for G4 and G5 when one unit ships
+   while others are still open. Rows marked MANUAL are yours to do and attach.
+2. Present it: what is being approved, the evidence (each check with PASS, WARN or FAIL), open
+   questions, conditions still open from earlier gates, accepted risks, and who must approve. Do not
+   hide a FAIL or a WARN; the approver may accept one by name, you may not.
+3. Wait. Only when a named person says they approve (or reject) in the conversation, append the row
+   to the feature's `aidlc/specs/NNN-slug/gates.md`, update its row in `aidlc/specs/README.md` (create the log with the header from the framework if missing) and ask the
+   owning role to set the document's `Status: Validated on <date>`. Never write an approval you did
+   not hear, and never fill in an approver's name yourself (R4).
+4. `approved-with-conditions` lists the conditions in Notes; the status scan shows them until a later
+   row clears them.
+
+## Don't skip gates
+
+If an upstream artifact is Draft, recommend validating it first: work built on an unvalidated spec
+is the costliest rework. If the user insists on moving ahead, do it, and record the decision as an
+`approved-with-conditions` row only if they name themselves as approver; otherwise note in your reply
+that downstream artifacts are built on a draft.
+
+After G2, any change to an acceptance criterion, NFR, contract, screen or threat-model row is a change
+request (R3). Route to `aidlc-change-request`: it shows the impact first, logs the `CR-nnn` row, waits
+for the PO's (and for contracts the Architect's) decision, then re-runs the downstream checks.
+
+## Starting from nothing
+
+For a new feature: run `aidlc_config.py new-feature <slug> --title "..."` (next free number, folders, gate log, row in the specs README), then ask for the business intent in a sentence or two and route to
+aidlc-requirements-analysis (Analyst persona). With existing code or documents, offer to use them as
+inputs: architecture notes feed aidlc-architecture-design, a backlog feeds aidlc-task-breakdown, and
+for a brownfield repo read the README and `CLAUDE.md` first.
+
+## More views of the same files
+
+| Question | Command (in `.claude/skills/aidlc-workflow-status/scripts/`) |
+|---|---|
+| Is every criterion covered from requirement to test result? | `aidlc_trace.py --root NNN` (`--gaps-only`, `--tests <folders>`) |
+| What breaks if this ID changes? | `aidlc_trace.py --root NNN --id US-004.2` |
+| How are the cycles doing in numbers? | `aidlc_metrics.py` |
+| Are the framework and the specs consistent? | `aidlc_doctor.py` (run it before a gate and after editing a skill) |
+
+`--root` takes a folder, a feature number (`003`) or a folder name. After editing anything under
+`.claude/skills` or `.claude/agents`, run `aidlc_doctor.py --sync-mirror` so the copies in
+`framework.mirror_dirs` match, then `aidlc_doctor.py --scope framework`.
+
+When the doctor reports an error in a spec (a duplicate ID, a status with no gate behind it), tell the
+owning role; do not repair another role's artifact yourself (R2).
+
+## Questions about the system
+
+"How does checkout work?", "who calls catalog?", "explain payments to the PO": route to
+`aidlc-knowledge-hub`. It answers from `aidlc/knowledge/` for the asker's role and cites the page.
+
+## After a release
+
+Curate has two loops and both are optional until the first release: `aidlc-retrospective` (how we
+worked: actions for the framework and the project) and `aidlc-ops-feedback-loop` (what the product
+needs: the next intent). Offer the retrospective first; its facts are fresh.
+
+## Missing skills
+
+If a skill the map names isn't installed, say so, show its row from `references/skill-map.md`, and
+offer to do the step by hand with the same inputs and outputs.
+
+## Reading the status
+
+- `validated` means the document's `Status:` line says Validated. The script reads it; it doesn't
+  judge quality.
+- PASS/GO values from checker scripts are evidence, not approval. Gates are approved only in
+  `gates.md`.
+- Stale: an upstream artifact is newer than one built from it (for example requirements changed
+  after test cases were written). Re-run the downstream skill or its check.

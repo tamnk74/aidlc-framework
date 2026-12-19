@@ -1,0 +1,186 @@
+"""install.py end to end, on throwaway projects in a temp dir.
+
+Each test copies the package to its own temp dir, so a test can change "the package" (to simulate a new release)
+without touching the real one. Run: python3 tests/test_install.py
+"""
+import json, os, shutil, subprocess, sys, tempfile, unittest
+
+PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MANIFEST = "aidlc/.framework-manifest.json"
+CMD = ".claude/commands/aidlc-adr.md"
+
+
+def run(args, cwd, check=True):
+    p = subprocess.run(args, cwd=cwd, capture_output=True, text=True)
+    if check and p.returncode != 0:
+        raise AssertionError(f"{args} exited {p.returncode}:\n{p.stdout}\n{p.stderr}")
+    return p
+
+
+class Installer(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="aidlc-install-")
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.pkg = os.path.join(self.tmp, "pkg")
+        top = lambda d, names: {".git", "tests"} & set(names) if d == PKG else set()
+        shutil.copytree(PKG, self.pkg, ignore=lambda d, n: top(d, n) | {x for x in n if x == "__pycache__"})
+        self.proj = os.path.join(self.tmp, "shop")
+        os.makedirs(os.path.join(self.proj, "src"))
+        self.write("package.json", json.dumps({"name": "shop", "description": "A small shop.",
+                                               "scripts": {"build": "tsc", "test": "vitest run", "lint": "eslint ."}}))
+        self.write("pnpm-lock.yaml", "")
+        self.write("src/index.ts", "export const x = 1;\n")
+        run(["git", "init", "-q", "-b", "main"], self.proj)
+        run(["git", "-c", "user.name=T", "-c", "user.email=t@example.test", "add", "-A"], self.proj)
+        run(["git", "-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-qm", "init"], self.proj)
+
+    # helpers
+    def write(self, rel, text, root=None):
+        p = os.path.join(root or self.proj, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def read(self, rel, root=None):
+        with open(os.path.join(root or self.proj, rel), encoding="utf-8") as f:
+            return f.read()
+
+    def exists(self, rel):
+        return os.path.exists(os.path.join(self.proj, rel))
+
+    def inst(self, *args, check=True):
+        return run([sys.executable, os.path.join(self.pkg, "install.py"), *args], self.tmp, check)
+
+    def release(self, rel, extra):
+        """Simulate a new package version that changes one framework file."""
+        p = os.path.join(self.pkg, "framework", rel)
+        with open(p, "a", encoding="utf-8") as f:
+            f.write(extra)
+
+    # tests
+    def test_install_writes_the_framework_scaffolds_the_project_and_passes_its_own_checks(self):
+        out = self.inst("install", self.proj, "--ci").stdout
+        self.assertIn("ok   config", out)
+        self.assertIn("ok   framework", out)
+        m = json.loads(self.read(MANIFEST))
+        self.assertEqual(m["profile"], "generic")
+        self.assertIn(CMD, m["files"])
+        self.assertTrue(self.exists(".claude/skills/aidlc-workflow-status/SKILL.md"))
+        self.assertFalse(self.exists(".claude/skills/kestrel-verify"), "the generic profile ships no Kestrel skill")
+        cfg = self.read("aidlc/config.toml")
+        self.assertIn('name = "shop"', cfg)
+        self.assertIn("pnpm build", cfg)
+        self.assertNotIn("{{", cfg, "every template placeholder is filled")
+        self.assertIn("aidlc-framework:begin", self.read(".claude/CLAUDE.md"))
+        self.assertIn(".github/workflows", self.read("docs/aidlc/risk-tiers.md"))
+        self.assertTrue(self.exists(".github/workflows/aidlc.yml"))
+        self.assertIn("__pycache__/", self.read(".gitignore"))
+
+    def test_a_second_install_is_refused(self):
+        self.inst("install", self.proj)
+        p = self.inst("install", self.proj, check=False)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("already has the framework installed", p.stderr)
+
+    def test_install_keeps_a_project_file_that_differs_and_keeps_an_existing_claude_md(self):
+        self.write(CMD, "my own adr command\n")
+        self.write(".claude/CLAUDE.md", "# Shop\n\nOur rules.\n")
+        out = self.inst("install", self.proj).stdout
+        self.assertIn(f"CONFLICT {CMD}", out)
+        self.assertEqual(self.read(CMD), "my own adr command\n")
+        claude = self.read(".claude/CLAUDE.md")
+        self.assertTrue(claude.startswith("# Shop\n\nOur rules."), "the user's text stays first and unchanged")
+        self.assertIn("aidlc-framework:begin", claude)
+
+    def test_the_knowledge_hub_builds_and_checks_in_the_installed_project(self):
+        self.inst("install", self.proj)
+        kb = [sys.executable, ".claude/skills/aidlc-knowledge-hub/scripts/kb_build.py"]
+        run(kb + ["build"], self.proj)
+        self.assertIn("PASS", run(kb + ["check"], self.proj).stdout)
+
+    def test_the_living_docs_check_leaves_installed_framework_docs_to_adopt(self):
+        self.inst("install", self.proj)
+        out = run([sys.executable, ".claude/skills/aidlc-living-docs/scripts/doc_drift.py"], self.proj).stdout
+        self.assertNotIn("docs/aidlc/COMMANDS.md", out)
+
+    def test_upgrade_replaces_untouched_files_and_keeps_edited_ones_with_a_new_copy_once(self):
+        self.inst("install", self.proj)
+        self.write(CMD, self.read(CMD) + "my note\n")
+        gate = ".claude/commands/aidlc-gate.md"
+        self.release(CMD, "<!-- v2 adr -->\n")
+        self.release(gate, "<!-- v2 gate -->\n")
+        out = self.inst("upgrade", self.proj).stdout
+        self.assertIn(f"KEPT     {CMD}: you edited it", out)
+        self.assertIn("my note", self.read(CMD))
+        self.assertIn("v2 adr", self.read(CMD + ".new"))
+        self.assertIn("v2 gate", self.read(gate), "an untouched file takes the new version")
+        status = self.inst("status", self.proj).stdout
+        self.assertIn("1 edited by you", status)
+        self.assertIn("1 .new file(s) to merge", status)
+        os.remove(os.path.join(self.proj, CMD + ".new"))   # the user merged it
+        again = self.inst("upgrade", self.proj).stdout
+        self.assertFalse(self.exists(CMD + ".new"), "the same package change is offered once, not every upgrade")
+        self.assertIn("no newer version", again)
+
+    def test_upgrade_dry_run_changes_nothing(self):
+        self.inst("install", self.proj)
+        before = self.read(MANIFEST)
+        self.release(CMD, "<!-- v2 -->\n")
+        out = self.inst("upgrade", self.proj, "--dry-run").stdout
+        self.assertIn("would be updated", out)
+        self.assertNotIn("v2", self.read(CMD))
+        self.assertEqual(self.read(MANIFEST), before)
+
+    def test_upgrade_never_overwrites_a_project_file_at_a_path_the_package_newly_ships(self):
+        self.inst("install", self.proj)
+        self.write(".claude/commands/aidlc-shiny.md", "mine\n")
+        self.write("framework/.claude/commands/aidlc-shiny.md", "the package's\n", root=self.pkg)
+        out = self.inst("upgrade", self.proj).stdout
+        self.assertIn("it was already yours", out)
+        self.assertEqual(self.read(".claude/commands/aidlc-shiny.md"), "mine\n")
+        self.assertEqual(self.read(".claude/commands/aidlc-shiny.md.new"), "the package's\n")
+
+    def test_upgrade_removes_files_the_package_dropped_unless_edited_and_respects_deletions(self):
+        self.inst("install", self.proj)
+        gone = ".claude/commands/aidlc-gate.md"
+        os.remove(os.path.join(self.pkg, "framework", gone))
+        os.remove(os.path.join(self.proj, CMD))             # the user does not want this command
+        out = self.inst("upgrade", self.proj).stdout
+        self.assertIn(f"removed  {gone}", out)
+        self.assertFalse(self.exists(gone))
+        self.assertFalse(self.exists(CMD), "a file you deleted stays deleted")
+        self.inst("upgrade", self.proj, "--restore")
+        self.assertTrue(self.exists(CMD), "--restore brings it back")
+
+    def test_uninstall_removes_what_it_installed_and_keeps_project_files(self):
+        self.write(".claude/CLAUDE.md", "# Shop\n")
+        self.inst("install", self.proj)
+        run([sys.executable, ".claude/skills/aidlc-workflow-status/scripts/aidlc_status.py"], self.proj)  # writes .pyc
+        self.write(CMD, "edited\n")
+        self.release(CMD, "<!-- v2 -->\n")
+        self.inst("upgrade", self.proj)
+        out = self.inst("uninstall", self.proj, "--keep-modified").stdout
+        self.assertIn("kept 1 you edited", out)
+        self.assertEqual(self.read(CMD), "edited\n")
+        self.assertFalse(self.exists(CMD + ".new"))
+        self.assertFalse(self.exists(MANIFEST))
+        self.assertFalse(self.exists(".claude/skills/aidlc-workflow-status"), "no __pycache__ left behind")
+        self.assertEqual(self.read(".claude/CLAUDE.md"), "# Shop\n", "the managed block is gone, the user's text stays")
+        self.assertTrue(self.exists("aidlc/config.toml"), "project files are the user's")
+
+    def test_the_kestrel_profile_adds_kestrel_verify(self):
+        self.inst("install", self.proj, "--profile", "kestrel")
+        self.assertTrue(self.exists(".claude/skills/kestrel-verify/SKILL.md"))
+        self.assertEqual(json.loads(self.read(MANIFEST))["profile"], "kestrel")
+
+
+class Build(unittest.TestCase):
+    def test_framework_matches_its_source_when_the_source_is_here(self):
+        src = os.path.expanduser(os.environ.get("AIDLC_SOURCE", "~/workspace/kestrel"))
+        if not os.path.isdir(os.path.join(src, ".claude", "skills", "aidlc-workflow-status")):
+            self.skipTest("the Kestrel source tree is not on this machine (set AIDLC_SOURCE)")
+        p = run([sys.executable, os.path.join(PKG, "tools", "build.py"), "--source", src, "--check"], PKG, check=False)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,454 @@
+#!/usr/bin/env python3
+"""Install the AI-DLC framework into a project, keep it up to date, and take it out again.
+
+  python3 install.py install  <project> [--profile generic|kestrel] [--name N] [--ci] [--no-scaffold] [--force]
+  python3 install.py upgrade  <project> [--dry-run] [--profile P] [--restore]
+  python3 install.py status   <project>
+  python3 install.py uninstall <project> [--keep-modified]
+  python3 install.py list
+
+What is installed:
+  framework files   .claude/skills/{aidlc,design-hub}-*, .claude/agents/aidlc-*, .claude/commands/aidlc-*,
+                    docs/aidlc/{COMMANDS,README}.md. Recorded, with a checksum each, in aidlc/.framework-manifest.json.
+  project files     written once, from this project's own facts, and never touched again: aidlc/config.toml,
+                    aidlc/specs/, docs/aidlc/{risk-tiers,improvement-backlog,...}.md, the knowledge hub, the
+                    learned-rules library, and a managed block in .claude/CLAUDE.md.
+
+`upgrade` replaces a framework file only when you have not edited it. An edited file is kept; the new upstream
+version is written next to it as <file>.new for you to merge, once per change. A file you deleted stays
+deleted (--restore brings it back). Nothing is deleted without a record that it was ours.
+Needs Python 3.11+ and git on the PATH. Standard library only.
+"""
+import argparse, datetime, hashlib, json, os, re, shutil, subprocess, sys
+
+PKG = os.path.dirname(os.path.abspath(__file__))
+MANIFEST = "aidlc/.framework-manifest.json"
+BLOCK_RE = re.compile(r"<!-- aidlc-framework:begin.*?<!-- aidlc-framework:end -->", re.S)
+PROFILES = ("generic", "kestrel")
+
+
+# ---- helpers ---------------------------------------------------------------------------------------------------
+def version():
+    return open(os.path.join(PKG, "VERSION"), encoding="utf-8").read().strip()
+
+
+def sha(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        h.update(f.read())
+    return h.hexdigest()
+
+
+def read(path, default=""):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return default
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def walk(root):
+    return {os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/"): os.path.join(d, f)
+            for d, _, fs in os.walk(root) for f in fs if f != ".DS_Store"} if os.path.isdir(root) else {}
+
+
+def payload(profile):
+    """{relative path: source file}: the core framework, then the profile's files on top."""
+    files = walk(os.path.join(PKG, "framework"))
+    if profile != "generic":
+        files.update(walk(os.path.join(PKG, "profiles", profile)))
+    return files
+
+
+def git(target, *args):
+    p = subprocess.run(["git", "-C", target, *args], capture_output=True, text=True)
+    return p.stdout.strip() if p.returncode == 0 else ""
+
+
+def render(text, values):
+    for k, v in values.items():
+        text = text.replace("{{" + k + "}}", v)
+    return text
+
+
+def template(name):
+    return read(os.path.join(PKG, "templates", name))
+
+
+def load_manifest(target):
+    try:
+        return json.loads(read(os.path.join(target, MANIFEST)))
+    except ValueError:
+        return None
+
+
+def save_manifest(target, m):
+    write(os.path.join(target, MANIFEST), json.dumps(m, indent=2, sort_keys=True) + "\n")
+
+
+# ---- detecting the project -------------------------------------------------------------------------------------
+def detect(target, ci=False):
+    """name, description, stack, commands (key -> command), tier rows (glob, tier, why)."""
+    name, desc, stack, cmds = os.path.basename(os.path.abspath(target)), "", "unknown stack", {}
+    has = lambda p: os.path.exists(os.path.join(target, p))
+    tiers = [("*.md", 1, "docs and copy"), ("docs/*", 1, "docs"), (".claude/*", 1, "agent guidance, no runtime behaviour"),
+             ("aidlc/*", 1, "workflow records and method")]
+    if has("package.json"):
+        try:
+            pkg = json.loads(read(os.path.join(target, "package.json")))
+        except ValueError:
+            pkg = {}
+        name, desc = pkg.get("name") or name, pkg.get("description", "")
+        pm = "pnpm" if has("pnpm-lock.yaml") else "yarn" if has("yarn.lock") else "bun" if has("bun.lockb") else "npm"
+        run = lambda s: f"{pm} {s}" if pm in ("yarn", "pnpm") else f"{pm} run {s}"
+        scripts = pkg.get("scripts", {})
+        stack = f"Node.js, {pm}"
+        for key, cand in (("build", "build"), ("test", "test"), ("coverage", "test:coverage"), ("lint", "lint"),
+                          ("typecheck", "typecheck"), ("test_int", "test:int"), ("e2e", "e2e"), ("start", "start")):
+            if cand in scripts:
+                cmds[key] = f"{pm} test" if (key == "test" and pm != "bun") else run(cand)
+        tiers += [("*.test.*", 1, "tests only"), ("*.spec.*", 1, "tests only"), ("e2e/*", 1, "end-to-end scenarios")]
+    elif has("pyproject.toml") or has("setup.py") or has("requirements.txt"):
+        stack = "Python"
+        py = read(os.path.join(target, "pyproject.toml"))
+        m = re.search(r'(?m)^name\s*=\s*"([^"]+)"', py)
+        name = m.group(1) if m else name
+        m = re.search(r'(?m)^description\s*=\s*"([^"]*)"', py)
+        desc = m.group(1) if m else ""
+        cmds["test"] = "python3 -m pytest"
+        cmds["coverage"] = "python3 -m pytest --cov"
+        if "ruff" in py or has("ruff.toml"):
+            cmds["lint"] = "ruff check ."
+        if "mypy" in py or has("mypy.ini"):
+            cmds["typecheck"] = "mypy ."
+        tiers += [("test_*.py", 1, "tests only"), ("*_test.py", 1, "tests only"), ("tests/*", 1, "tests only")]
+    elif has("go.mod"):
+        stack = "Go"
+        m = re.search(r"(?m)^module\s+(\S+)", read(os.path.join(target, "go.mod")))
+        name = os.path.basename(m.group(1)) if m else name
+        cmds.update(build="go build ./...", test="go test ./...", lint="go vet ./...", coverage="go test -cover ./...")
+        tiers += [("*_test.go", 1, "tests only")]
+    elif has("Cargo.toml"):
+        stack = "Rust"
+        m = re.search(r'(?m)^name\s*=\s*"([^"]+)"', read(os.path.join(target, "Cargo.toml")))
+        name = m.group(1) if m else name
+        cmds.update(build="cargo build", test="cargo test", lint="cargo clippy")
+        tiers += [("tests/*", 1, "tests only")]
+    elif has("pom.xml") or has("build.gradle") or has("build.gradle.kts"):
+        stack = "JVM"
+        cmds.update(test="mvn test" if has("pom.xml") else "./gradlew test", build="mvn package" if has("pom.xml") else "./gradlew build")
+        tiers += [("src/test/*", 1, "tests only")]
+    if ci or has(".github/workflows"):
+        tiers.append((".github/workflows/*", 3, "the pipeline runs with the project's credentials"))
+    for f in ("Dockerfile", "compose.yaml", "docker-compose.yml", "docker-compose.yaml"):
+        if has(f):
+            tiers.append((f, 3, "how it is built and run"))
+    for d in ("migrations", "db/migrate", "alembic", "prisma", "infra", "terraform", "deploy", "k8s", "helm"):
+        if has(d):
+            tiers.append((f"{d}/*", 3, "data and infrastructure changes are hard to undo"))
+    tiers += [("*secret*", 3, "secret values must never be shown or committed"), ("*/auth*", 3, "credentials and token handling")]
+    return name, desc, stack, cmds, tiers
+
+
+def default_branch(target):
+    cur = git(target, "symbolic-ref", "--short", "HEAD")
+    for b in ("main", "master"):
+        if git(target, "rev-parse", "--verify", "--quiet", b):
+            return b
+    return cur or git(target, "config", "init.defaultBranch") or "main"
+
+
+# ---- scaffolding (project files, written once) -----------------------------------------------------------------
+def scaffold(target, a, notes):
+    name, desc, stack, cmds, tiers = detect(target, ci=a.ci)
+    name = a.name or name
+    person = git(target, "config", "user.name") or "Owner"
+    today = datetime.date.today().isoformat()
+    cmd_lines = [f'{k} = "{v}"' for k, v in cmds.items()] or ["# build = \"...\"", "# test = \"...\""]
+    for k in ("build", "test", "lint", "typecheck", "coverage", "test_int", "e2e"):
+        if k not in cmds:
+            cmd_lines.append(f'# {k} = ""')
+    values = {"name": name, "description": desc or f"{name} (describe it in one line)", "default_branch": default_branch(target),
+              "stack": stack, "commands": "\n".join(cmd_lines), "person": person, "date": today,
+              "rows": "\n".join(f"| `{g}` | {t} | {w} |" for g, t, w in tiers)}
+    files = {
+        "aidlc/config.toml": template("config.toml"),
+        "docs/aidlc/risk-tiers.md": template("risk-tiers.md"),
+        "docs/aidlc/improvement-backlog.md": template("improvement-backlog.md"),
+        "docs/aidlc/instruction-reviews.md": template("instruction-reviews.md"),
+        "docs/aidlc/architecture-review-log.md": template("architecture-review-log.md"),
+        ".claude/skills/aidlc-code-review/references/learned-rules.md": template("learned-rules.md"),
+        "aidlc/specs/README.md": "# Specs\n\nOne numbered folder per feature, plus `system/` for ADRs, the product glossary and architecture "
+                                 "pointers. Rules: `.claude/skills/aidlc-workflow-status/references/framework.md`.\n\n## Features\n\n"
+                                 "| # | Feature | Lane | Where it is | Last gate | Branch |\n|---|---|---|---|---|---|\n",
+        "aidlc/specs/system/glossary.md": "# Product glossary\n\n| Term | Meaning | Feature |\n|---|---|---|\n",
+        "aidlc/specs/system/architecture.md": "# System architecture\n\nWhere the living architecture is, and what each feature changed.\n",
+        "aidlc/specs/system/adr/.gitkeep": "",
+        "aidlc/knowledge/README.md": template("knowledge/README.md"),
+    }
+    for role in sorted(os.listdir(os.path.join(PKG, "templates", "knowledge", "roles"))):
+        files[f"aidlc/knowledge/roles/{role}"] = template(f"knowledge/roles/{role}")
+    if a.ci:
+        files[".github/workflows/aidlc.yml"] = template("ci/aidlc.yml")
+        files[".github/pull_request_template.md"] = template("ci/pull_request_template.md")
+    made = []
+    for rel, text in files.items():
+        path = os.path.join(target, rel)
+        if os.path.exists(path):
+            notes.append(f"kept your existing {rel}")
+            continue
+        write(path, render(text, values))
+        made.append(rel)
+    # the instruction file: a managed block, or a new file
+    claude = os.path.join(target, ".claude", "CLAUDE.md")
+    block = template("CLAUDE.block.md").rstrip("\n")
+    if os.path.exists(claude):
+        text = read(claude)
+        text = BLOCK_RE.sub(lambda _m: block, text) if BLOCK_RE.search(text) else text.rstrip("\n") + "\n\n" + block + "\n"
+        write(claude, text)
+        made.append(".claude/CLAUDE.md (block added)")
+    else:
+        cmd_list = "\n".join(f"- `{v}` ({k})" for k, v in cmds.items()) or "- (add your build, test and lint commands)"
+        write(claude, render(template("CLAUDE.new.md"), {**values, "block": block, "commands_list": cmd_list}))
+        made.append(".claude/CLAUDE.md")
+    gi = os.path.join(target, ".gitignore")
+    want = ["aidlc/config.local.toml", "__pycache__/"]
+    have = read(gi)
+    add = [w for w in want if w not in have.split("\n")]
+    if add:
+        write(gi, have.rstrip("\n") + ("\n\n" if have else "") + "# AI-DLC\n" + "\n".join(add) + "\n")
+        made.append(".gitignore")
+    return made, values
+
+
+# ---- commands --------------------------------------------------------------------------------------------------
+def cmd_install(a):
+    target = os.path.abspath(a.project)
+    if not os.path.isdir(target):
+        sys.exit(f"{target} is not a directory")
+    if load_manifest(target) and not a.force:
+        sys.exit(f"{target} already has the framework installed (version {load_manifest(target)['version']}). Use `upgrade`, or --force.")
+    notes = []
+    if not os.path.isdir(os.path.join(target, ".git")) and not git(target, "rev-parse", "--git-dir"):
+        notes.append("not a git repository: some checkers (tiers, batches, releases, metrics) need git history; run `git init`")
+    files = payload(a.profile)
+    manifest = {"version": version(), "profile": a.profile, "installed": datetime.datetime.now().isoformat(timespec="seconds"), "files": {}}
+    written = same = 0
+    conflicts = []
+    for rel, src in sorted(files.items()):
+        dst = os.path.join(target, rel)
+        if os.path.exists(dst) and sha(dst) != sha(src):
+            if not a.force:
+                conflicts.append(rel)
+                continue
+        elif os.path.exists(dst):
+            same += 1
+            manifest["files"][rel] = sha(src)
+            continue
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copy2(src, dst)
+        manifest["files"][rel] = sha(src)
+        written += 1
+    made = []
+    if not a.no_scaffold:
+        made, _ = scaffold(target, a, notes)
+    save_manifest(target, manifest)
+    print(f"AI-DLC framework {version()} ({a.profile} profile) installed in {target}")
+    print(f"  {written} framework file(s) written, {same} already identical, {len(conflicts)} left alone because you have your own")
+    if made:
+        print("  project files created: " + ", ".join(made))
+    for c in conflicts[:10]:
+        print(f"  CONFLICT {c}: exists and differs; kept yours (use --force to replace it)")
+    for n in notes:
+        print(f"  note: {n}")
+    run_checks(target)
+    print("\nNext: open the project in Claude Code and run `/aidlc-adopt`: it retargets the framework's examples,\n"
+          "risk tiers and commands to this project, with you approving each file. Then `/aidlc-new <your first intent>`.")
+
+
+def run_checks(target):
+    py = sys.executable
+    sk = os.path.join(target, ".claude", "skills")
+    print("\nChecks:")
+    for label, args in (("config", [py, f"{sk}/aidlc-workflow-status/scripts/aidlc_config.py", "validate"]),
+                        ("framework", [py, f"{sk}/aidlc-workflow-status/scripts/aidlc_doctor.py", "--scope", "framework"])):
+        p = subprocess.run(args, cwd=target, capture_output=True, text=True)
+        last = [ln for ln in (p.stdout + p.stderr).strip().splitlines() if ln.strip()][-1:] or ["(no output)"]
+        print(f"  {'ok  ' if p.returncode == 0 else 'FAIL'} {label}: {last[0]}")
+
+
+def cmd_upgrade(a):
+    target = os.path.abspath(a.project)
+    old = load_manifest(target)
+    if not old:
+        sys.exit(f"{target} has no {MANIFEST}: run `install` first")
+    profile = a.profile or old["profile"]
+    files = payload(profile)
+    new_files, updated, kept, removed, same = {}, [], [], [], 0
+    for rel, src in sorted(files.items()):
+        dst = os.path.join(target, rel)
+        upstream = sha(src)
+        base = old["files"].get(rel)
+        if not os.path.exists(dst):
+            if base and not a.restore:
+                kept.append((rel, "you deleted it; kept deleted (--restore brings it back)"))
+                new_files[rel] = base
+                continue
+            updated.append((rel, "new"))
+            new_files[rel] = upstream
+            if not a.dry_run:
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                shutil.copy2(src, dst)
+            continue
+        mine = sha(dst)
+        if mine == upstream:
+            same += 1
+            new_files[rel] = upstream
+        elif mine == base:                       # untouched by you: safe to replace
+            updated.append((rel, "updated"))
+            new_files[rel] = upstream
+            if not a.dry_run:
+                shutil.copy2(src, dst)
+        elif upstream == base:                   # edited by you, and the package has not changed it since
+            kept.append((rel, "you edited it; the package has no newer version"))
+            new_files[rel] = base
+        else:                                    # edited by you (or yours before we shipped it): keep it, offer ours
+            why = "you edited it" if base else "it was already yours"
+            kept.append((rel, f"{why}; the new version is {rel}.new"))
+            new_files[rel] = upstream            # offered once: the next upgrade writes .new only if it changes again
+            if not a.dry_run:
+                shutil.copy2(src, dst + ".new")
+    for rel, base in sorted(old["files"].items()):
+        if rel in files:
+            continue
+        dst = os.path.join(target, rel)
+        if os.path.exists(dst) and sha(dst) == base:
+            removed.append(rel)
+            if not a.dry_run:
+                os.remove(dst)
+        elif os.path.exists(dst):
+            kept.append((rel, "no longer in the framework, but you edited it; kept"))
+            new_files[rel] = base
+    if not a.dry_run:
+        # the managed block in the instruction file follows the framework
+        claude = os.path.join(target, ".claude", "CLAUDE.md")
+        text = read(claude)
+        block = template("CLAUDE.block.md").rstrip("\n")
+        if BLOCK_RE.search(text):
+            write(claude, BLOCK_RE.sub(lambda _m: block, text))
+        old.update(version=version(), profile=profile, files=new_files, upgraded=datetime.datetime.now().isoformat(timespec="seconds"))
+        save_manifest(target, old)
+    tag = "would be" if a.dry_run else "were"
+    print(f"AI-DLC framework {old.get('version')} -> {version()} ({profile}): {len(updated)} file(s) {tag} updated, "
+          f"{same} unchanged, {len(removed)} removed, {len(kept)} kept")
+    for rel, why in updated[:15]:
+        print(f"  {why:8} {rel}")
+    for rel in removed:
+        print(f"  removed  {rel}")
+    for rel, why in kept:
+        print(f"  KEPT     {rel}: {why}")
+    if not a.dry_run:
+        run_checks(target)
+
+
+def cmd_status(a):
+    target = os.path.abspath(a.project)
+    m = load_manifest(target)
+    if not m:
+        sys.exit(f"{target}: the framework is not installed here (no {MANIFEST})")
+    modified, missing, pending = [], [], []
+    for rel, base in sorted(m["files"].items()):
+        p = os.path.join(target, rel)
+        if not os.path.exists(p):
+            missing.append(rel)
+        elif sha(p) != base:
+            modified.append(rel)
+        if os.path.exists(p + ".new"):
+            pending.append(rel + ".new")
+    print(f"installed {m['version']} ({m['profile']} profile) on {m['installed'][:10]}; package is {version()}"
+          + ("  -> run `upgrade`" if m["version"] != version() else "  (current)"))
+    print(f"{len(m['files'])} framework files: {len(modified)} edited by you, {len(missing)} missing, {len(pending)} .new file(s) to merge")
+    for label, rows in (("edited", modified), ("missing", missing), ("to merge", pending)):
+        for r in rows[:20]:
+            print(f"  {label:9} {r}")
+
+
+def cmd_uninstall(a):
+    target = os.path.abspath(a.project)
+    m = load_manifest(target)
+    if not m:
+        sys.exit(f"{target}: the framework is not installed here")
+    removed, kept = 0, []
+    for rel, base in sorted(m["files"].items()):
+        p = os.path.join(target, rel)
+        if not os.path.exists(p):
+            continue
+        if sha(p) != base and a.keep_modified:
+            kept.append(rel)
+            continue
+        os.remove(p)
+        removed += 1
+    for rel in m["files"]:                       # the .new copies are ours whether or not you kept the file
+        if os.path.exists(os.path.join(target, rel + ".new")):
+            os.remove(os.path.join(target, rel + ".new"))
+    dirs_ours = {os.path.dirname(os.path.join(target, rel)) for rel in m["files"]}
+    for d in dirs_ours:                          # bytecode Python wrote next to our scripts
+        cache = os.path.join(d, "__pycache__")
+        if os.path.isdir(cache) and all(f.endswith(".pyc") for f in os.listdir(cache)):
+            shutil.rmtree(cache)
+    for d, _dirs, _files in sorted(os.walk(os.path.join(target, ".claude")), key=lambda x: -len(x[0])):
+        if not os.listdir(d):
+            os.rmdir(d)
+    claude = os.path.join(target, ".claude", "CLAUDE.md")
+    if os.path.exists(claude):                   # the managed block is ours; the rest of the file is yours
+        text = open(claude, encoding="utf-8").read()
+        stripped = BLOCK_RE.sub("", text).rstrip() + "\n"
+        if stripped != text:
+            write(claude, stripped)
+    os.remove(os.path.join(target, MANIFEST))
+    print(f"removed {removed} framework file(s) from {target}; kept {len(kept)} you edited")
+    print("kept as yours: aidlc/ (config, specs, knowledge), docs/aidlc/ records, the learned rules, .claude/CLAUDE.md "
+          "(its aidlc-framework block removed). "
+          "Delete them by hand if you want no trace.")
+
+
+def cmd_list(_a):
+    print(f"aidlc-framework {version()}")
+    for p in PROFILES:
+        n = len(payload(p))
+        print(f"  {p:8} {n} files" + ("  (the core framework)" if p == "generic" else "  (core + kestrel-verify, Kestrel's Definition of Done)"))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sp = ap.add_subparsers(dest="cmd", required=True)
+    i = sp.add_parser("install")
+    i.add_argument("project")
+    i.add_argument("--profile", choices=PROFILES, default="generic")
+    i.add_argument("--name")
+    i.add_argument("--ci", action="store_true", help="also add .github/workflows/aidlc.yml and a pull request template")
+    i.add_argument("--no-scaffold", action="store_true", help="framework files only; write no project files")
+    i.add_argument("--force", action="store_true", help="overwrite files you already have")
+    u = sp.add_parser("upgrade")
+    u.add_argument("project")
+    u.add_argument("--profile", choices=PROFILES)
+    u.add_argument("--dry-run", action="store_true")
+    u.add_argument("--restore", action="store_true", help="bring back framework files you deleted")
+    s = sp.add_parser("status")
+    s.add_argument("project")
+    x = sp.add_parser("uninstall")
+    x.add_argument("project")
+    x.add_argument("--keep-modified", action="store_true", help="keep framework files you edited")
+    sp.add_parser("list")
+    a = ap.parse_args()
+    {"install": cmd_install, "upgrade": cmd_upgrade, "status": cmd_status, "uninstall": cmd_uninstall, "list": cmd_list}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    main()

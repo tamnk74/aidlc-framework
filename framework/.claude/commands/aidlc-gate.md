@@ -1,0 +1,20 @@
+---
+description: Prepare an AI-DLC gate (G1-G5). Evidence pack, open questions, approvers; records a decision only when a named person gives it
+argument-hint: "<G1|G2|G3|G4|G5> <NNN> [scope, e.g. UOW-1 or T-012]"
+disable-model-invocation: true
+---
+
+Prepare gate `$ARGUMENTS`, following the Gates section of the `aidlc-workflow-status` skill.
+
+1. Run the gate pack:
+   `python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_gate.py <G> --root aidlc/specs/<folder> [--scope "<scope>"]`
+   For G3 add `--base main` and the tests folder; for G4 and G5 add `--allow-open-tasks` only when one unit
+   ships while others stay open. Also run `aidlc_doctor.py --scope specs`.
+2. Present: what is being approved, every check with PASS, WARN, FAIL or MANUAL (hide nothing), open
+   questions, conditions still open from earlier gates, and who must approve (from `aidlc/config.toml` `[people]`).
+3. Stop and wait. Write a row in `aidlc/specs/<folder>/gates.md` and update `aidlc/specs/README.md` only when
+   a named person says in this conversation that they approve, approve with conditions, or reject. Never
+   fill in an approver's name yourself and never approve on your own (R4). A FAIL can be accepted only by
+   the approver, by name, as a condition.
+4. After the row is written, ask the owning role to set `Status: Validated on <date>` on the approved
+   document, and give the next command (`/aidlc-next <NNN>`).
