@@ -66,7 +66,6 @@ class Installer(unittest.TestCase):
         self.assertEqual(m["profile"], "generic")
         self.assertIn(CMD, m["files"])
         self.assertTrue(self.exists(".claude/skills/aidlc-workflow-status/SKILL.md"))
-        self.assertFalse(self.exists(".claude/skills/kestrel-verify"), "the generic profile ships no Kestrel skill")
         cfg = self.read("aidlc/config.toml")
         self.assertIn('name = "shop"', cfg)
         self.assertIn("pnpm build", cfg)
@@ -168,19 +167,29 @@ class Installer(unittest.TestCase):
         self.assertEqual(self.read(".claude/CLAUDE.md"), "# Shop\n", "the managed block is gone, the user's text stays")
         self.assertTrue(self.exists("aidlc/config.toml"), "project files are the user's")
 
-    def test_the_kestrel_profile_adds_kestrel_verify(self):
-        self.inst("install", self.proj, "--profile", "kestrel")
-        self.assertTrue(self.exists(".claude/skills/kestrel-verify/SKILL.md"))
-        self.assertEqual(json.loads(self.read(MANIFEST))["profile"], "kestrel")
+    def test_a_profile_adds_files_over_the_core_and_appends_to_the_scaffolded_config(self):
+        self.write("profiles/acme/.claude/skills/acme-check/SKILL.md", "---\nname: acme-check\ndescription: x\n---\n", root=self.pkg)
+        self.write("profiles/acme/config.append.toml", "[contract]\nchecks = [\"acme-check\"]\n", root=self.pkg)
+        self.assertIn("acme", self.inst("list").stdout)
+        self.inst("install", self.proj, "--profile", "acme")
+        self.assertTrue(self.exists(".claude/skills/acme-check/SKILL.md"))
+        self.assertFalse(self.exists("config.append.toml"), "the config fragment is not installed as a file")
+        self.assertIn('checks = ["acme-check"]', self.read("aidlc/config.toml"))
+        self.assertEqual(json.loads(self.read(MANIFEST))["profile"], "acme")
+        self.write("profiles/acme/.claude/skills/acme-check/extra.md", "new\n", root=self.pkg)
+        self.assertIn("new      .claude/skills/acme-check/extra.md", self.inst("upgrade", self.proj).stdout)
+
+    def test_an_unknown_profile_is_refused(self):
+        p = self.inst("install", self.proj, "--profile", "nope", check=False)
+        self.assertNotEqual(p.returncode, 0)
 
 
 class InstalledFramework(unittest.TestCase):
     """The framework's own suites, run from an installed copy (they expect a project around them)."""
 
-    PROFILES = (("generic", ()), ("kestrel", ("--profile", "kestrel")))
-
     def test_every_suite_passes_in_an_installed_project_for_each_profile(self):
-        for profile, args in self.PROFILES:
+        for profile in ["generic"] + sorted(os.listdir(os.path.join(PKG, "profiles")) if os.path.isdir(os.path.join(PKG, "profiles")) else []):
+            args = () if profile == "generic" else ("--profile", profile)
             with self.subTest(profile=profile):
                 tmp = tempfile.mkdtemp(prefix="aidlc-suites-")
                 self.addCleanup(shutil.rmtree, tmp)
@@ -206,16 +215,17 @@ def glob_tests(proj):
 
 
 class Generic(unittest.TestCase):
-    def test_the_generic_framework_names_no_product(self):
-        """The core is stack- and product-neutral: Kestrel's wording lives only in profiles/kestrel/."""
+    def test_the_repository_names_no_product(self):
+        """Nothing in the package is specific to one product, stack or port (this test file holds the patterns)."""
         import re
-        bad = re.compile(r"kestrel|KESTREL_|\b742[01]\b|guard(?:Write|Delete|CloudWrite)|\bk3s\b|kubeconfig|\bGKE\b|kubectl|Kubernetes|"
-                         r"gcloud|Google Cloud|Cloud Run|Cloud SQL", re.I)
+        bad = re.compile("kes" + "trel|KES" + "TREL_|\\b742[01]\\b|guard(?:Write|Delete|CloudWrite)|\\bk3s\\b|kubeconfig|\\bGKE\\b|kubectl|Kubernetes|"
+                         "gcloud|Google Cloud|Cloud Run|Cloud SQL", re.I)
         hits = []
-        for d, _dirs, files in os.walk(os.path.join(PKG, "framework")):
+        for d, dirs, files in os.walk(PKG):
+            dirs[:] = [x for x in dirs if x not in (".git", "__pycache__")]
             for f in files:
                 p = os.path.join(d, f)
-                if f == "learned-rules.md" or "__pycache__" in p:
+                if os.path.relpath(p, PKG) == os.path.join("tests", "test_install.py") or f == "learned-rules.md":
                     continue
                 try:
                     text = open(p, encoding="utf-8").read()

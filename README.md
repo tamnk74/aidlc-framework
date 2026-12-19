@@ -33,7 +33,7 @@ It then runs two checks: `aidlc_config.py validate` and the framework doctor. Bo
 | Option | What it does |
 |---|---|
 | `--ci` | Adds `.github/workflows/aidlc.yml` (doctor, config, instruction check, learned rules on the PR diff, pipeline check) and a pull request template |
-| `--profile kestrel` | Adds the checks that are specific to the Kestrel console; for that project only |
+| `--profile NAME` | Adds a profile's files over the core (see Profiles below); `install.py list` shows what is available |
 | `--name N` | The product name, if the folder name is not it |
 | `--no-scaffold` | Installs the framework files only; writes no project files |
 | `--force` | Replaces your own files where they clash with ours (otherwise they are kept and listed as `CONFLICT`) |
@@ -105,16 +105,15 @@ python3 tests/test_install.py     # installer tests, every framework suite from 
 
 Rules for the core:
 
-- **No product names.** The core names no product, stack or port, and `test_the_generic_framework_names_no_product` fails if it does. Anything specific to one product goes in a profile.
+- **No product names.** The core names no product, stack or port, and `test_the_repository_names_no_product` fails if any file in this repository does. Anything specific to one product belongs in that product, or in a profile kept beside it.
 - **Config, not constants.** A checker that needs a project fact (a usage file, a routes file, a token variable) reads it from an optional table in `aidlc/config.toml` and prints `skipped: <why>` when it is not set. It never passes silently.
 - **Suites run from an installed copy.** They expect a project around them. Add new tests beside the skill they cover.
 
-Profiles:
-
-| Profile | Contents |
-|---|---|
-| `generic` | The core only. |
-| `kestrel` | What the Kestrel console (the product the framework grew in) needs on top: its API route contract check, its knowledge-hub pages, its release plan, its smoke, log and docs checkers, and `kestrel-verify`. Also a worked example of a profile. |
+Profiles: `profiles/<name>/` is laid over the core at install time, at the same relative paths, so a profile can add a
+skill or replace a core file. An optional `config.append.toml` in it is appended to the `aidlc/config.toml` the
+installer writes (for example a `[contract]` table that switches on a profile's extra contract check; the G2 gate
+runs the `scripts/contract_check.py` of each skill listed there). None ships today: the core is the framework, and a
+product's own checks belong in that product's repository or in a profile kept beside it.
 
 To release, follow these steps:
 

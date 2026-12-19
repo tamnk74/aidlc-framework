@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install the AI-DLC framework into a project, keep it up to date, and take it out again.
 
-  python3 install.py install  <project> [--profile generic|kestrel] [--name N] [--ci] [--no-scaffold] [--force]
+  python3 install.py install  <project> [--profile NAME] [--name N] [--ci] [--no-scaffold] [--force]
   python3 install.py upgrade  <project> [--dry-run] [--profile P] [--restore]
   python3 install.py status   <project>
   python3 install.py uninstall <project> [--keep-modified]
@@ -24,10 +24,14 @@ import argparse, datetime, hashlib, json, os, re, shutil, subprocess, sys
 PKG = os.path.dirname(os.path.abspath(__file__))
 MANIFEST = "aidlc/.framework-manifest.json"
 BLOCK_RE = re.compile(r"<!-- aidlc-framework:begin.*?<!-- aidlc-framework:end -->", re.S)
-PROFILES = ("generic", "kestrel")
-# What a profile adds to the config it scaffolds (written once, with the rest of the project files).
-PROFILE_CONFIG = {"kestrel": '\n# Added by the kestrel profile: extra contract checks the G2 gate runs on every openapi.yaml.\n'
-                             '[contract]\nchecks = ["kestrel-route-contract"]\n'}
+PROFILE_CONFIG = "config.append.toml"   # in a profile folder: appended to the config the installer scaffolds, not installed
+
+
+def profiles():
+    """'generic' (the core alone) plus every folder under profiles/ that holds files."""
+    root = os.path.join(PKG, "profiles")
+    found = sorted(d for d in os.listdir(root) if any(fs for _, _, fs in os.walk(os.path.join(root, d)))) if os.path.isdir(root) else []
+    return ["generic"] + found
 
 
 # ---- helpers ---------------------------------------------------------------------------------------------------
@@ -56,17 +60,22 @@ def write(path, text):
         f.write(text)
 
 
-def walk(root):
+def walk(root, skip=()):
     return {os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/"): os.path.join(d, f)
-            for d, _, fs in os.walk(root) for f in fs if f != ".DS_Store"} if os.path.isdir(root) else {}
+            for d, _, fs in os.walk(root) for f in fs if f != ".DS_Store" and f not in skip} if os.path.isdir(root) else {}
 
 
 def payload(profile):
     """{relative path: source file}: the core framework, then the profile's files on top."""
     files = walk(os.path.join(PKG, "framework"))
     if profile != "generic":
-        files.update(walk(os.path.join(PKG, "profiles", profile)))
+        files.update(walk(os.path.join(PKG, "profiles", profile), skip=(PROFILE_CONFIG,)))
     return files
+
+
+def profile_config(profile):
+    p = os.path.join(PKG, "profiles", profile, PROFILE_CONFIG)
+    return "\n" + open(p, encoding="utf-8").read() if profile != "generic" and os.path.isfile(p) else ""
 
 
 def git(target, *args):
@@ -181,7 +190,7 @@ def scaffold(target, a, notes):
               "stack": stack, "commands": "\n".join(cmd_lines), "person": person, "date": today,
               "rows": "\n".join(f"| `{g}` | {t} | {w} |" for g, t, w in tiers)}
     files = {
-        "aidlc/config.toml": template("config.toml") + PROFILE_CONFIG.get(a.profile, ""),
+        "aidlc/config.toml": template("config.toml") + profile_config(a.profile),
         "docs/aidlc/risk-tiers.md": template("risk-tiers.md"),
         "docs/aidlc/improvement-backlog.md": template("improvement-backlog.md"),
         "docs/aidlc/instruction-reviews.md": template("instruction-reviews.md"),
@@ -423,9 +432,8 @@ def cmd_uninstall(a):
 
 def cmd_list(_a):
     print(f"aidlc-framework {version()}")
-    for p in PROFILES:
-        n = len(payload(p))
-        print(f"  {p:8} {n} files" + ("  (the core framework)" if p == "generic" else "  (core + Kestrel's own checks: route contract, hub pages, release plan, smoke/log/docs checkers, kestrel-verify)"))
+    for p in profiles():
+        print(f"  {p:10} {len(payload(p))} files" + ("  (the core framework)" if p == "generic" else "  (core + profiles/" + p + ")"))
 
 
 def main():
@@ -433,14 +441,14 @@ def main():
     sp = ap.add_subparsers(dest="cmd", required=True)
     i = sp.add_parser("install")
     i.add_argument("project")
-    i.add_argument("--profile", choices=PROFILES, default="generic")
+    i.add_argument("--profile", choices=profiles(), default="generic")
     i.add_argument("--name")
     i.add_argument("--ci", action="store_true", help="also add .github/workflows/aidlc.yml and a pull request template")
     i.add_argument("--no-scaffold", action="store_true", help="framework files only; write no project files")
     i.add_argument("--force", action="store_true", help="overwrite files you already have")
     u = sp.add_parser("upgrade")
     u.add_argument("project")
-    u.add_argument("--profile", choices=PROFILES)
+    u.add_argument("--profile", choices=profiles())
     u.add_argument("--dry-run", action="store_true")
     u.add_argument("--restore", action="store_true", help="bring back framework files you deleted")
     s = sp.add_parser("status")
