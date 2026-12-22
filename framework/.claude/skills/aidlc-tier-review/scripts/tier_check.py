@@ -10,7 +10,8 @@ none does); the change takes the highest. The standard is in references/reviewer
 
 --review FAIL: no record; its `Tier:` lower than the change's; an item of the checklist up to that tier
       missing or not ticked; no `Reviewed by: <name> on <YYYY-MM-DD>` line, or an AI name (R4); the
-      reviewer wrote a commit of the change by hand (`Model: none`; an agent's commit is the agent's) (R6); Tier 3 and a changed Tier 3 file not listed
+      reviewer wrote a commit of the change by hand (`Model: none`, or code with no model named; an agent's commit is
+      the agent's) (R6); Tier 3 and a changed Tier 3 file not listed
       under Line by line; Verified by hand empty.
 --review WARN: no `AI pre-review:` line; the ticket declares a lower tier than the change has.
 Exit 1 on any FAIL. Evidence for Gate G3; the approval is the reviewer's own words (R4).
@@ -95,12 +96,13 @@ def main():
                 who = name.group("n").strip()
                 if D.is_ai(who):
                     fails.append(f"reviewed by '{who}': an AI never approves a change (R4, R6)")
-                # The author of a commit is who wrote the code: the git identity only when the commit says
-                # `Model: none` (written by hand); an agent's commit is authored by the agent.
-                human = [c for c in D.commits(repo, base) if re.search(r"(?im)^Model:\s*none\b", c["body"])]
+                # The author of a commit is who wrote the code: the git identity, unless the commit names the model that
+                # wrote it. A commit that names none counts as written by hand when it changes code.
+                human = [c for c in D.commits(repo, base) if re.search(r"(?im)^Model:\s*none\b", c["body"]) or
+                         (not D.by_agent(c) and any(D.is_code(p) for p in D.git(repo, "show", "--name-only", "--format=", c["sha"]).splitlines() if p))]
                 authors = {c["author"].lower() for c in human} | {c["email"].lower() for c in human}
                 if who.lower() in authors or any(who.lower() == x.split("@")[0] for x in authors):
-                    fails.append(f"{who} wrote part of this change by hand (`Model: none`); the reviewer must not be its author (R6)")
+                    fails.append(f"{who} wrote part of this change by hand (`Model: none`, or no model named); the reviewer must not be its author (R6)")
             if tier >= 3:
                 lbl = D.h2(text, "Line by line") or ""
                 for p in t3:

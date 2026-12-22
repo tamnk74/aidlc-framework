@@ -7,6 +7,7 @@ description: Symptoms, causes and fixes for the problems that come up when runni
 |---|---|---|
 | A gate pack shows FAIL | A checker found a real gap | Read the detail column; each phase page has a "If something fails" table. Fix the artifact, or have the approver accept it by name as a condition. |
 | "AI-DLC guard: ..." and the call is refused | Claude tried to push, tag, merge a pull request, or write the gate log another way | Do that step yourself in your terminal, or see [The guard](/aidlc-framework/operate/guard/) to make it ask instead |
+| G3 says "no approval counts" | Nobody else has approved the pull request, or code changed after they did | The message says why for each reviewer. Ask for a new review. Working alone: set `[review] source = "record"` on the default branch |
 | `/aidlc-develop` refuses to start | G2 is not approved for the task's unit (R1) | Finish Ideate and run `/aidlc-gate G2 003 UOW-n`. |
 | Claude wrote a gate row you never approved | A rule was broken (R4) | Say so; the row is removed. Approvals are your words, by name, in the conversation. |
 | `aidlc_doctor.py` says a skill or script "does not exist" | A command or doc names a skill or script that was renamed or not installed | Fix the reference, or install the skill; re-run the doctor. |

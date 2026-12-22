@@ -18,7 +18,7 @@ It keeps them up to date without overwriting what you changed.
 
 ## Install
 
-You need Python 3.11+, git and Claude Code.
+You need Python 3.11+, git and Claude Code. A team on GitHub also needs the `gh` command line, signed in, so gate G3 can read reviews.
 
 ```bash
 git clone <this repo> ~/aidlc-framework
@@ -133,4 +133,4 @@ To release, follow these steps:
 - **Claude Code only.** The skills, agents and commands are in Claude Code's `.claude/` layout.
 - **Some checks need configuring.** The smoke test, the docs-drift check and the log scan skip, with a note, until `aidlc/config.toml` tells them what to read. `/aidlc-adopt` lists them.
 - **The guard is not a sandbox.** It reads the text of a command, so a script that pushes gets past it. Keep branch protection on the server.
-- **One person.** The framework works when one person holds every role, but each gate is still asked for, one at a time.
+- **One person.** Set `[review] source = "record"`: nobody else can approve your pull request. The framework works when one person holds every role, but each gate is still asked for, one at a time.

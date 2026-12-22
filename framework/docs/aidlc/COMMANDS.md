@@ -209,6 +209,7 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 | `aidlc-tdd-acceptance/scripts/test_first.py record-red\|record-green\|check --root NNN --ticket T-nnn` | the tests failed before the code (recorded), then passed; each criterion has a test at its level |
 | `aidlc-agent-run/scripts/batch_check.py --root NNN --ticket T-nnn --base main` | off main; under the size cap; every commit names its ticket and model |
 | `aidlc-tier-review/scripts/tier_check.py [--root NNN --ticket T-nnn --review] --base main` | the change's tier per file; the review record ticks the checklist to that tier, signed by a person who did not write it |
+| `aidlc-tier-review/scripts/pr_review_check.py [--pr 42] [--base main]` | the approval on the GitHub pull request: by a person with write access who did not write the change, on the code as it is now (`[review] source = "pull_request"`) |
 | `aidlc-mutation-gate/scripts/mutation_check.py --root NNN --ticket T-nnn --base main [--verify] \| --files <f>` | the tests of each critical (Tier 3) module touched kill enough mutants; run in a temporary copy |
 | `aidlc-code-review/scripts/diff_guard.py` | the diff: secrets, debug leftovers, untraced TODOs, missing tests |
 | `aidlc-test-case-design/scripts/tc_check.py` | every Must criterion and NFR has a test case |

@@ -57,6 +57,12 @@ critical_tier = 3                # a changed source file at this tier or above i
 # a copy, exits 0 and prints `score: <percent>`. Without one, a change to a critical module fails the gate.
 # mutation_command = "sh scripts/mutate.sh {file}"
 
+# Where gate G3 reads the human approval. "pull_request": the GitHub review of someone who did not write the change, on the
+# code as it is now (needs the `gh` command line, signed in). "record": the signed review record, typed text, for one
+# person working alone or a host that is not GitHub. G3 takes the stricter of this file and the default branch's.
+[review]
+source = "{{review}}"
+
 # The guard hook (.claude/hooks/aidlc_guard.py) stops an agent before it acts. "deny" refuses; "ask" shows you a prompt.
 # Writing the gate log always asks. Server-side branch protection is still needed: the guard is not a sandbox.
 [guard]

@@ -190,6 +190,7 @@ def scaffold(target, a, notes):
         if k not in cmds:
             cmd_lines.append(f'# {k} = ""')
     values = {"name": name, "description": desc or f"{name} (describe it in one line)", "default_branch": default_branch(target),
+              "review": "pull_request" if "github.com" in git(target, "remote", "get-url", "origin") else "record",
               "stack": stack, "commands": "\n".join(cmd_lines), "person": person, "date": today,
               "rows": "\n".join(f"| `{g}` | {t} | {w} |" for g, t, w in tiers)}
     files = {

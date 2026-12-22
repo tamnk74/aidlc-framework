@@ -14,9 +14,10 @@ Exit (before merge), each with `--base main` unless given:
 - `test_first.py check`: every criterion has a test at its level; red recorded before green
 - `batch_check.py`: under the size cap; every commit names its task and model
 - `tier_check.py --review`: the review record matches the tier and is signed by a person who did not write it
+- `pr_review_check.py --pr <n>`, when `[review] source = "pull_request"`: approved on GitHub by such a person, on the code as it is now
 - `mutation_check.py --verify`: the critical modules touched kept their mutation score
 - `diff_guard.py`, `ac_test_coverage.py` and CI green
 
 Report one table (criterion, check, result, first finding, who fixes it), then run
-`aidlc_gate.py G3 --root <NNN> --scope <T-nnn> --base main`. Everything passes: the person merges (`/aidlc-gate G3`,
+`aidlc_gate.py G3 --root <NNN> --scope "<T-nnn>, PR #<n>" --base main`. Everything passes: the person merges (`/aidlc-gate G3`,
 then the merge they ask for). Name the command that fixes the first blocker otherwise. Never record a gate.

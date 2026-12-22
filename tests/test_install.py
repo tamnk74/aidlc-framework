@@ -301,6 +301,18 @@ class Installer(unittest.TestCase):
         self.assertIn("baseline", scan()["commands"]["detail"])
         self.assertEqual(scan()["commands"]["state"], "todo")
 
+    def test_g3_reads_pull_requests_on_github_and_records_elsewhere(self):
+        for remote, want in (("git@github.com-me:o/r.git", "pull_request"), ("https://gitlab.example.test/o/r.git", "record"), ("", "record")):
+            with self.subTest(remote=remote):
+                proj = os.path.join(self.tmp, "r" + str(len(remote)))
+                os.makedirs(proj)
+                run(["git", "init", "-q", "-b", "main"], proj)
+                if remote:
+                    run(["git", "remote", "add", "origin", remote], proj)
+                self.inst("install", proj)
+                with open(os.path.join(proj, "aidlc/config.toml"), encoding="utf-8") as f:
+                    self.assertIn(f'[review]\nsource = "{want}"', f.read())
+
     def test_every_documented_command_is_installed_and_the_doctor_notices_one_that_is_not(self):
         self.project("node")
         self.assertTrue(self.exists(".claude/commands/aidlc.md"))

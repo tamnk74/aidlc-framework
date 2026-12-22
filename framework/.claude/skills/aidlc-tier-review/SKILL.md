@@ -22,10 +22,16 @@ Not every change deserves the same review. A copy fix needs a glance; a change t
    ```bash
    python3 .claude/skills/aidlc-tier-review/scripts/tier_check.py --root NNN --ticket T-003 --base main --review
    ```
+   With `[review] source = "pull_request"`, the approval itself is the reviewer's on GitHub, and G3 reads it there:
+   ```bash
+   python3 .claude/skills/aidlc-tier-review/scripts/pr_review_check.py --pr 42 --base main
+   ```
+   It fails until someone with write access, who neither opened the pull request nor wrote a commit in it, approves the code as it is now. Tell the person who is still needed; never approve for them.
    Then prepare the gate pack: `/aidlc-gate G3 NNN T-003`.
 
 ## Rules
 
 - The AI never ticks an item on its own reading, and never records a review it did not hear.
-- Who wrote it decides who may review it. A commit an agent wrote (`Co-Authored-By: Claude ...`) is the agent's; the owner may review it. A commit the owner wrote by hand (`Model: none`) cannot pass G3 on the owner's own review: say so plainly and ask who else can review.
+- Who wrote it decides who may review it. A commit an agent wrote (`Co-Authored-By: Claude ...`) is the agent's; the owner may review it. A commit the owner wrote by hand (`Model: none`, or code whose commit names no model) cannot pass G3 on the owner's own review: say so plainly and ask who else can review.
+- With `source = "pull_request"` the rule is stricter: whoever opened the pull request or is an author of a commit in it cannot approve it, even when an agent typed the code. `record` is for one person working alone.
 - A finding the reviewer marks blocking is fixed before G3, then re-reviewed at the same tier.

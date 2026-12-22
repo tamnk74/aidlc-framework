@@ -14,6 +14,10 @@ Settings come from `[develop]` in aidlc/config.toml; every key has a default her
   [develop.levels]            test level -> globs where a test of that level lives
 """
 import datetime, fnmatch, json, os, re, subprocess
+try:
+    import tomllib
+except ModuleNotFoundError:  # aidlc_config says so first
+    tomllib = None
 
 import aidlc_specs as S
 
@@ -153,6 +157,23 @@ def baseline(cfg):
     if c.get("baseline"):
         return c["baseline"]
     return " && ".join(c[k] for k in ("lint", "typecheck", "test", "build") if c.get(k)) if c.get("test") else ""
+
+
+def review_source(repo, base, cfg):
+    """Where G3 reads the human approval: "pull_request" (GitHub) or "record" (the signed review record, for one person or
+    another host). The stricter of this checkout and the base branch counts, so a change cannot loosen its own review."""
+    said = [((cfg or {}).get("review") or {}).get("source")]
+    text = git(repo, "show", f"{base}:aidlc/config.toml") if base else ""
+    try:
+        said.append((tomllib.loads(text).get("review") or {}).get("source") if text else None)
+    except (ValueError, AttributeError):
+        pass
+    return "pull_request" if any(s not in (None, "", "record") for s in said) else "record"
+
+
+def by_agent(commit):
+    """The commit says a model wrote it: `Co-Authored-By: Claude ...`, or a `Model:` trailer that is not `none`."""
+    return bool(re.search(r"(?im)^Co-Authored-By:\s*Claude\b|^Model:\s*(?!none\b)\S", commit["body"]))
 
 
 def commits(repo, base):

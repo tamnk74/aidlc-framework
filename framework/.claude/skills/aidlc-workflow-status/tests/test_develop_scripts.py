@@ -7,7 +7,7 @@ risk-tier table, a ticket, a plan and a review record. Tests that need history m
 in the temp folder. Each test runs the real script, the way a person would. Standard library only; the
 mutation gate's vitest run is not exercised here (only its mutant maker and --verify).
 """
-import json, os, subprocess, sys, unittest
+import json, os, shutil, subprocess, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_aidlc_scripts import Fixture, SKILLS  # noqa: E402
@@ -372,6 +372,24 @@ class Tier(Develop):
         code, out = self.tc("--review")
         self.assertEqual(code, 0, out)
 
+    def test_code_with_no_model_named_counts_as_written_by_hand(self):
+        self.repo()
+        self.commit("feat: guard\n\nTask: 001/T-002", path="src/server/orders/guard.ts")
+        self.record(who="Lan")
+        code, out = self.tc("--review")
+        self.assertEqual(code, 1)
+        self.assertIn("Lan wrote part of this change by hand", out)
+        self.record(who="Minh")
+        self.assertEqual(self.tc("--review")[0], 0)
+
+    def test_a_hand_written_record_does_not_make_its_author_the_author_of_the_code(self):
+        self.repo()
+        self.commit("feat: guard\n\nTask: 001/T-002\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>", path="src/server/orders/guard.ts")
+        self.commit("docs: notes\n\nTask: 001/T-002", path="aidlc/specs/001-demo/inception/user-stories.md", body="\n")
+        self.record(who="Lan")
+        code, out = self.tc("--review")
+        self.assertEqual(code, 0, out)
+
     def test_unticked_item_self_review_and_ai_fail(self):
         self.repo()
         self.commit("feat: guard\n\nTask: 001/T-002\nModel: none", path="src/server/orders/guard.ts")
@@ -467,6 +485,127 @@ class Mutation(Develop):
         code, out = self.gate("--verify")
         self.assertEqual(code, 0, out)
         self.assertIn("Dockerfile, migrations/0001_init.py", out)
+
+
+FAKE_GH = """\
+#!{py}
+import json, re, sys
+d = json.load(open({path!r}))
+if d.get("error"):
+    sys.exit(d["error"])
+url = sys.argv[2]
+for rx, key in ((r"/pulls\\?", "find"), (r"/reviews\\?", "reviews"), (r"/commits\\?", "commits"), (r"/branches/", "branch"), (r"/pulls/42$", "pr")):
+    if re.search(rx, url):
+        break
+else:
+    who = re.search(r"/collaborators/(.+)/permission$", url).group(1)
+    key = None
+print(json.dumps(d[key] if key else {{"permission": d["access"].get(who, "read")}}))
+"""
+
+
+class PullRequest(Develop):
+    """pr_review_check.py against a stand-in `gh` that answers like GitHub's REST API."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo()
+        self.commit("feat: cancel\n\nTask: 001/T-002\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>")
+        self.bin = tempfile.mkdtemp(prefix="aidlc-gh-")
+        self.addCleanup(shutil.rmtree, self.bin)
+        path = os.environ["PATH"]
+        self.addCleanup(os.environ.__setitem__, "PATH", path)
+        os.environ["PATH"] = self.bin + os.pathsep + path
+        with open(os.path.join(self.bin, "gh"), "w") as f:
+            f.write(FAKE_GH.format(py=sys.executable, path=os.path.join(self.bin, "d.json")))
+        os.chmod(os.path.join(self.bin, "gh"), 0o755)
+        self.head = self.rev()
+
+    def rev(self):
+        return self.git("rev-parse", "HEAD").stdout.strip()
+
+    def review(self, who, state="APPROVED", at=None, kind="User"):
+        return {"user": {"login": who, "type": kind}, "state": state, "commit_id": at or self.head}
+
+    def check(self, *reviews, args=("--pr", "42"), **over):
+        head = over.pop("head", self.head)
+        pr = {"number": 42, "html_url": "https://example.test/42", "state": "open", "merged": False, "draft": False, "base": {"ref": "main"},
+              "head": {"sha": head}, "user": {"login": "lan", "type": "User"}, "commits": 1, **over.pop("pr", {})}
+        commit = {"sha": head, "author": {"login": "lan"}, "commit": {"author": {"name": "Lan"}, "message": over.pop("message", "feat: x")}}
+        data = {"pr": pr, "find": [{"number": 42, "state": "open"}], "reviews": list(reviews), "commits": [commit], "branch": {"protected": True},
+                "access": {"lan": "admin", "minh": "write", "hoa": "admin"}, **over}
+        with open(os.path.join(self.bin, "d.json"), "w") as f:
+            json.dump(data, f)
+        return self.run_skill("aidlc-tier-review", "pr_review_check.py", "--base", "main", *args)
+
+    def refused(self, why, *reviews, **over):
+        code, out = self.check(*reviews, **over)
+        self.assertEqual(code, 1, out)
+        self.assertIn(why, out)
+
+    def test_an_approval_by_someone_else_on_the_current_code_passes(self):
+        for args in (("--pr", "42"), ()):
+            code, out = self.check(self.review("Minh".lower()), args=args)
+            self.assertEqual(code, 0, out)
+            self.assertIn(f"approved by minh at {self.head[:9]}", out)
+            self.assertNotIn("WARN", out)
+
+    def test_who_may_not_approve(self):
+        self.refused("no approval counts yet: nobody has approved it")
+        self.refused("LAN opened the pull request (R6)", self.review("LAN"), access={"LAN": "admin"})
+        self.refused("minh wrote commit", self.review("minh"), commits=[{"sha": self.head, "author": {"login": "Minh"}, "commit": {"author": {"name": "M"}, "message": "x"}}])
+        self.refused("minh co-wrote commit", self.review("minh"), message="feat: x\n\nCo-authored-by: Minh <12+minh@users.noreply.github.com>")
+        self.refused("review-bot is not a person", self.review("review-bot", kind="Bot"))
+        self.refused("passer-by has no write access", self.review("passer-by"))
+
+    def test_only_the_last_verdict_counts_and_a_comment_does_not_change_it(self):
+        yes, no = self.review("minh"), self.review("minh", "CHANGES_REQUESTED")
+        self.refused("minh asked for changes", yes, no)
+        self.refused("minh asked for changes", self.review("hoa"), no)
+        self.refused("minh's review was dismissed", self.review("minh", "DISMISSED"))
+        self.assertEqual(self.check(no, yes)[0], 0)
+        self.assertEqual(self.check(yes, self.review("minh", "COMMENTED"))[0], 0)
+        self.assertEqual(self.check(yes, self.review("passer-by", "CHANGES_REQUESTED"))[0], 0, "a verdict without write access blocks nobody")
+
+    def test_code_after_the_approval_voids_it_and_a_gate_row_does_not(self):
+        approved = self.head
+        self.commit("docs: G3 row\n\nTask: 001/T-002", path="aidlc/specs/001-demo/gates.md", body="\n")
+        self.assertEqual(self.check(self.review("minh", at=approved), head=self.rev())[0], 0)
+        self.commit("feat: more\n\nTask: 001/T-002")
+        self.refused("code changed since (src/server/orders/cancel.ts)", self.review("minh", at=approved), head=self.rev())
+        self.refused("this checkout is not what the pull request holds", self.review("minh", at=approved), head=approved)
+        self.refused("is not in this checkout", self.review("minh", at="0" * 40), head=self.rev())
+
+    def test_the_pull_request_itself(self):
+        ok = self.review("minh")
+        self.refused("still a draft", ok, pr={"draft": True})
+        self.refused("closed without a merge", ok, pr={"state": "closed"})
+        self.refused("merges into dev, not main", ok, pr={"base": {"ref": "dev"}})
+        self.refused("only 1 of its 300 commits", ok, pr={"commits": 300})
+        self.refused("has no pull request", args=(), find=[])
+        self.refused("cannot be read from GitHub: not signed in", error="not signed in")
+        self.assertEqual(self.check(ok, pr={"state": "closed", "merged": True})[0], 0)
+        self.assertIn("does not report main as protected", self.check(ok, branch={"protected": False})[1])
+        self.assertIn("Sam is not tied to a GitHub account", self.check(ok, message="x\n\nCo-authored-by: Sam <sam@example.test>\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>")[1])
+
+    def g3(self):
+        return self.ws("aidlc_gate.py", "G3", "--root", "001", "--scope", "T-002, PR #42", "--base", "main")[1]
+
+    def test_g3_reads_the_pull_request_when_told_to_and_a_branch_cannot_opt_out(self):
+        row = "| Approved on the pull request by someone who did not write it | "
+        self.check(self.review("minh"))
+        self.assertIn("`Reviewed by:` is typed text", self.g3())
+        cfg = "aidlc/config.toml"
+        self.edit(cfg, "[people]", '[review]\nsource = "pull_request"\n[people]')
+        self.assertIn(row + "PASS", self.g3())
+        self.check()
+        self.assertIn(row + "FAIL", self.g3())
+        self.git("checkout", "-q", "main")
+        self.git("commit", "-qam", "chore: review on GitHub")
+        self.git("checkout", "-q", "feat/001-cancel")
+        with open(os.path.join(self.tmp, cfg), encoding="utf-8") as f:
+            self.assertNotIn("pull_request", f.read())
+        self.assertIn(row + "FAIL", self.g3())
 
 
 class GateG3(Develop):

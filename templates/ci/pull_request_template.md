@@ -14,7 +14,7 @@
 ## Human gates (AI-DLC G1-G5)
 
 - [ ] G1 Requirements signoff and G2 Spec freeze are in the gate log (or: light lane, scope agreed in the issue)
-- [ ] G3 Code review: a person who did not write this read every changed line; Tier 3 paths line by line (R6)
+- [ ] G3 Code review: a person who did not write this read every changed line; Tier 3 paths line by line, and approves this pull request (R6)
 - [ ] G5 Deployment approval: the owner asked for this merge (R9)
 
 ## Code review checklist

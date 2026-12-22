@@ -154,6 +154,9 @@ def validate(cfg):
     for r in cfg["repositories"]:
         if r.get("path") and not os.path.isdir(os.path.join(root, r["path"])) and not os.path.isdir(r["path"]):
             problems.append(f"repository '{r.get('name')}': path '{r['path']}' not found (clone it or fix the path)")
+    source = (cfg.get("review") or {}).get("source")
+    if source not in (None, "", "pull_request", "record"):
+        problems.append(f"review.source '{source}' must be pull_request or record")
     return problems
 
 

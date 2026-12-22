@@ -32,6 +32,25 @@ A gate is a checkpoint where a person decides. Claude prepares the evidence; it 
 approver, by name, as a condition. A gate row Claude wrote without hearing you is a defect: tell it to remove it.
 </Aside>
 
+## G3 and the pull request
+
+`[review] source` in `aidlc/config.toml` says where G3 reads the approval.
+
+| `source` | For | What counts |
+|---|---|---|
+| `pull_request` | A team on GitHub | A review on GitHub by a person with write access who neither opened the pull request nor wrote a commit in it, with no code changed since |
+| `record` | One person working alone, or another host | `Reviewed by:` in the review record. You may sign for code an agent wrote, not for code you wrote by hand. It is typed text, so nobody can verify it |
+
+Name the pull request in the scope: `/aidlc-gate G3 003 "T-004, PR #42"`. The pack fails until the approval is there.
+
+- **Commits after the approval** may touch only the specs folder, so the gate row can follow. If GitHub is set to dismiss
+  stale approvals, any push dismisses it: write the row after the pack passes and land it with the next pull request.
+- **A change cannot loosen its own review.** G3 takes the stricter of your branch and the default branch, so switching to
+  `record` works once it is on the default branch.
+- **It needs `gh`**, the GitHub command line, signed in. When GitHub cannot be read, the check fails; it never passes unread.
+
+Protect the default branch on GitHub too, with a required review: the gate informs you, the branch rule stops the merge.
+
 ## Conditions
 
 An `approved-with-conditions` row stays open until a later row says the condition is met. The next gate's pack

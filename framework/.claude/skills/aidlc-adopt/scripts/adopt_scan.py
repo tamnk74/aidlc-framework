@@ -12,6 +12,7 @@ Items:
   commands      [commands] in aidlc/config.toml: build, test, lint are set (the scripts run them), and baseline, which gate G4 needs
   environment   [[environments]] names how a release happens here (deploy_command may stay empty: R9)
   people        [people] are named, not the placeholder "Owner"
+  review        [review] source says where G3 reads the human approval
   safety rules  the project's instruction file has at least one rule under Forbidden and under Mandated
                 (a heading with only a comment under it is still to do)
   risk tiers    docs/aidlc/risk-tiers.md has rows beyond the generated ones
@@ -68,6 +69,12 @@ def items(cfg, root):
     out.append(("people", "todo" if not names or names <= {"Owner", ""} else "check",
                 "[people] still says Owner: name who approves each gate" if not names or names <= {"Owner", ""} else
                 "approvers: " + ", ".join(sorted(names)) + " (a name is a hint; an approval is recorded only when they say it, R4)"))
+    source = (cfg.get("review") or {}).get("source")
+    on_github = "github.com" in D.git(root, "remote", "get-url", "origin")
+    out.append(("review", "check" if source or not on_github else "todo",
+                {"pull_request": "G3 reads the approval from the GitHub pull request: right for a team. Working alone? Set record",
+                 "record": "G3 reads the signed review record, which is typed text: right for one person or a host that is not GitHub"}.get(
+                     source, "[review] source is not set, so G3 trusts typed text: pull_request for a team on GitHub, record when one person works alone")))
     text = "\n".join(S.read(p) for p in instruction_files(root))
     has_rules = has_rule(text, "forbidden|never") and has_rule(text, "mandated|always")
     out.append(("safety rules", "check" if has_rules else "todo",
