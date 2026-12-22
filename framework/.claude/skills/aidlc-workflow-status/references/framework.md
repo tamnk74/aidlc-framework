@@ -63,7 +63,7 @@ contract and test cases exist, and `aidlc-task-breakdown` runs last, because a p
 |---|---|---|---|---|
 | **G1 Requirements Signoff** | Requirements Signoff | End of Analyze | `requirements.md`, `user-stories.md`, `units-of-work.md`, traceability check in `units-of-work.md`, open questions closed or accepted, `risk_check.py` and `gap_check.py` clean (and `source_check.py` when there are sources), `requirements-brief.md` with `brief_check.py` clean (validation decisions recorded; the PO's signature is the G1 row) | Product Owner (+ Analyst) |
 | **G2 Spec Freeze** | Architecture Approval | End of Ideate | `architecture.md` or `design-note.md` Validated; `decisions_check.py` clean (every D-n chosen by a person); key ADRs accepted; `openapi_check.py` (and the project's contract check, if it has one) clean per unit; `spec_check.py` clean per unit; `diagram_check.py` and `prototype_check.py` clean when those exist; `design_trace.py` Result: PASS (UI only); `tc_check.py` clean; `tasks_check.py` clean; `threat_check.py` PASS when the feature has a threat model | Architect, Product Owner, QA lead, Design lead (UI only) |
-| **G3 Code Review** | Code Review | Every change, before merge | `ticket_check.py`, `plan_check.py --require-approved` (plan approved before the first code commit, diff inside it), `test_first.py check` (each criterion tested at its level, red before green), `batch_check.py` (size cap, task and model trailers), `tier_check.py --review` (record at the change's tier), `mutation_check.py --verify` (Tier 3), `aidlc-code-review` report, `aidlc-reviewer-agent` findings, `diff_guard.py`, `ac_test_coverage.py` exit 0, CI green | A human developer who did not write the change |
+| **G3 Code Review** | Code Review | Every change, before merge | `ticket_check.py`, `plan_check.py --require-approved` (plan approved before the first code commit, diff inside it), `test_first.py check` (each criterion tested at its level, red before green), `batch_check.py` (size cap, task and model trailers), `tier_check.py --review` (record at the change's tier), `mutation_check.py --verify` (Tier 3), `aidlc-code-review` report, `aidlc-reviewer-agent` findings, `pr_review_check.py` (the approval read from the GitHub pull request, when `[review] source = "pull_request"`), `diff_guard.py`, `ac_test_coverage.py` exit 0, CI green | A human developer who did not write the change |
 | **G4 Release Readiness** | (Launch: test report) | End of testing | `release_manifest.py check` (merged, reviewed at tier, flags and rollbacks), `assurance_check.py` (full suite green on this RC, no new mutation survivor, gaps closed), `release-readiness.md` with `Recommendation:`, `release_gate.py` output, design review verdict | Product Owner, QA lead |
 | **G5 Deployment Approval** | Deployment Approval | Before production | `deployment-plan.md` Validated, `predeploy_check.py` READY, `pipeline_check.py` (least privilege; changes read by a person), `migration_check.py`, `rollback_rehearse.py --verify` (rollback rehearsed on this RC), preview ring validated (`smoke.py`), runbooks, observability plan, no High threat still open | Release approver (DevOps lead) |
 
@@ -108,7 +108,8 @@ Each feature has its own gate log. Every gate decision is one row. This is the a
 
 Decision is one of `approved`, `approved-with-conditions`, `rejected`. The AI may prepare the row and
 the evidence, but it writes the row only when the named person has said, in this conversation, that
-they approve. It never invents an approver. When a gate is approved, the owning role also moves the
+they approve. It never invents an approver.
+The guard hook shows the person each row before it is written, and refuses to let a sub-agent or a shell command write one. When a gate is approved, the owning role also moves the
 document's `Status:` line to `Validated on <date>`.
 
 ## 4. Artifact layout (the context store)
@@ -208,6 +209,7 @@ The framework is project-independent: copy `.claude/skills` and `.claude/agents`
 | `[[repositories]]` | name, role (code, specs, infra, docs), path, url, branch | architecture, task-breakdown (which repo a task touches) |
 | `[[services]]` | name, kind, path, port | architecture, test-execution, observability |
 | `[[environments]]` | name, domain, base_url, `deploy_command`, `ai_may_deploy` | deployment-plan, test-execution |
+| `[review]` | `source`: `pull_request` (G3 reads the approval from GitHub) or `record` (the signed review record) | `aidlc_gate.py` G3, `pr_review_check.py` |
 | `[people]` | who to ask at each gate (hints only; R4 still applies) | orchestrator |
 
 Order of precedence, last wins: built-in defaults, `aidlc/config.toml`, `aidlc/config.local.toml`
@@ -323,7 +325,7 @@ Persona files and skills cite these by number.
 - **R3 Change control after freeze.** After G2, a change to an acceptance criterion, a contract or a screen goes through a change request (`inception/change-requests.md`, `CR-nnn`) approved by the Product Owner, plus the Architect when a contract changes. Then the downstream checks are re-run; `aidlc_status.py` flags stale artifacts. It also flags task drift: a task still `todo` while a commit on the default branch names it (`Task: NNN/T-nnn` trailer); the Developer confirms and sets the status. The `aidlc-change-request` skill runs this: impact first, decision by a person, then each owner edits their own artifact.
 - **R4 People approve.** Gates, `Validated` status, `accepted` ADRs, `GO`, waivers and defect acceptance need a named human. The AI prepares evidence and never records an approval it did not hear.
 - **R5 Fresh eyes.** QA designs and judges tests from requirements, design and contracts, never from developer source. The reviewer and independent-QA sub-agents run in a fresh context.
-- **R6 No self-review.** The author of a change is never its G3 approver. The reviewer sub-agent's report is input to the human review, not a replacement.
+- **R6 No self-review.** The author of a change is never its G3 approver. On a team, the approval is read from the pull request; one person working alone (`[review] source = "record"`) may review what an agent wrote, not what they wrote by hand. The reviewer sub-agent's report is input to the human review, not a replacement.
 - **R7 The opener closes.** QA closes defects. The Designer closes design mismatches. Developers mark them `fixed`, never `closed`.
 - **R8 Never weaken a test to go green.** A test that looks wrong goes back to its owner (the AC to the PO, the case to QA).
 - **R9 AI prepares, people deploy.** No AI-run command changes production, live infrastructure or production data. The AI writes the plan and the commands; a person runs them after G5.
@@ -394,6 +396,7 @@ The framework is code and documents like any other, so it gets checks and a feed
 | `aidlc_doctor.py --scope framework` | Mirror copies match; every skill the map names is installed; SKILL.md front matter; script paths, persona names and rule numbers cited in the docs exist; scripts compile | CI, and after any edit to `.claude/skills` or `.claude/agents` |
 | `aidlc_doctor.py --scope specs` | Config valid; ADR numbers unique and indexed; feature index matches the folders; gate rows well formed with a named approver; no document says `Validated` without its gate (R4); no duplicate IDs; no reference to an ID that does not exist | Before every gate; in CI once the specs are clean |
 | `aidlc_doctor.py --sync-mirror` | Copies `skills_dir` and `agents_dir` into every `mirror_dirs` entry | After editing the framework |
+| `.claude/hooks/aidlc_guard.py` (a Claude Code hook; `[guard]` in `aidlc/config.toml`) | Holds R4, R6 and R9 before a tool runs: refuses pushes, tags and pull request merges or approvals; asks the person before a gate-log edit or a merge into the default branch; refuses both to sub-agents. It reads the command text, so it is not a sandbox: keep branch protection on | Every tool call |
 | `test_aidlc_scripts.py` | Runs the orchestrator scripts against a small generated feature | CI |
 | `aidlc_metrics.py` | Lifecycle metrics across features | Retrospectives, status reports |
 | `aidlc-retrospective` | Turns a cycle's facts into owned actions; framework actions become PRs to the skills | After each release |

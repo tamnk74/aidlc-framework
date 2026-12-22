@@ -17,8 +17,8 @@ Ticket: `construction/tickets/T-nnn.md`
 
 | File | Action | Tier | Why |
 |---|---|---|---|
-| `src/server/kube/example.ts` | change | 2 | ... |
-| `src/server/kube/example.test.ts` | change | 1 | US-001.1 |
+| `src/orders/refund.ts` | change | 2 | ... |
+| `src/orders/refund.test.ts` | change | 1 | US-001.1 |
 
 ## Interfaces
 
@@ -37,7 +37,7 @@ Ticket: `construction/tickets/T-nnn.md`
 
 | Criterion | Level | Test file | Test name | Fails first because |
 |---|---|---|---|---|
-| US-001.1 | unit | `src/server/kube/example.test.ts` | `US-001.1 restarts the deployment` | the function does not exist |
+| US-001.1 | unit | `src/orders/refund.test.ts` | `US-001.1 refunds a paid order` | the function does not exist |
 
 ## Blast radius
 

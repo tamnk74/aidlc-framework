@@ -34,6 +34,8 @@ max_open_critical = 0
 max_open_major = 0
 
 # What the scripts run. Detected from your project ({{stack}}); correct them, and delete what you do not have.
+# `baseline` is the one check every change must pass before review; gate G4 runs it on the release candidate. G4 also
+# runs `test_int`, `e2e` and `scans` (security scans) when they are set.
 [commands]
 {{commands}}
 
@@ -51,6 +53,22 @@ max_diff_lines = 800             # changed lines in all, tests included
 mutation_min = 70                # % of mutants the tests must kill in a critical module (mutation_check.py)
 mutation_max_mutants = 40        # per module
 critical_tier = 3                # a changed source file at this tier or above is a critical module
+# The built-in mutation tool covers .ts/.tsx under src/ with Vitest. Any other stack: a command that takes {file}, works on
+# a copy, exits 0 and prints `score: <percent>`. Without one, a change to a critical module fails the gate.
+# mutation_command = "sh scripts/mutate.sh {file}"
+
+# Where gate G3 reads the human approval. "pull_request": the GitHub review of someone who did not write the change, on the
+# code as it is now (needs the `gh` command line, signed in). "record": the signed review record, typed text, for one
+# person working alone or a host that is not GitHub. G3 takes the stricter of this file and the default branch's.
+[review]
+source = "{{review}}"
+
+# The guard hook (.claude/hooks/aidlc_guard.py) stops an agent before it acts. "deny" refuses; "ask" shows you a prompt.
+# Writing the gate log always asks. Server-side branch protection is still needed: the guard is not a sandbox.
+[guard]
+push = "deny"                    # git push; merging or approving a pull request
+tag = "deny"                     # version tags and releases
+merge = "ask"                    # a local merge into the default branch
 
 # Phase 5 Curate: where its records go and how often the instruction file is reviewed.
 [curate]

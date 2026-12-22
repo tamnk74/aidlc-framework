@@ -9,10 +9,12 @@ work properly without it), `check` (generated, so confirm it) or `optional` (tur
 writes, and always exits 0: it ranks work, it does not gate.
 
 Items:
-  commands      [commands] in aidlc/config.toml: build, test, lint are set (the scripts run them)
+  commands      [commands] in aidlc/config.toml: build, test, lint are set (the scripts run them), and baseline, which gate G4 needs
   environment   [[environments]] names how a release happens here (deploy_command may stay empty: R9)
   people        [people] are named, not the placeholder "Owner"
-  safety rules  the project's instruction file has Forbidden and Mandated rules (what the product must never do)
+  review        [review] source says where G3 reads the human approval
+  safety rules  the project's instruction file has at least one rule under Forbidden and under Mandated
+                (a heading with only a comment under it is still to do)
   risk tiers    docs/aidlc/risk-tiers.md has rows beyond the generated ones
   optional      [smoke], [docs], [logs] keys that switch on the release smoke test, the docs-drift check and
                 the log scan
@@ -21,7 +23,7 @@ Items the owner approved are listed in docs/aidlc/adoption.md, one line each, th
 import argparse, json, os, re, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "aidlc-workflow-status", "scripts"))
-import aidlc_config, aidlc_specs as S  # shared readers
+import aidlc_config, aidlc_specs as S, aidlc_develop as D  # shared readers
 
 GENERATED_TIERS = {"*.md", "docs/*", ".claude/*", "aidlc/*", "*.test.*", "*.spec.*", "e2e/*", "*secret*", "*/auth*",
                    "tests/*", "test/*", "src/test/*", ".github/workflows/*"}
@@ -40,10 +42,20 @@ def tier_rows(root):
     return rows
 
 
+def has_rule(text, names):
+    """A heading that starts with one of the names has a line of its own under it (comments do not count)."""
+    text = re.sub(r"(?s)<!--.*?-->", "", text)
+    for m in re.finditer(rf"(?im)^(#{{1,4}})[ \t]*(?:{names})\b.*$", text):
+        body = re.split(rf"(?m)^#{{1,{len(m.group(1))}}}[ \t]", text[m.end():])[0]
+        if any(ln.strip() and not ln.lstrip().startswith("#") for ln in body.splitlines()):
+            return True
+    return False
+
+
 def items(cfg, root):
     out = []
     cmds = {k: v for k, v in cfg.get("commands", {}).items() if isinstance(v, str)}
-    missing = [k for k in ("build", "test", "lint") if not cmds.get(k)]
+    missing = [k for k in ("build", "test", "lint") if not cmds.get(k)] + ([] if D.baseline(cfg) else ["baseline"])
     out.append(("commands", "todo" if missing else "check",
                 f"not set in [commands]: {', '.join(missing)}. Set them, or delete the key if the project has none" if missing
                 else "detected from the project: " + ", ".join(f"{k} = {v}" for k, v in cmds.items() if v)))
@@ -57,11 +69,17 @@ def items(cfg, root):
     out.append(("people", "todo" if not names or names <= {"Owner", ""} else "check",
                 "[people] still says Owner: name who approves each gate" if not names or names <= {"Owner", ""} else
                 "approvers: " + ", ".join(sorted(names)) + " (a name is a hint; an approval is recorded only when they say it, R4)"))
+    source = (cfg.get("review") or {}).get("source")
+    on_github = "github.com" in D.git(root, "remote", "get-url", "origin")
+    out.append(("review", "check" if source or not on_github else "todo",
+                {"pull_request": "G3 reads the approval from the GitHub pull request: right for a team. Working alone? Set record",
+                 "record": "G3 reads the signed review record, which is typed text: right for one person or a host that is not GitHub"}.get(
+                     source, "[review] source is not set, so G3 trusts typed text: pull_request for a team on GitHub, record when one person works alone")))
     text = "\n".join(S.read(p) for p in instruction_files(root))
-    has_rules = bool(re.search(r"(?im)^#{1,4}\s*(forbidden|never)\b", text)) and bool(re.search(r"(?im)^#{1,4}\s*(mandated|always)\b", text))
+    has_rules = has_rule(text, "forbidden|never") and has_rule(text, "mandated|always")
     out.append(("safety rules", "check" if has_rules else "todo",
-                "Forbidden and Mandated sections found: confirm they are current" if has_rules else
-                "no Forbidden / Mandated sections in the instruction file: write what the product must never do and always do"))
+                "Forbidden and Mandated rules found: confirm they are current" if has_rules else
+                "no rules under Forbidden and Mandated in the instruction file: write what the product must never do and always do"))
     own = [g for g in tier_rows(root) if g not in GENERATED_TIERS]
     out.append(("risk tiers", "check" if own else "todo",
                 f"{len(own)} row(s) beyond the fixed ones (docs, tests, secrets, auth, CI): confirm them" if own else

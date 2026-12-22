@@ -207,7 +207,14 @@ def g3(p, F, a):
          "no task is in progress; say which task or defect this change serves (R12)", warn=True)
     p.add("Reviewer sub-agent report", "MANUAL", "aidlc-code-review dispatches aidlc-reviewer-agent; attach its findings")
     p.add("Project checks (build, tests, lint, CI)", "MANUAL", "paste the results; this script does not run them")
-    p.add("Human reviewer is not the author", "MANUAL", "rule R6")
+    base = a.base or aidlc_config.load().get("project", {}).get("default_branch", "main")
+    if aidlc_develop.review_source(a._repo, base, aidlc_config.load()) == "pull_request":
+        pr = re.search(r"(?i)\bPR\s*#?(\d+)|#(\d+)", a.scope or "")
+        p.run("Approved on the pull request by someone who did not write it", "aidlc-tier-review", "pr_review_check.py",
+              ["--base", base] + (["--pr", pr.group(1) or pr.group(2)] if pr else []))
+    else:
+        p.add("Human reviewer is not the author", "MANUAL",
+              "rule R6. `Reviewed by:` is typed text, which no script can verify; a team sets [review] source = \"pull_request\"")
 
 
 def launch_args(a):

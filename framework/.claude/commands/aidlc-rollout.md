@@ -11,7 +11,7 @@ Progressive rollout of `$ARGUMENTS`, as Operations. Where there is no traffic to
    (read-only first when the release adds a write and the project supports it). Then `/aidlc-smoke <preview port> <NNN> preview`. Green: the owner
    tries the changed views. Then G5.
 2. **main** (after G5 is approved): the owner asks for the merge; the merge is `git merge --ff-only <branch>` on
-   main, run when they ask, then they restart their instance. Then `/aidlc-smoke <port> <NNN> main`.
+   main, run when they ask (the guard asks them to confirm), then they restart their instance. Then `/aidlc-smoke <port> <NNN> main`.
 3. **image** (optional): the owner pushes a version tag; check the release workflow and its image scan passed.
 4. Between rings, show the signals from the plan and ask before going on. Red at any ring: stop, show the
    plan's rollback, and the owner runs it (`/aidlc-rollback`). Set rollout flags' state in `flags.md` as they widen.

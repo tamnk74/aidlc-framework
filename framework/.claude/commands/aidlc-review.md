@@ -13,4 +13,5 @@ Review `$ARGUMENTS` at its tier, with the `aidlc-tier-review` skill.
 4. Write `construction/reviews/T-nnn.md` from the record template with the checklist up to the tier, unticked, and
    fill the PR description from `.github/pull_request_template.md` (ticket, plan, model, tier).
 5. Hand it to a person who did not write the change (R6). Tick what they say they checked; record
-   `Reviewed by:` only on hearing it (R4). Then `tier_check.py ... --review` and `/aidlc-gate G3 <NNN> <T-nnn>`.
+   `Reviewed by:` only on hearing it (R4). Then `tier_check.py ... --review`; with `[review] source = "pull_request"` they also approve on
+   GitHub (`pr_review_check.py --pr <n>`). Then `/aidlc-gate G3 <NNN> <T-nnn>`.

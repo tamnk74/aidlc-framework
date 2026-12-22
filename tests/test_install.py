@@ -183,6 +183,146 @@ class Installer(unittest.TestCase):
         p = self.inst("install", self.proj, "--profile", "nope", check=False)
         self.assertNotEqual(p.returncode, 0)
 
+    # the guard hook
+    SETTINGS = ".claude/settings.json"
+
+    def guard_entries(self):
+        return [e for e in json.loads(self.read(self.SETTINGS)).get("hooks", {}).get("PreToolUse", []) if "aidlc_guard.py" in json.dumps(e)]
+
+    def test_the_guard_is_added_to_your_settings_once_works_as_registered_and_leaves_cleanly(self):
+        mine = {"permissions": {"allow": ["Bash(ls)"]}, "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "true"}]}]}}
+        self.write(self.SETTINGS, json.dumps(mine))
+        self.inst("install", self.proj)
+        self.inst("upgrade", self.proj)
+        self.assertEqual(len(self.guard_entries()), 1)
+        self.assertEqual(json.loads(self.read(self.SETTINGS))["permissions"], mine["permissions"])
+        self.assertIn("guard: active", self.inst("status", self.proj).stdout)
+        import re
+        entry = self.guard_entries()[0]
+        for tool, hit in (("Bash", True), ("Edit", True), ("Write", True), ("mcp__github__merge_pull_request", True), ("Read", False), ("TodoWrite", False)):
+            self.assertEqual(bool(re.search(entry["matcher"], tool)), hit, tool)
+
+        def hook():
+            return subprocess.run(["sh", "-c", entry["hooks"][0]["command"]], cwd=self.tmp, capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": self.proj},
+                                  input=json.dumps({"tool_name": "Bash", "tool_input": {"command": "git push"}, "cwd": self.proj}))
+        self.assertEqual(json.loads(hook().stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
+        os.remove(os.path.join(self.proj, ".claude/hooks/aidlc_guard.py"))
+        self.assertEqual((hook().returncode, hook().stdout), (0, ""), "a missing file must not block every tool call")
+        doctor = run([sys.executable, ".claude/skills/aidlc-workflow-status/scripts/aidlc_doctor.py", "--scope", "framework"], self.proj, check=False)
+        self.assertEqual(doctor.returncode, 1)
+        self.assertIn("nothing is guarded", doctor.stdout)
+        self.inst("uninstall", self.proj)
+        self.assertEqual(json.loads(self.read(self.SETTINGS)), mine)
+
+    def test_the_guard_arrives_with_an_upgrade_and_stays_out_when_you_take_it_out(self):
+        self.inst("install", self.proj)
+        m = json.loads(self.read(MANIFEST))                    # as a version before the guard left it
+        del m["guard"], m["files"][".claude/hooks/aidlc_guard.py"]
+        self.write(MANIFEST, json.dumps(m))
+        os.remove(os.path.join(self.proj, self.SETTINGS))
+        os.remove(os.path.join(self.proj, ".claude/hooks/aidlc_guard.py"))
+        self.assertIn("would add the guard", self.inst("upgrade", self.proj, "--dry-run").stdout)
+        self.assertFalse(self.exists(self.SETTINGS))
+        self.inst("upgrade", self.proj)
+        self.assertEqual(len(self.guard_entries()), 1)
+        self.write(self.SETTINGS, "{}")
+        self.assertIn("kept out", self.inst("upgrade", self.proj).stdout)
+        self.assertEqual(self.guard_entries(), [])
+        self.assertIn("guard: NOT active", self.inst("status", self.proj).stdout)
+        self.inst("upgrade", self.proj, "--restore")
+        self.assertEqual(len(self.guard_entries()), 1)
+
+    def test_settings_we_cannot_read_are_left_alone_and_said_so(self):
+        self.write(self.SETTINGS, "{ // mine\n}")
+        self.assertIn("the guard is NOT active", self.inst("install", self.proj).stdout)
+        self.assertEqual(self.read(self.SETTINGS), "{ // mine\n}")
+
+    def test_no_guard_leaves_settings_out(self):
+        self.assertIn("the guard is not active", self.inst("install", self.proj, "--no-guard").stdout)
+        self.inst("upgrade", self.proj)
+        self.assertFalse(self.exists(self.SETTINGS))
+
+    # what a team meets on day one, per stack
+    STACKS = {
+        "node": {"package.json": json.dumps({"name": "n", "scripts": {"build": "tsc", "test": "vitest run", "lint": "eslint ."}})},
+        "python": {"pyproject.toml": '[project]\nname = "p"\n[tool.ruff]\n'},
+        "go": {"go.mod": "module example.test/g\n"},
+        "rust": {"Cargo.toml": '[package]\nname = "r"\n'},
+        "maven": {"pom.xml": "<project/>\n"},
+    }
+
+    def project(self, stack):
+        self.proj = os.path.join(self.tmp, stack)
+        os.makedirs(self.proj)
+        for rel, text in self.STACKS[stack].items():
+            self.write(rel, text)
+        git = ["git", "-c", "user.name=T", "-c", "user.email=t@example.test"]
+        run(["git", "init", "-q", "-b", "main"], self.proj)
+        run(git + ["add", "-A"], self.proj)
+        run(git + ["commit", "-qm", "init"], self.proj)
+        self.inst("install", self.proj, "--ci")
+
+    def script(self, path, *args, check=True):
+        return run([sys.executable, f".claude/skills/{path}", *args], self.proj, check)
+
+    def test_every_step_of_the_installed_ci_workflow_passes_on_a_new_project(self):
+        import re
+        for stack in self.STACKS:
+            with self.subTest(stack=stack):
+                self.project(stack)
+                steps = re.findall(r"python3 (\.claude/skills/\S+\.py)([^\n]*)", self.read(".github/workflows/aidlc.yml"))
+                self.assertGreaterEqual(len(steps), 5)
+                for path, args in steps:
+                    args = args.replace("origin/${{ github.base_ref }}", "main").split()
+                    run([sys.executable, path, *args], self.proj)
+
+    def test_g4_has_a_baseline_to_run_on_a_new_project(self):
+        for stack, want in (("node", "npm run lint && npm test && npm run build"), ("python", "ruff check . && python3 -m pytest")):
+            with self.subTest(stack=stack):
+                self.project(stack)
+                self.assertIn(f'baseline = "{want}"', self.read("aidlc/config.toml"))
+                self.script("aidlc-workflow-status/scripts/aidlc_config.py", "new-feature", "demo", "--title", "Demo")
+                out = self.script("aidlc-release-assurance/scripts/assurance_run.py", "--root", "001", "--dry-run").stdout
+                self.assertIn(f"would run baseline: {want}", out)
+
+    def test_adopt_reports_empty_safety_rules_and_a_missing_baseline_as_to_do(self):
+        self.project("node")
+        scan = lambda: {r["item"]: r for r in json.loads(self.script("aidlc-adopt/scripts/adopt_scan.py", "--format", "json").stdout)["items"]}
+        self.assertEqual(scan()["safety rules"]["state"], "todo", "the scaffold has the headings, not the rules")
+        self.assertEqual(scan()["commands"]["state"], "check")
+        text = self.read(".claude/CLAUDE.md")
+        text = text.replace("## Forbidden\n", "## Forbidden\n\n- NEVER log a credential.\n")
+        self.write(".claude/CLAUDE.md", text)
+        self.assertEqual(scan()["safety rules"]["state"], "todo", "Mandated is still empty")
+        self.write(".claude/CLAUDE.md", text.replace("## Mandated\n", "## Mandated\n\n- ALWAYS validate input.\n"))
+        self.assertEqual(scan()["safety rules"]["state"], "check")
+        self.write("aidlc/config.toml", "\n".join(ln for ln in self.read("aidlc/config.toml").splitlines()
+                                                 if not ln.startswith(("baseline =", "test ="))))
+        self.assertIn("baseline", scan()["commands"]["detail"])
+        self.assertEqual(scan()["commands"]["state"], "todo")
+
+    def test_g3_reads_pull_requests_on_github_and_records_elsewhere(self):
+        for remote, want in (("git@github.com-me:o/r.git", "pull_request"), ("https://gitlab.example.test/o/r.git", "record"), ("", "record")):
+            with self.subTest(remote=remote):
+                proj = os.path.join(self.tmp, "r" + str(len(remote)))
+                os.makedirs(proj)
+                run(["git", "init", "-q", "-b", "main"], proj)
+                if remote:
+                    run(["git", "remote", "add", "origin", remote], proj)
+                self.inst("install", proj)
+                with open(os.path.join(proj, "aidlc/config.toml"), encoding="utf-8") as f:
+                    self.assertIn(f'[review]\nsource = "{want}"', f.read())
+
+    def test_every_documented_command_is_installed_and_the_doctor_notices_one_that_is_not(self):
+        self.project("node")
+        self.assertTrue(self.exists(".claude/commands/aidlc.md"))
+        doctor = "aidlc-workflow-status/scripts/aidlc_doctor.py"
+        self.script(doctor, "--scope", "framework")
+        os.remove(os.path.join(self.proj, ".claude/commands/aidlc.md"))
+        p = self.script(doctor, "--scope", "framework", check=False)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("docs/aidlc/COMMANDS.md tells people to type /aidlc,", p.stdout)
+
 
 class InstalledFramework(unittest.TestCase):
     """The framework's own suites, run from an installed copy (they expect a project around them)."""
@@ -235,6 +375,17 @@ class Generic(unittest.TestCase):
                 for i, ln in enumerate(text.splitlines(), 1):
                     if bad.search(ln):
                         hits.append(f"{os.path.relpath(p, PKG)}:{i}: {ln.strip()[:100]}")
+        self.assertEqual(hits, [], "\n".join(hits[:20]))
+
+    def test_no_instruction_or_template_assumes_the_first_products_tooling(self):
+        import re
+        bad = re.compile(r"\./init\.sh|\bgcp-|/gcp/|server/kube|\bcluster-(read|write)\b|`pnpm (start|e2e|test)")
+        hits = []
+        for d, _dirs, files in os.walk(os.path.join(PKG, "framework")):
+            for f in files:
+                if f.endswith(".md"):
+                    with open(os.path.join(d, f), encoding="utf-8") as fh:
+                        hits += [f"{f}:{i}: {ln.strip()[:100]}" for i, ln in enumerate(fh, 1) if bad.search(ln)]
         self.assertEqual(hits, [], "\n".join(hits[:20]))
 
 

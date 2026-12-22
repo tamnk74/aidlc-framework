@@ -7,7 +7,8 @@ Instruction files (default): .claude/CLAUDE.md, .claude/rules/*.md, aidlc/active
 For each backticked name and each line of a fenced command block it checks:
   a path (has a / or a file extension)          exists, or is a glob that matches a tracked file
   `<pm> <script>` (pnpm, npm run, yarn)           is a script in package.json
-  `--flag`                                        appears in package.json, init.sh, scripts/, a skill script or [instructions] flag_files
+  `--flag`                                        appears in package.json, init.sh, scripts/, a skill script, a
+                                                  [commands] entry of aidlc/config.toml or [instructions] flag_files
   <env_prefix>* name                              appears in the [instructions] source_roots (a `*` is a wildcard)
   camelCase symbol, UPPER_SNAKE error code        appears in the [instructions] source_roots (default: src)
   /command                                        is a file in .claude/commands/ or a skill
@@ -53,8 +54,9 @@ def grep_tree(repo, needle, roots, regex=False):
 
 
 class Repo:
-    def __init__(self, repo, ic=None):
+    def __init__(self, repo, ic=None, commands=None):
         self.repo = repo
+        self.command_flags = {w.split("=")[0] for c in (commands or {}).values() if isinstance(c, str) for w in c.split() if w.startswith("--")}
         ic = ic or {}
         self.roots = [x for x in (ic.get("source_roots") or ["src"]) if isinstance(x, str)]
         self.flag_files = [x for x in (ic.get("flag_files") or []) if isinstance(x, str)]
@@ -83,6 +85,8 @@ class Repo:
         return any(f == p or f.endswith("/" + p) or ("/" + p + "/") in ("/" + f) for f in self.files)
 
     def flag_exists(self, flag):
+        if flag in self.command_flags:  # a flag of the project's own configured command (pytest --cov)
+            return True
         roots = self.flag_files + ["package.json", "init.sh", "scripts", ".claude/skills"]
         return grep_tree(self.repo, flag, [r for r in roots if os.path.exists(os.path.join(self.repo, r))])
 
@@ -154,7 +158,7 @@ def main():
     repo = a.repo or cfg.get("_repo_root", ".")
     st = C.settings(cfg)
     ic = cfg.get("instructions", {}) if isinstance(cfg.get("instructions"), dict) else {}
-    R = Repo(repo, ic)
+    R = Repo(repo, ic, cfg.get("commands"))
     if not R.has_pkg:
         print("skipped: script and package checks (no package.json)")
     if not R.env_prefix:

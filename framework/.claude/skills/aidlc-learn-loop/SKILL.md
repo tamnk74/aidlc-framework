@@ -16,7 +16,7 @@ A fix stops one bug. A rule stops the class. The learn loop takes each escaped d
 
 ## 1. Classify the defect
 
-Each defect gets a `Defect class:`, a single word or kebab-case term that is the same every time: `logging`, `validation`, `gcp-scope`, `stale-ui`, `prod-guard`. Without a class, the loop cannot count recurrence. `results_tool.py defect --class <c> [--escaped]` writes it. For an existing defect, add the line by hand.
+Each defect gets a `Defect class:`, a single word or kebab-case term that is the same every time: `logging`, `validation`, `cloud-scope`, `stale-ui`, `prod-guard`. Without a class, the loop cannot count recurrence. `results_tool.py defect --class <c> [--escaped]` writes it. For an existing defect, add the line by hand.
 
 ## 2. Draft the rule
 

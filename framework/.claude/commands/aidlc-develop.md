@@ -12,7 +12,7 @@ Each step is also its own command; this one runs them in order and stops where a
 2. **Plan** (`/aidlc-plan`): the plan from the repo, checked; **stop until a person approves it** (R4).
 3. **Tests first** (`/aidlc-tests`): tests at the ticket's levels, named with the criterion IDs; red run recorded.
 4. **Build** (`/aidlc-build`): attended, or `aidlc-coder-agent` in a worktree for Tier 1-2 work; green run
-   recorded; `./init.sh`; small commits with `Task:` and model trailers; `batch_check.py` under the cap.
+   recorded; the baseline check; small commits with `Task:` and model trailers; `batch_check.py` under the cap.
 5. **Review** (`/aidlc-review`): tier, AI pre-review, mutation gate on Tier 3, the review record; **stop for a
    person who did not write the change** (R6).
 6. **Gate**: `/aidlc-develop-check <NNN> <T-nnn>`, then tell the person to type `/aidlc-gate G3 <NNN> <T-nnn>`.

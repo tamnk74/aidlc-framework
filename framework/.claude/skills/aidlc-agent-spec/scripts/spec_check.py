@@ -125,7 +125,7 @@ def main():
     if oq and not re.fullmatch(r"(?i)none\.?", oq.strip()):
         fails.append("open questions remain: an agent cannot build this without a conversation (resolve them, R10)")
     if body["Done when"] and not re.search(r"`[^`]+`", body["Done when"]):
-        fails.append("Done when names no command in backticks (`./init.sh`, `pnpm e2e`, ...)")
+        fails.append("Done when names no command in backticks (the project's baseline, e2e, ...)")
     print(f"{os.path.relpath(path)}: {len(listed)} file(s), {len(ops)} contract operation(s)")
     for x in fails:
         print("FAIL:", x)

@@ -10,14 +10,15 @@ This package installs the framework into any git project. It installs:
 
 - 61 skills,
 - 13 agents,
-- 61 slash commands,
-- standard-library Python checkers for each phase.
+- 62 slash commands,
+- standard-library Python checkers for each phase,
+- a guard hook that stops an agent from pushing, tagging, or writing an approval you did not confirm.
 
 It keeps them up to date without overwriting what you changed.
 
 ## Install
 
-You need Python 3.11+, git and Claude Code.
+You need Python 3.11+, git and Claude Code. A team on GitHub also needs the `gh` command line, signed in, so gate G3 can read reviews.
 
 ```bash
 git clone <this repo> ~/aidlc-framework
@@ -37,6 +38,7 @@ It then runs two checks: `aidlc_config.py validate` and the framework doctor. Bo
 | `--ci` | Adds `.github/workflows/aidlc.yml` (doctor, config, instruction check, learned rules on the PR diff, pipeline check) and a pull request template |
 | `--profile NAME` | Adds a profile's files over the core (see Profiles below); `install.py list` shows what is available |
 | `--name N` | The product name, if the folder name is not it |
+| `--no-guard` | Does not register the guard hook in `.claude/settings.json` |
 | `--no-scaffold` | Installs the framework files only; writes no project files |
 | `--force` | Replaces your own files where they clash with ours (otherwise they are kept and listed as `CONFLICT`) |
 
@@ -54,9 +56,10 @@ There are two kinds of files, and they are treated differently.
 
 | Kind | Examples | Owner |
 |---|---|---|
-| **Framework files** | `.claude/skills/{aidlc,design-hub}-*`, `.claude/agents/aidlc-*`, `.claude/commands/aidlc-*`, `docs/aidlc/{COMMANDS,README}.md` | The package. Each is recorded with a checksum in `aidlc/.framework-manifest.json`. |
+| **Framework files** | `.claude/skills/{aidlc,design-hub}-*`, `.claude/agents/aidlc-*`, `.claude/commands/aidlc-*`, `.claude/hooks/aidlc_guard.py`, `docs/aidlc/{COMMANDS,README}.md` | The package. Each is recorded with a checksum in `aidlc/.framework-manifest.json`. |
 | **Project files** | `aidlc/config.toml`, `aidlc/specs/`, `aidlc/knowledge/`, `docs/aidlc/risk-tiers.md` and the other records, the learned-rules library, `.github/` | You. They are written once, at install, and never touched again. |
 | **Managed block** | The part of `.claude/CLAUDE.md` between `<!-- aidlc-framework:begin -->` and `<!-- aidlc-framework:end -->` | The package. The rest of the file is yours. |
+| **Hook entry** | One `PreToolUse` entry in `.claude/settings.json` that loads the guard | The package. Your other settings are kept. |
 
 Commit all of them, including the manifest. Add `aidlc/config.local.toml` and `__pycache__/` to `.gitignore`; the installer does this for you.
 
@@ -89,7 +92,7 @@ python3 install.py uninstall /path/to/your/project [--keep-modified]
 
 - every framework file (with `--keep-modified`, the files you edited are kept),
 - their `.new` copies and bytecode caches,
-- the managed block in `CLAUDE.md`,
+- the managed block in `CLAUDE.md` and the guard's entry in `.claude/settings.json`,
 - the manifest.
 
 Your project files and specs stay.
@@ -129,4 +132,5 @@ To release, follow these steps:
 
 - **Claude Code only.** The skills, agents and commands are in Claude Code's `.claude/` layout.
 - **Some checks need configuring.** The smoke test, the docs-drift check and the log scan skip, with a note, until `aidlc/config.toml` tells them what to read. `/aidlc-adopt` lists them.
-- **One person.** The framework works when one person holds every role, but each gate is still asked for, one at a time.
+- **The guard is not a sandbox.** It reads the text of a command, so a script that pushes gets past it. Keep branch protection on the server.
+- **One person.** Set `[review] source = "record"`: nobody else can approve your pull request. The framework works when one person holds every role, but each gate is still asked for, one at a time.

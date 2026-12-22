@@ -6,7 +6,8 @@ Usage: assurance_run.py --root NNN [--base v1.2.0|main] [--rc HEAD] [--steps bas
 
 The RC must be checked out (HEAD is the RC) with no modified tracked files: the result is evidence about
 one commit. Steps are commands from aidlc/config.toml [commands]; `scans` is the security-scan command.
-Without --steps, the required ones run: baseline always; test_int, e2e and scans when [commands] defines
+Without --steps, the required ones run: baseline always ([commands] baseline, else lint, typecheck, test and
+build joined); test_int, e2e and scans when [commands] defines
 them (test_int and e2e only when the range touches the [release] integration_paths / e2e_paths prefixes,
 if those lists are set). A step with no command prints "skipped: <step>".
 --mutation runs mutation_check.py on every critical module the range touches, writes
@@ -43,7 +44,9 @@ def required(files, cfg=None):
 
 
 def command(cfg, step):
-    cmd = cfg.get("commands", {}).get(step)
+    cmd = D.baseline(cfg) if step == "baseline" else cfg.get("commands", {}).get(step)
+    if not cmd and step == "baseline":
+        sys.exit("no [commands] baseline or test in aidlc/config.toml: set the command every change must pass (/aidlc-adopt)")
     if not cmd:
         sys.exit(f"no [commands] {step} in aidlc/config.toml")
     return cmd

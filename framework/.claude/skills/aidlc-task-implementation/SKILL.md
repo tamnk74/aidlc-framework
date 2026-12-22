@@ -31,7 +31,7 @@ By the time a task reaches a developer, Inception and design have already decide
 - Do only what the task and its stories ask. Found extra work? Propose new task rows (with story/NFR links and estimates) instead of doing it.
 - Don't change requirements, architecture, or contracts to make the code easier. If a change is warranted, describe it, link the driving problem, and suggest an ADR or a requirements change; the architect or product owner decides.
 - Don't add dependencies, frameworks or patterns the architecture and ADRs didn't choose without flagging it.
-- Never commit, push, or merge unless the user asks. When they ask, end the commit message with one trailer line per task, `Task: NNN/T-003` (the feature number, since task IDs are per feature). `aidlc_status.py` uses it to flag a task still `todo` after its commit landed on the main branch. Never run destructive commands (dropping data, force-push, mass deletes) without explicit approval.
+- Never push (the guard refuses it; the person pushes). Never commit or merge unless the user asks. When they ask, end the commit message with one trailer line per task, `Task: NNN/T-003` (the feature number, since task IDs are per feature). `aidlc_status.py` uses it to flag a task still `todo` after its commit landed on the main branch. Never run destructive commands (dropping data, force-push, mass deletes) without explicit approval.
 
 ## When there is no repo or shell
 

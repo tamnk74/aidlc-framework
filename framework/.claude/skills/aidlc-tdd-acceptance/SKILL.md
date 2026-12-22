@@ -20,7 +20,7 @@ Acceptance criteria are the validated definition of "done" for a story. Turning 
 4. **Red.** Write the tests at the level the ticket names for each criterion (`unit`, `int`, `contract`, `e2e`: a criterion that crosses an external API, a database or a state file gets more than a unit test). Run them and confirm they fail for the right reason (missing behavior, not a typo or import error). In a ticketed task, record that run before writing any implementation; it refuses to record a run that passes:
    ```bash
    python3 .claude/skills/aidlc-tdd-acceptance/scripts/test_first.py record-red --root NNN --ticket T-003 -- \
-     pnpm exec vitest run --project unit src/server/kube/example.test.ts
+     <the command that runs only the new tests>
    ```
 5. **Green.** Write the minimum code to pass, one test at a time where practical. Don't build behavior no test or criterion asks for. Record the passing run with `test_first.py record-green` and the same command.
 6. **Refactor** with tests green: remove duplication, clarify names, keep layers clean. Run the full relevant suite.

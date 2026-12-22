@@ -8,16 +8,16 @@ Usage:
 FAIL: no ticket file or no Status line; a required section (Acceptance criteria, Data touched, Files,
       Risk tier, Flag, Rollback) missing or empty; T-nnn not in construction/tasks.md; a criterion that
       is not in inception/user-stories.md, or whose text differs from it; a level other than unit, int,
-      contract or e2e; a data class not in the list; secret-values on a ticket below Tier 3; a gcp-write
+      contract or e2e; a data class not in the list; secret-values on a ticket below Tier 3; a cloud-write
       (a write to an external cloud service) whose Data text matches none of the regexes in
-      `[develop] allowed_cloud_writes` of aidlc/config.toml (default: none, so every gcp-write needs the
+      `[develop] allowed_cloud_writes` of aidlc/config.toml (default: none, so every cloud-write needs the
       owner's decision first); a declared tier lower than the
       highest tier of its files; no `Flag:` line, or `none` without a reason; a `change` file that does
       not exist, a `create` file that already does.
       --all: a criterion of a task's stories that no ticket covers.
       --entry (Develop entry criteria): G2 not approved for the ticket's unit; Status is not Ready;
       no spec for the unit.
-WARN: a criterion not in Given/When/Then form; a cluster-write, gcp-write or local-state criterion tested
+WARN: a criterion not in Given/When/Then form; a platform-write, cloud-write or local-state criterion tested
       only at unit level; a file not in the unit's spec; a task estimated L or XL (slice it thinner);
       a local-state write whose rollback does not mention the state file (the file name pattern is
       `[develop] state_file_pattern`; without it the rollback is only checked for "state file" or ".json").
@@ -29,8 +29,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import aidlc_config, aidlc_specs as S, aidlc_develop as D  # shared readers
 
 SECTIONS = ("Acceptance criteria", "Data touched", "Files", "Risk tier", "Flag", "Rollback")
-CLASSES = ("none", "local-state", "cluster-read", "cluster-write", "secret-metadata", "secret-values", "gcp-read", "gcp-write")
-BOUNDARY = ("cluster-write", "gcp-write", "local-state", "cluster-read", "gcp-read")
+CLASSES = ("none", "local-state", "platform-read", "platform-write", "secret-metadata", "secret-values", "cloud-read", "cloud-write")
+BOUNDARY = ("platform-write", "cloud-write", "local-state", "platform-read", "cloud-read")
+LEGACY = {"cluster-read": "platform-read", "cluster-write": "platform-write", "gcp-read": "cloud-read", "gcp-write": "cloud-write"}  # names before 0.2
 
 
 def norm(s):
@@ -60,6 +61,8 @@ def check_one(F, tid, repo, entry, fails, warns, cfg=None):
     known = {ac: txt for d in stories.values() for ac, txt in d["acs"].items()}
     if not t["criteria"]:
         fails.append(f"{tid}: the Acceptance criteria table has no US-n.m rows")
+    for d in t["data"]:
+        d["class"] = LEGACY.get(d["class"], d["class"])
     classes = {d["class"] for d in t["data"]}
     dev = (cfg or {}).get("develop", {}) or {}
     allowed_writes = dev.get("allowed_cloud_writes", []) or []
@@ -83,7 +86,7 @@ def check_one(F, tid, repo, entry, fails, warns, cfg=None):
     for d in t["data"]:
         if d["class"] not in CLASSES:
             fails.append(f"{tid}: data class '{d['class']}' is not one of {', '.join(CLASSES)}")
-        if d["class"] == "gcp-write" and not any(re.search(rx, d["data"], re.I) for rx in allowed_writes):
+        if d["class"] == "cloud-write" and not any(re.search(rx, d["data"], re.I) for rx in allowed_writes):
             fails.append(f"{tid}: '{d['data']}' is a cloud-service write that is not in [develop] allowed_cloud_writes;"
                          " it needs the owner's explicit decision before a ticket (Forbidden)")
     if "local-state" in classes and any(d["access"] == "write" for d in t["data"] if d["class"] == "local-state") \

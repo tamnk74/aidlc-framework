@@ -1,0 +1,335 @@
+#!/usr/bin/env python3
+"""AI-DLC guard: a Claude Code PreToolUse hook that holds rules R4, R6 and R9 when the instructions are not enough.
+
+Claude Code runs it before each tool call (registered in .claude/settings.json) with the call as JSON on stdin.
+It answers "deny" (the call is refused, in every permission mode), "ask" (the person sees a prompt and decides) or
+nothing (the normal permission flow goes on). It never answers "allow".
+
+  push   git push; merging or approving a pull request (gh, glab, their APIs, MCP tools)     deny
+  tag    creating, moving or deleting a git tag; publishing a release                        deny
+  merge  git merge into the default branch, or moving that branch by hand                    ask
+  gates  writing the gate log with Edit or Write: the prompt shows the row                   ask
+         writing it any other way (shell, script)                                            deny
+  guard  changing this file or Claude Code's settings files                                  ask (by shell: deny)
+
+A sub-agent never gets a prompt: what asks in the main session is denied there. So is it in the bypassPermissions and
+dontAsk modes, where a prompt is not certain to reach a person.
+`[guard]` in aidlc/config.toml sets push, tag or merge to "ask" or "deny"; nothing turns a rule off there.
+
+What it is not: a sandbox. It reads the command text, so a script that pushes, or a file name hidden in a variable, gets
+past it. Branch protection on the server is the control that cannot be talked around; keep it on.
+Standard library only; works on any Python 3.
+"""
+import json, os, re, shlex, subprocess, sys
+
+DEFAULTS = {"push": "deny", "tag": "deny", "merge": "ask"}
+NO_PROMPT = ("bypassPermissions", "dontAsk")
+OWN_FILES = (".claude/hooks/aidlc_guard.py", ".claude/settings.json", ".claude/settings.local.json")
+WRAPPERS = {"sudo", "env", "command", "nohup", "time", "exec", "xargs", "timeout", "nice", "builtin", "stdbuf", "then", "do", "else",
+            "if", "elif", "while", "until", "!", "{"}
+SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
+INTERPRETERS = re.compile(r"^(python[\d.]*|node|ruby|perl|php|deno|bun)$")
+READERS = {"cat", "head", "tail", "less", "more", "grep", "egrep", "rg", "wc", "ls", "stat", "diff", "cmp", "file", "test", "[", "sort",
+           "uniq", "cut", "awk", "jq", "bat", "echo", "printf", "cd", "md5sum", "sha256sum", "shasum"}
+GIT_READERS = {"log", "diff", "show", "blame", "status", "grep", "add", "commit", "ls-files"}
+GIT_VALUE_OPTS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
+API_WRITE = re.compile(r"/pulls/\d+/(merge|reviews)|/merges\b|/git/refs|/releases\b|/merge_requests/\d+/(merge|approve)|mergePullRequest|addPullRequestReview")
+MCP_REMOTE = re.compile(r"(merge_pull_request|merge_merge_request|push_files|approve_merge_request|enable_auto_merge)$")
+SEPARATORS = set(";&|()\n")
+
+
+class Finding(Exception):
+    def __init__(self, rule, why, decision=None):
+        super().__init__(why)
+        self.rule, self.why, self.decision = rule, why, decision
+
+
+# --- project facts ------------------------------------------------------------------------------------------------
+def project(cwd):
+    """{gate_log, specs, branch, guard}: from aidlc/config.toml above cwd or in the project folder, else the defaults."""
+    out = {"gate_log": "gates.md", "specs": "aidlc/specs", "branch": "main", "guard": dict(DEFAULTS)}
+    try:
+        import tomllib
+    except ImportError:
+        return out
+    d, seen = os.path.abspath(cwd or "."), []
+    while d not in seen:
+        seen.append(d)
+        d = os.path.dirname(d)
+    for d in seen + [os.environ.get("CLAUDE_PROJECT_DIR", "")]:
+        path = os.path.join(d, "aidlc", "config.toml") if d else ""
+        if path and os.path.isfile(path):
+            try:
+                with open(path, "rb") as f:
+                    c = tomllib.load(f)
+            except (OSError, ValueError):
+                return out
+            specs, proj, guard = (c.get(k) if isinstance(c.get(k), dict) else {} for k in ("specs", "project", "guard"))
+            out["gate_log"] = str(specs.get("gate_log") or out["gate_log"])
+            out["specs"] = str(specs.get("root") or out["specs"]).strip("/")
+            out["branch"] = str(proj.get("default_branch") or out["branch"])
+            out["guard"].update({k: v for k, v in guard.items() if k in DEFAULTS and v in ("ask", "deny")})
+            return out
+    return out
+
+
+def current_branch(where):
+    try:
+        p = subprocess.run(["git", "-C", where, "symbolic-ref", "--short", "-q", "HEAD"], capture_output=True, text=True, timeout=5)
+        return p.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def protected(path, cwd, P):
+    """'gates' for a gate log, 'guard' for this hook and the settings that load it, else ''."""
+    path = path.replace("\\", "/").strip("'\"")
+    if not path:
+        return ""
+    unknown = bool(re.search(r"[$*?`]", path))   # a variable or a glob: only the name can be judged
+    full = os.path.normpath(os.path.join(cwd, os.path.expanduser(path))).replace("\\", "/")
+    for p in {full, os.path.realpath(full).replace("\\", "/")}:
+        low = p.lower()
+        if os.path.basename(low) == P["gate_log"].lower() and (unknown or f"/{P['specs'].lower()}/" in low):
+            return "gates"
+        if any(low.endswith("/" + f) for f in OWN_FILES) and not low.startswith(os.path.expanduser("~/.claude/").lower()):
+            return "guard"
+    return ""
+
+
+# --- shell commands -----------------------------------------------------------------------------------------------
+HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)(\w+)\1([^\n]*)\n(.*?)(?:\n[ \t]*\2(?=\s|\)|$)|\Z)", re.S)
+
+
+def split(command):
+    """Simple commands of a shell line, each a list of words. Separators inside quotes do not split."""
+    lex = shlex.shlex(command.replace("\\\n", " "), posix=True, punctuation_chars=";&|()<>\n")
+    lex.whitespace, lex.commenters, lex.whitespace_split = " \t\r", "", True
+    out, now = [], []
+    for w in lex:
+        if w and set(w) <= SEPARATORS:
+            out.append(now)
+            now = []
+        else:
+            now.append(w)
+    return [c for c in out + [now] if c]
+
+
+def strip_wrappers(words):
+    words = list(words)
+    while words:
+        w = words[0]
+        if re.match(r"^\w+=", w) or os.path.basename(w) in WRAPPERS:
+            words.pop(0)
+            wrapped, option = os.path.basename(w) in WRAPPERS, False
+            while wrapped and words and (words[0].startswith("-") or re.match(r"^\d+[smhd]?$", words[0])):
+                option = words.pop(0).startswith("-")
+            if option:                                # it may take a value (env -u NAME git ...): go on to the program
+                at = [k for k, x in enumerate(words) if os.path.basename(x) in SHELLS | {"git", "gh", "glab"}]
+                words = words[at[0]:] if at else words
+        else:
+            break
+    return words
+
+
+def check_git(words, st, P):
+    """words after `git`. Tracks a branch switch, so `git checkout main && git merge x` is read right."""
+    where, i = st["cwd"], 0
+    while i < len(words) and words[i].startswith("-"):
+        if words[i] == "-c" and i + 1 < len(words) and re.match(r"(?i)alias\..*\b(push|merge|tag)\b", words[i + 1]):
+            raise Finding("push", "a git alias made on the command line hides a push, merge or tag")
+        if words[i] == "-C" and i + 1 < len(words):
+            where = os.path.join(where, words[i + 1])
+        i += 2 if words[i] in GIT_VALUE_OPTS else 1
+    sub, args = (words[i], words[i + 1:]) if i < len(words) else ("", [])
+    names = [a for a in args if not a.startswith("-")]
+    if sub in ("push", "send-pack") or (sub in ("subtree", "lfs") and names[:1] == ["push"]):
+        raise Finding("push", "`git push` sends work to the shared repository")
+    if sub == "tag":
+        listing = not args or any(re.match(r"^(-l|--list|-n\d*|--contains|--no-contains|--merged|--no-merged|--points-at|--sort|-v|--verify|--format)", a) for a in args)
+        if not listing or any(a in ("-d", "--delete", "-f", "--force", "-a", "-s", "-m") for a in args):
+            raise Finding("tag", "a version tag is a release, and people release")
+    on = st["branch"] or current_branch(where)
+    main = P["branch"]
+    if sub in ("checkout", "switch") and "--" not in args:
+        made = next((args[k + 1] for k, a in enumerate(args[:-1]) if a in ("-b", "-B", "-c", "-C", "--create")), None)
+        st["branch"] = made or (names[0] if names and not (len(names) > 1) else st["branch"])
+        if any(a in ("-B", "-C") for a in args) and made == main:
+            raise Finding("merge", f"it resets {main} to another commit")
+    if sub == "merge" and on == main and not any(a in ("--abort", "--quit") for a in args):
+        raise Finding("merge", f"it merges into {main}, which is a release step (R9)")
+    if sub == "branch" and main in names and any(re.match(r"^(-[a-zA-Z]*[fMDmd]|--force|--delete|--move)$", a) for a in args):
+        raise Finding("merge", f"it moves or deletes {main}")
+    if sub == "update-ref" and f"refs/heads/{main}" in names:
+        raise Finding("merge", f"it moves {main} by hand")
+    if sub == "fetch" and any(re.search(rf":(refs/heads/)?{re.escape(main)}$", a) for a in names) and names[0] == ".":
+        raise Finding("merge", f"it moves {main} by hand")
+    return sub
+
+
+def check_forge(tool, args):
+    """gh and glab: merging, approving, releasing."""
+    names = [a for a in args if not a.startswith("-")]
+    head = names[:2]
+    if head in (["pr", "merge"], ["mr", "merge"], ["mr", "accept"]):
+        raise Finding("push", "merging a pull request is the person's step after G3 (R9)")
+    if head == ["mr", "approve"] or (head == ["pr", "review"] and any(a in ("--approve", "-a") for a in args)):
+        raise Finding("push", "an agent never approves a change (R6)")
+    if head[:1] == ["release"] and head[1:] and head[1] not in ("list", "view", "download"):
+        raise Finding("tag", "publishing a release is the person's step (R9)")
+    if head[:1] == ["api"] and API_WRITE.search(" ".join(args)):
+        wants = [args[k + 1].upper() for k, a in enumerate(args[:-1]) if a in ("-X", "--method")] + \
+                [a.split("=", 1)[1].upper() for a in args if a.startswith("--method=")]
+        writes = any(m != "GET" for m in wants) if wants else any(re.match(r"^(-f|-F|--field|--raw-field|--input)", a) for a in args)
+        if writes:
+            raise Finding("push", f"this {tool} api call merges, approves, releases or moves a branch")
+
+
+def check_shell(command, cwd, P, depth=0, st=None):
+    if depth > 4:
+        return
+    st = st or {"cwd": cwd, "branch": ""}
+    # here-documents: text for a file is only text; text for a shell or an interpreter is code
+    for m in HEREDOC.finditer(command):
+        line = command[:m.start()].split("\n")[-1]
+        runs = [os.path.basename(w[0]) for w in map(strip_wrappers, safe_split(line)) if w]
+        if any(r in SHELLS for r in runs):
+            check_shell(m.group(4), cwd, P, depth + 1, st)
+        elif any(INTERPRETERS.match(r) for r in runs):
+            check_code(m.group(4), P)
+    command = HEREDOC.sub(lambda m: m.group(3) + "\n", command)
+    for words in split(command):
+        for w in words:                               # $(...) and `...`, also inside double quotes
+            for inner in re.findall(r"\$\((.+)\)", w, re.S) + re.findall(r"`([^`]+)`", w):
+                check_shell(inner, st["cwd"], P, depth + 1, st)
+        words = strip_wrappers(words)
+        targets = [words[k + 1] for k, w in enumerate(words[:-1]) if re.fullmatch(r">{1,2}[|&]?|&>{1,2}", w)]
+        for t in targets:
+            kind = protected(t, st["cwd"], P)
+            if kind:
+                raise shell_write(kind)
+        if not words:
+            continue
+        prog, args = os.path.basename(words[0]), words[1:]
+        sub = ""
+        if prog == "cd" and args:
+            st["cwd"] = os.path.normpath(os.path.join(st["cwd"], os.path.expanduser(args[0])))
+        elif prog == "git":
+            sub = check_git(args, st, P)
+        elif prog in ("gh", "glab"):
+            check_forge(prog, args)
+        elif prog == "eval":
+            check_shell(" ".join(args), st["cwd"], P, depth + 1, st)
+        elif prog in SHELLS:
+            for k, a in enumerate(args[:-1]):
+                if re.match(r"^-[a-z]*c$", a):
+                    check_shell(args[k + 1], st["cwd"], P, depth + 1, st)
+        elif INTERPRETERS.match(prog):
+            for k, a in enumerate(args[:-1]):
+                if a in ("-c", "-e", "--eval") or (prog == "perl" and a.startswith("-") and "e" in a):
+                    check_code(args[k + 1], P)
+        reads = (prog in READERS or (prog == "git" and sub in GIT_READERS)
+                 or (prog == "sed" and not any(re.match(r"^(-[a-zA-Z]*i|--in-place)", a) for a in args))
+                 or (prog == "find" and not any(a in ("-delete", "-exec", "-execdir", "-ok") for a in args)))
+        if reads:
+            continue
+        for k, a in enumerate(args):
+            if prog in ("cp", "rsync", "install") and k < len(args) - 1:
+                continue                              # copying from it reads it; only the last word is written
+            kind = protected(a.split("=", 1)[-1], st["cwd"], P)
+            if kind and not (INTERPRETERS.match(prog) and kind == "guard"):   # running the guard's own file is fine
+                raise shell_write(kind)
+
+
+def safe_split(line):
+    try:
+        return split(line)
+    except ValueError:
+        return [line.split()]
+
+
+def check_code(text, P):
+    """Inline code: judged by what it names, since it cannot be parsed here."""
+    if re.search(rf"(?<![\w-]){re.escape(P['gate_log'])}(?!\w)", text):
+        raise shell_write("gates")
+    if "aidlc_guard.py" in text or re.search(r"\.claude/settings(\.local)?\.json", text):
+        raise shell_write("guard")
+    if re.search(r"\bgit\b[\"',\s\]\[]+push\b", text):
+        raise Finding("push", "the inline code runs `git push`")
+
+
+def shell_write(kind):
+    if kind == "gates":
+        return Finding("gates", "the gate log is written only with the Edit tool, so the person sees the row and approves it (R4). "
+                                "To read it, use Read or cat", "deny")
+    return Finding("guard", "the guard and Claude Code's settings are changed only with the Edit tool, so the person sees the change", "deny")
+
+
+# --- edits --------------------------------------------------------------------------------------------------------
+def check_edit(tool_input, cwd, P):
+    path = str(tool_input.get("file_path") or tool_input.get("notebook_path") or "")
+    kind = protected(path, cwd, P)
+    if kind == "guard":
+        raise Finding("guard", f"it changes {os.path.basename(path)}, which holds or loads the AI-DLC guard. Allow it only if you asked for this", "ask")
+    if kind != "gates":
+        return
+    try:
+        with open(os.path.join(cwd, path), encoding="utf-8") as f:
+            before = f.read()
+    except OSError:
+        before = ""
+    edits = tool_input.get("edits") if isinstance(tool_input.get("edits"), list) else [tool_input]
+    new = "\n".join(str(e.get("content", e.get("new_string", ""))) for e in edits if isinstance(e, dict))
+    old = before if "content" in tool_input else "\n".join(str(e.get("old_string", "")) for e in edits if isinstance(e, dict))
+    rows = lambda t: [ln.strip() for ln in t.splitlines() if re.match(r"\s*\|\s*G[1-5]\b", ln)]
+    added, gone = [r for r in rows(new) if r not in rows(old)], [r for r in rows(old) if r not in rows(new)]
+    what = (["records: " + r for r in added] + ["REMOVES OR REWRITES: " + r for r in gone]) or ["changes the gate log, no decision row"]
+    raise Finding("gates", "it " + "; ".join(what) + ". Allow it only if the person named there said so (R4)", "ask")
+
+
+# --- decision -----------------------------------------------------------------------------------------------------
+def judge(call):
+    """(decision, reason) or None."""
+    tool, ti, cwd = call.get("tool_name", ""), call.get("tool_input") or {}, call.get("cwd") or os.getcwd()
+    P = project(cwd)
+    try:
+        if tool in ("Bash", "PowerShell"):
+            check_shell(str(ti.get("command", "")), cwd, P)
+        elif tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+            check_edit(ti, cwd, P)
+        elif tool.startswith("mcp__") and MCP_REMOTE.search(tool):
+            raise Finding("push", "it pushes, merges or approves on the shared repository")
+        return None
+    except Finding as f:
+        decision = f.decision or P["guard"].get(f.rule, "deny")
+        why = f"AI-DLC guard: {f.why}."
+        if decision == "ask" and call.get("agent_id"):
+            return "deny", why + " A sub-agent never does this: return your work and let the main session ask the person."
+        if decision == "ask" and call.get("permission_mode") in NO_PROMPT:
+            return "deny", why + f" It needs a person's yes, and {call['permission_mode']} mode may not show the prompt: the person switches mode, or does it."
+        if decision == "deny":
+            why += " Do not look for another way: tell the person what is ready and let them do it."
+        return decision, why
+
+
+def crude(raw):
+    """When the call cannot be parsed: refuse what plainly names a guarded action, let the rest through."""
+    return bool(re.search(r"\bgit\b[^\n;|&]*\bpush\b|\bg(h|lab)\b[^\n;|&]*\b(merge|approve)\b|\bgates\.md\b|aidlc_guard\.py", raw))
+
+
+def main():
+    raw = sys.stdin.read()
+    try:
+        got = judge(json.loads(raw))
+    except Exception as e:  # never let a bug in the guard decide in silence
+        if crude(raw):
+            got = "deny", f"AI-DLC guard: it could not read this command ({type(e).__name__}) and it names a guarded action. Write it more simply."
+        else:
+            print(f"aidlc_guard: could not check this call ({type(e).__name__}: {e}); not blocked", file=sys.stderr)
+            sys.exit(1)
+    if got:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": got[0], "permissionDecisionReason": got[1]}}))
+
+
+if __name__ == "__main__":
+    main()

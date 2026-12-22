@@ -21,7 +21,7 @@ Finishing a task is more than stopping coding. The trail that makes AI-DLC work 
    python3 .claude/skills/aidlc-delivery-report/scripts/bolt_report.py aidlc/specs/NNN-slug/construction/tasks.md --set T-003 done --note "PR #42"
    ```
    (`--set` accepts todo, in-progress, done, blocked.)
-3. **Draft the commit message and PR description** from `references/pr-template.md`, using real facts: what changed and why, the task, stories and criteria delivered (`US-001.1, US-001.2`), how it was tested (commands and results), deviations from the spec, risks and rollback. Commit messages follow the repo's own convention (see `CLAUDE.md`; in ShopLite a short imperative sentence) with a `Refs: T-003, US-001` footer. Only create commits, push, or open a PR if the user asks; otherwise present the text for them to use.
+3. **Draft the commit message and PR description** from `references/pr-template.md`, using real facts: what changed and why, the task, stories and criteria delivered (`US-001.1, US-001.2`), how it was tested (commands and results), deviations from the spec, risks and rollback. Commit messages follow the repo's own convention (see `CLAUDE.md`) with a `Refs: T-003, US-001` footer. Only create commits, push, or open a PR if the user asks; otherwise present the text for them to use.
 4. **Record deviations and discoveries.** Deviations from requirements, contract, or ADRs go in the PR and, if they change a decision, as an ADR proposal (aidlc-adr-records). New work found while implementing becomes proposed task rows with story/NFR links and estimates; don't add them to the plan without the user's agreement.
 5. **Report bolt progress** when asked, or after finishing a task:
    ```bash

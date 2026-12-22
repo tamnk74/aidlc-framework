@@ -36,7 +36,7 @@ any code, a risk-tiered pull request with tests of every criterion, and merged c
 5. **Review at the tier.** `/aidlc-review 003 T-004`: the tier from the paths, Claude's pre-review
    (diff guard and the fresh-context reviewer), the mutation gate on Tier 3 guards, then the review record
    **you** fill in. A Tier 3 file is read line by line. You may review what the agent wrote; not what you
-   wrote by hand.
+   wrote by hand. On a team (`[review] source = "pull_request"`), someone else also approves the pull request on GitHub.
 6. **G3.** `/aidlc-develop-check 003 T-004`, then `/aidlc-gate G3 003 T-004`. After G3, the delivery
    report; the merge happens when you ask for it.
 
