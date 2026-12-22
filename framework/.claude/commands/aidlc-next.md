@@ -16,4 +16,4 @@ whole cycle: Analyze → G1 → Ideate → G2 → Develop (G3 per change) → La
 4. Unless the arguments contain `go`, wait for the user to agree. Then adopt the persona
    (`.claude/agents/aidlc-<role>-agent.md` and `aidlc/knowledge/roles/<role>.md`) and run the skill.
 5. Stop at the end of that one step. Report what was written, the questions still open with their owner,
-   and the next command. Don't chain into the next step, and never record a gate.
+   and the next command. Don't chain into the next step (`/aidlc-run <NNN>` does that), and never record a gate.

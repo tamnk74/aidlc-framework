@@ -4,7 +4,7 @@
 
 ## AI-DLC record
 
-- Feature: `aidlc/specs/NNN-slug/` <!-- or the lane: small change, bug fix (DEF-nnnn), spike -->
+- Feature: `aidlc/specs/NNN-slug/` <!-- or the lane: small change (its `change.md`), bug fix (DEF-nnnn), spike -->
 - Tasks and criteria: <!-- e.g. 001/T-003 → 001/US-002.1, 001/US-002.2 -->
 - Ticket and plan: <!-- construction/tickets/T-003.md, construction/plans/T-003.md (Approved by: <name> on <date>) -->
 - Risk tier: <!-- from tier_check.py: 1, 2 or 3; Tier 3 lists its files and the mutation score -->

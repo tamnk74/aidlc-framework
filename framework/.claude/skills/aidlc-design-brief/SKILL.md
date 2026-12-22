@@ -24,6 +24,8 @@ platforms and breakpoints, design system, fidelity and purpose, scope (which uni
 accessibility target, data realism, risky flows, the primary action per key screen. Number the
 questions, offer options with a `(suggested)` default, and offer "use defaults". Wait for answers.
 
+In a run (`/aidlc-run`), these questions belong to the `decisions` round (framework section 3, Runs).
+
 ## Stage 2: Write the brief
 
 Write `aidlc/specs/NNN-slug/design/design-brief.md` from `references/brief-template.md`, starting with

@@ -106,8 +106,10 @@ def main():
             for m in re.finditer(r"(\d{3})/(T-\d+)", line):
                 on_main.setdefault(f"{m.group(1)}/{m.group(2)}", c["date"])
     cycle = []
-    for path in glob.glob(os.path.join(root, "*", "construction", "tickets", "T-*.md")):
-        key = f"{os.path.basename(os.path.dirname(os.path.dirname(os.path.dirname(path))))[:3]}/{os.path.basename(path)[:-3]}"
+    pages = [(p, f"{os.path.basename(os.path.dirname(p))[:3]}/{D.FAST_TASK}") for p in glob.glob(os.path.join(root, "*", "change.md"))]
+    tickets = [(p, f"{os.path.basename(os.path.dirname(os.path.dirname(os.path.dirname(p))))[:3]}/{os.path.basename(p)[:-3]}")
+               for p in glob.glob(os.path.join(root, "*", "construction", "tickets", "T-*.md"))]
+    for path, key in tickets + pages:               # a fast-lane page is a ticket too
         added = D.git(repo, "log", "--diff-filter=A", "--format=%aI", "--", os.path.relpath(path, repo)).split()
         if added and key in on_main:
             cycle.append((on_main[key] - day(added[-1])).days)

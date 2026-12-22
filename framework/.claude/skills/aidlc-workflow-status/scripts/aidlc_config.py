@@ -9,7 +9,7 @@ Usage:
   aidlc_config.py get specs.root            # one value (lists and tables print as JSON)
   aidlc_config.py validate                  # check the config and that the folders it names exist
   aidlc_config.py init [--name NAME] [--specs-root aidlc/specs]   # scaffold config and specs folders
-  aidlc_config.py new-feature SLUG [--title "Title"]              # next numbered feature folder
+  aidlc_config.py new-feature SLUG [--title "Title"] [--lane fast]  # next numbered feature folder
 
 Lookup order (later wins): built-in defaults, `aidlc/config.toml`, `aidlc/config.local.toml`
 (personal, git-ignored), environment variables:
@@ -228,7 +228,7 @@ branch = "main"
 # release_approver = ""
 '''
 
-FEATURE_README_ROW = "| [{nnn}]({folder}/) | {title} | feature | Phase 1 Analyze | none | not created yet |\n"
+FEATURE_README_ROW = "| [{nnn}]({folder}/) | {title} | {lane} | {phase} | none | not created yet |\n"
 
 
 def cmd_init(a):
@@ -269,20 +269,29 @@ def cmd_new_feature(a):
     nnn = f"{max(nums, default=0) + 1:03d}"
     folder = cfg["specs"]["feature_pattern"].format(nnn=nnn, slug=slug)
     path = os.path.join(sr, folder)
-    for sub in ("inception", "design", "construction", "qa", "operations"):
+    fast = a.lane == "fast"
+    subs = ("construction",) if fast else ("inception", "design", "construction", "qa", "operations")
+    for sub in subs:
         os.makedirs(os.path.join(path, sub))
+    if fast:
+        here = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(here, "..", "..", "aidlc-fast-lane", "references", "change-template.md"), encoding="utf-8") as f:
+            page = f.read()
+        with open(os.path.join(path, "change.md"), "w", encoding="utf-8") as f:
+            f.write(page.replace("<what the user can do when this is merged>", a.title or "<what the user can do when this is merged>"))
     open(os.path.join(path, cfg["specs"]["gate_log"]), "w").write(
         f"# Gate log ({folder})\n\n| Gate | Date | Decision | Approver | Scope | Evidence | Notes |\n|---|---|---|---|---|---|---|\n")
     readme = os.path.join(sr, "README.md")
     if os.path.exists(readme):
         t = open(readme).read()
-        row = FEATURE_README_ROW.format(nnn=nnn, folder=folder, title=a.title or slug)
+        row = FEATURE_README_ROW.format(nnn=nnn, folder=folder, title=a.title or slug,
+                                        lane="small change" if fast else "feature", phase="change.md" if fast else "Phase 1 Analyze")
         m = re.search(r"(?m)^\|---.*\n(?:\|.*\n)*", t[t.find("## Features"):]) if "## Features" in t else None
         if m:
             i = t.find("## Features") + m.end()
             t = t[:i] + row + t[i:]
             open(readme, "w").write(t)
-    print(f"created {os.path.relpath(path, cfg['_repo_root'])}/ (inception, design, construction, qa, operations, {cfg['specs']['gate_log']})")
+    print(f"created {os.path.relpath(path, cfg['_repo_root'])}/ ({', '.join(subs)}, {cfg['specs']['gate_log']}{', change.md' if fast else ''})")
 
 
 def main():
@@ -292,7 +301,7 @@ def main():
     g = sp.add_parser("get"); g.add_argument("key")
     sp.add_parser("validate")
     i = sp.add_parser("init"); i.add_argument("--name"); i.add_argument("--specs-root", default="aidlc/specs")
-    n = sp.add_parser("new-feature"); n.add_argument("slug"); n.add_argument("--title")
+    n = sp.add_parser("new-feature"); n.add_argument("slug"); n.add_argument("--title"); n.add_argument("--lane", choices=["feature", "fast"], default="feature")
     a = ap.parse_args()
     if a.cmd == "init":
         return cmd_init(a)

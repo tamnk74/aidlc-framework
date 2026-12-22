@@ -48,6 +48,8 @@ roles' perspectives and a fresh-context analyst), and ask its blocking questions
 
 **Stop after asking.** Do not draft anything until the user responds. This pause is the central discipline of AI-DLC: the human validation is what makes the later artifacts trustworthy.
 
+In a run (`/aidlc-run`), this is the `questions` round, merged with the question sweep; the validation of stage 3 waits for the `review` round, and stories are drafted before it (framework section 3, Runs).
+
 ## Stage 3: Draft requirements, then validate
 
 Once answers arrive, write the requirements using the template in `references/templates.md`. Key points:

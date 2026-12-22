@@ -11,6 +11,7 @@ Script results are evidence, not approval.
 """
 import argparse, glob, json, os, re, subprocess, sys
 
+import aidlc_develop
 import aidlc_config  # project config: aidlc/config.toml (same folder)
 import aidlc_specs as S  # shared readers (owners' n/a notes)
 
@@ -116,6 +117,37 @@ def gates(path):
     return latest, rows
 
 
+def fast_status(R, fmt, latest, gate_rows):
+    """The fast lane: one page, one approval for G1 and G2, the code, G3."""
+    ok = lambda g: latest.get(g, {}).get("decision", "").lower().startswith("approved")
+    num = os.path.basename(os.path.normpath(R))[:3]
+    ev = lambda k: exists(os.path.join(R, "construction", "evidence", f"T-001-{k}.json"))
+    said = lambda g: f"{latest[g].get('decision', '')} by {latest[g].get('approver', '?')} on {latest[g].get('date', '?')}" if g in latest else "not recorded in gates.md"
+    both = ok("G1") and ok("G2")
+    S_ = lambda phase, name, state, detail, skill, role, who="": {"phase": phase, "step": name, "state": state, "detail": detail, "skill": skill,
+                                                                 "role": role, "approver": who, "optional": False, "covered_by": None}
+    built = ev("green")
+    steps = [S_("Fast lane", "Change page", "validated" if both else "draft", "change.md", "aidlc-fast-lane", "Developer", "one named person")]
+    steps += [S_("Gate", f"{g} {GATE_NAMES[g]}", "validated" if ok(g) else "missing", said(g), "aidlc-workflow-status (gate)", "human", "one named person, for both") for g in ("G1", "G2")]
+    steps.append(S_("3 Develop", "Tests, code, pre-review", "validated" if built else ("draft" if ev("red") else "missing"), "green run recorded" if built else "", "aidlc-fast-lane", "Developer"))
+    steps.append(S_("Gate", f"G3 {GATE_NAMES['G3']}", "validated" if ok("G3") else "missing", said("G3"), "aidlc-workflow-status (gate)", "human", APPROVERS["G3"]))
+    nxt = next((s for s in steps if s["state"] != "validated"), None)
+    if fmt == "json":
+        print(json.dumps({"steps": steps, "stale": [], "task_drift": [], "next": nxt, "lane": "fast"}, indent=2))
+        return
+    print(f"# AI-DLC status ({R}), fast lane\n\n| Phase | Step | State | Detail | Skill | Role | Approves |\n|---|---|---|---|---|---|---|")
+    for s in steps:
+        print(f"| {s['phase']} | {s['step']} | {s['state']} | {s['detail']} | {s['skill']} | {s['role']} | {s['approver']} |")
+    print()
+    if not nxt:
+        print("Next step: the owner asks for the merge. It ships with the next release (G5 when it is deployed).")
+    elif nxt["phase"] == "Gate" and nxt["step"].startswith("G3"):
+        print(f"Next step: {nxt['step']}. Type /aidlc-gate G3 {num} T-001. Approved by: {nxt['approver']}.")
+    else:
+        print(f"Next step: {nxt['step']} ({nxt['state']}). Type /aidlc-fast {num}.")
+    print("(Script results are evidence; only rows in gates.md are approvals.)")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=aidlc_config.specs_root(),
@@ -152,6 +184,10 @@ def main():
             d += f" (conditions: {r['notes']})"
         step(f"Gate", f"{g} {GATE_NAMES[g]}", state, detail or d, "aidlc-workflow-status (gate)", "human",
              APPROVERS[g], optional)
+
+    if aidlc_develop.is_fast(R):
+        fast_status(R, a.format, latest, gate_rows)
+        return
 
     # ---- Phase 1 Analyze
     P = "1 Analyze"

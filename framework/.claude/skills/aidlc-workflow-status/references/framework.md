@@ -44,6 +44,8 @@ keeps as generic examples to the host project, with the owner approving each fil
 and schema, never rows), and `aidlc-business-knowledge` writes the business half from that evidence, every rule
 with its `path:line` and a confidence level (`/aidlc-repo-knowledge` runs both).
 
+`aidlc-fast-lane` takes one small, low-risk change from intent to G3 on a single page (section 9).
+
 `aidlc-change-request` belongs to no phase: it runs whenever a frozen spec has to change after G2 (R3).
 
 `aidlc-audit` watches the framework itself: tokens, cost and time per skill run from the session
@@ -78,6 +80,26 @@ python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_gate.py G2 --root aid
 ```
 
 It exits 1 on a FAIL and never writes to the gate log. A full table of PASS is evidence, not an approval (R4).
+
+### Runs: every step to the next gate
+
+`/aidlc-run NNN` does the steps of Analyze (to G1) or Ideate (to G2) one after another. `aidlc_run.py plan` says which steps to run
+now and where to stop. Questions are kept for a **round**, so a person is asked once, not after each step.
+
+| Round | When | What a person settles |
+|---|---|---|
+| `questions` | Before the requirements are drafted (`small` skips it) | What the intent leaves open |
+| `review` | Before the brief | The draft: strike or correct; contradictions; high gaps; risks to accept |
+| `decisions` | Before the design is written | Every D-n; UI or not; what the design, architecture, contract and test steps would ask |
+| `extra` | At once | Restricted data; a Forbidden or Mandated rule; a change to what G1 signed (R3); a check that fails after two repairs; a prototype with real users; anything that acts outside the repository |
+
+Inside a run, a skill's own "stop", "ask" or "wait" means: keep it for the round, go on with the safest default, and write that
+default as an assumption (`A-n`). Outside a run (`/aidlc-next`, or a step typed by itself) the skill stops as written.
+
+A run changes when people are asked, never what they decide: gates, D-n choices, DEC-n decisions, struck requirements and accepted
+risks still need their words (R4). Its drafts stay `Draft` until the gate. Develop and Launch have no run: their human steps are per
+ticket and per ring (`/aidlc-develop`, `/aidlc-launch`). `run.md` in the feature folder logs each round with its times;
+`aidlc_metrics.py` shows how often and how long people were waited for.
 
 ### Entry and exit criteria per phase
 
@@ -127,6 +149,8 @@ aidlc/specs/
     glossary.md                    # product terms and data classification                   owner: PO
   NNN-slug/                        # one feature (a cycle), e.g. 002-order-timeline
     gates.md                       # this feature's gate log (all phases)
+    change.md                      # fast lane only: story, criteria, files and plan on one page  owner: Developer
+    run.md                         # the rounds a run asked, and when they were answered (aidlc_run.py)
     inception/                     # Phase 1 Analyze               owner: Analyst / PO
       sources.md  extracted.md  sources/   # SRC-nn register, EX-nnn cited statements (when there was material)
       research-synthesis.md        # TH-n themes, CON-n contradictions, evidence gaps
@@ -183,7 +207,8 @@ Every document that a gate approves starts with a `Status:` line: `Status: Draft
 
 Rules for the layout (full version in `aidlc/specs/README.md`):
 - **New feature:** take the next free number (`003-...`); never reuse or renumber one. Lightweight lanes
-  (small change, bug fix) get no folder; a spec change they cause is a CR in the feature it touches.
+  differ: a fast-lane change is a folder with `change.md`, its gate log and its evidence; a bug fix gets none. A spec change they
+  cause is a CR in the feature it touches.
 - **Feature = change, `system/` = current truth.** A feature's glossary and architecture describe only
   what it adds or changes. New terms are merged into `system/glossary.md` at G1; architecture changes
   are folded into the living views listed in `system/architecture.md` at G5, which include the
@@ -303,7 +328,7 @@ the work was done.
 | Analyst / Product Owner | `aidlc-po-agent` | `aidlc-requirements-extraction`, `aidlc-research-synthesis`, `aidlc-requirements-analysis`, `aidlc-risk-identification`, `aidlc-gap-analysis`, `aidlc-question-sweep`, `aidlc-stakeholder-validation`, `aidlc-requirements-brief`, `aidlc-change-request`, `aidlc-ops-feedback-loop` (priorities), `aidlc-tech-debt` (which debt enters the backlog) | `inception/`, `docs/aidlc/improvement-backlog.md` | G1, G2, G4 |
 | Designer | `aidlc-designer-agent` | `aidlc-design-brief`, `aidlc-prototype`, `aidlc-screen-specs`, `aidlc-html-design`, `aidlc-design-traceability`, `design-hub-tokens`, `design-hub-html-builder`, `design-hub-review`, `design-hub-figma-sync` | `design/`, `design-hub/`, `qa/design-review.md` | G2 (UI) |
 | Architect | `aidlc-architect-agent` | `aidlc-design-decisions`, `aidlc-architecture-design`, `aidlc-diagrams`, `aidlc-adr-records`, `aidlc-domain-api-design` (+ the project's contract check, if any), `aidlc-threat-model`, `aidlc-agent-spec`, `aidlc-task-breakdown` | `construction/design-note.md`, `architecture.md`, `diagrams.md`, `threat-model.md`, `adr/`, `<unit>/` | G2 |
-| Developer | `aidlc-developer-agent` | `aidlc-ticket-contract`, `aidlc-task-plan`, `aidlc-tdd-acceptance`, `aidlc-agent-run`, `aidlc-task-implementation`, `aidlc-code-review`, `aidlc-mutation-gate`, `aidlc-tier-review`, `aidlc-delivery-report` | code, tests, `construction/tasks.md`, `tickets/`, `plans/` | G3 (as reviewer of others' code) |
+| Developer | `aidlc-developer-agent` | `aidlc-fast-lane`, `aidlc-ticket-contract`, `aidlc-task-plan`, `aidlc-tdd-acceptance`, `aidlc-agent-run`, `aidlc-task-implementation`, `aidlc-code-review`, `aidlc-mutation-gate`, `aidlc-tier-review`, `aidlc-delivery-report` | code, tests, `construction/tasks.md`, `tickets/`, `plans/` | G3 (as reviewer of others' code) |
 | QA | `aidlc-qa-agent` | `aidlc-test-strategy`, `aidlc-test-case-design`, `aidlc-release-assurance`, `aidlc-test-execution`, `aidlc-release-validation`, `aidlc-release-readiness` | `qa/` (except design-review), `operations/release/` assurance, gaps and validation | G2, G4 |
 | Operations (DevOps / SRE) | `aidlc-ops-agent` | `aidlc-release-candidate`, `aidlc-pipeline-change`, `aidlc-state-migration`, `aidlc-deployment-plan`, `aidlc-release-validation`, `aidlc-delivery-metrics`, `aidlc-observability-slo`, `aidlc-adopt`, `aidlc-log-analysis`, `aidlc-incident-response`, `aidlc-learn-loop`, `aidlc-instruction-review`, `aidlc-living-docs`, `aidlc-tech-debt`, `aidlc-retrospective`, `aidlc-ops-feedback-loop`, `aidlc-audit` | `operations/`, `aidlc/curate/`, `aidlc/audit/` | G5 (prepares; a person approves) |
 | Every role | its guide in `aidlc/knowledge/roles/` | `aidlc-knowledge-hub` | the hub pages it owns (front matter `owner`) | nothing |
@@ -360,6 +385,7 @@ for a dashboard). It counts files; it estimates nothing.
 
 | Guide metric | Source |
 |---|---|
+| Rounds asked in runs, hours waited for a person | `run.md` |
 | Time between gates (G1 → G2 → G4 → G5); gates approved with conditions or rejected | dates and decisions in `gates.md` |
 | Threats open by risk | `construction/threat-model.md` |
 | Requirements ambiguity / change rate | open questions in `requirements.md`; `CR-nnn` count after G1 |
@@ -378,14 +404,16 @@ The guide says the framework is composable. Pick the lane at intake and say whic
 | Lane | When | Phases and skills |
 |---|---|---|
 | **Feature** | New capability, several stories | All five phases |
-| **Small change** | One story, no new component, no contract break | Analyze (one story with ACs, G1 by PO) → test cases for its ACs → one task → Develop → Launch (test execution only) |
+| **Small change** (fast lane) | One story, at most five criteria, Tier 1-2 files only, no new component, dependency, contract or migration; `git revert` undoes it | `aidlc-fast-lane` (`/aidlc-fast`): one page, `change.md` → one approval for G1 and G2 → tests first, code, pre-review → G3 → the merge the owner asks for |
 | **Bug fix** | A `DEF-nnnn` or incident action | Reproduce as a failing test tagged with the AC or DEF ID → fix → G3 → QA re-runs the TC and closes the defect |
 | **Spike** | A question the spec can't answer yet | Time-boxed task, output is an ADR or an answered question, no production code |
 | **Change request** | A frozen criterion, NFR, contract or screen must change | `aidlc-change-request`: impact → PO decision (plus Architect for contracts) → each owner edits → checks re-run → Develop → QA verifies |
 | **Security fix** | A vulnerability report or a security incident | Bug-fix lane, plus a threat row (`TM-nnn`) and a security test case; details stay out of public text until fixed |
 
-Skipping a phase is fine. Skipping a gate is not: a lane still passes G1 for scope, G3 for code and,
-before production, G5.
+Skipping a phase is fine. Skipping a gate is not: a lane still passes G1 for scope, G2 for the spec, G3 for code and,
+before production, G5. In the fast lane one person approves G1 and G2 in one go, because one page holds both; the two rows carry the
+page's fingerprint, so changing the page voids the approval. A one-story change that touches Tier 3 is a feature: `/aidlc-run NNN small`
+shortens its Analyze phase, nothing else.
 
 ## 10. Keeping the framework healthy
 

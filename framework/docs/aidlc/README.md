@@ -23,7 +23,7 @@ role personas and slash commands in `.claude/`, plus checker scripts in plain Py
 | 4 Launch | test execution, release readiness; release checklist and rollback | `aidlc-test-execution` → `aidlc-release-readiness` → G4; `aidlc-deployment-plan` → G5 | G4, G5 | In a one-person project with no environment to deploy, G5 can be the owner asking for the merge |
 | 5 Curate | incidents and postmortems, retrospective, feedback → next intent | `aidlc-incident-response`, `aidlc-retrospective`, `aidlc-ops-feedback-loop`, `aidlc-audit` | next cycle's G1 | A safety incident (unintended write, leaked secret) always gets a postmortem |
 
-Lanes keep small work small: **small change** (one story), **bug fix**, **spike**, **change request**
+Lanes keep small work small: **small change** (one page, `/aidlc-fast`), **bug fix**, **spike**, **change request**
 (after G2), **security fix**. Skipping a phase is fine; skipping a gate is not.
 
 ## Where things live
@@ -87,5 +87,6 @@ The most used ones; [COMMANDS.md](COMMANDS.md) lists every command.
 |---|---|
 | `/aidlc [NNN]` | where each feature stands and the next step |
 | `/aidlc-new <intent>` | start new work (picks the lane) |
+| `/aidlc-run NNN` | run every step to the next gate, with one round of questions at a time |
 | `/aidlc-next NNN` | run the next step of a feature |
 | `/aidlc-gate <G> NNN` | a gate's evidence pack |

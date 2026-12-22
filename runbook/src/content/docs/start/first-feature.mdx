@@ -14,7 +14,7 @@ are ready. If you lose your place, `/aidlc 003` tells you where you are and what
    [Install](/aidlc-framework/install/install/).
 
    ```sh
-   python3 ~/aidlc-framework/install.py install /path/to/your/project --ci
+   gh api -H "Accept: application/vnd.github.raw" repos/tamnk74/aidlc-framework/contents/install.py | python3 - install . --ci
    ```
 
 2. **Adopt.** Open the project in Claude Code and type `/aidlc-adopt`. It lists what the project still has to
@@ -30,7 +30,7 @@ are ready. If you lose your place, `/aidlc 003` tells you where you are and what
    ```
    Claude picks the lane, creates `aidlc/specs/003-order-refunds/`, and asks its first questions. Answer them.
 
-4. **Analyze.** Keep typing `/aidlc-next 003` (or the named steps in [Analyze](/aidlc-framework/phases/analyze/)) until
+4. **Analyze.** Type `/aidlc-run 003` to go to G1 with two stops: your answers to its questions, then your review of the draft. To see each step instead, keep typing `/aidlc-next 003` (or the named steps in [Analyze](/aidlc-framework/phases/analyze/)) until
    the Requirements Brief is written and its checks pass. Point Claude at any material: notes, issues, the README.
 
 5. **Gate G1.** `/aidlc-gate G1 003`. Read the pack. Say "G1 approved" (or approved with conditions, or rejected)

@@ -9,6 +9,9 @@ G1 Requirements Signoff, G2 Spec Freeze, G3 Code Review, G4 Release Readiness, G
 (framework section 3). The pack lists each check as PASS, WARN or FAIL, then the open questions, the
 conditions still open from earlier gates, who has to approve, and a gate row to fill in.
 
+In the fast lane (a feature folder with change.md) one approval of the page covers G1 and G2: either pack checks the page and
+prints both rows.
+
 It never writes to gates.md. A PASS here is evidence; the approval is a named person saying so (R4).
 Exit 1 when a check fails, so CI or a hook can stop on it.
 """
@@ -173,17 +176,27 @@ def g2(p, F, a):
          "; ".join(f"{l['link']} {l['pct']}%" for l in tr["links"]))
 
 
+def fast_page(p, F, a):
+    p.run("One page: complete, small, Tier 1-2", "aidlc-fast-lane", "change_check.py", ["--root", F])
+
+
 def g3(p, F, a):
     args = ["--base", a.base] if a.base else []
     root = ["--root", F]
     tid = aidlc_develop.task_from_scope(F, a.scope)
+    fast = aidlc_develop.is_fast(F)
+    if fast:
+        p.run("Page approved before the code, unchanged since; diff inside it", "aidlc-fast-lane", "change_check.py", root + ["--require-approved"] + args)
     if tid:
         tk = ["--ticket", tid]
-        if os.path.isfile(aidlc_develop.ticket_path(F, tid)):
+        if fast:
+            pass                                      # the page is the ticket and the plan
+        elif os.path.isfile(aidlc_develop.ticket_path(F, tid)):
             p.run(f"Ticket contract ({tid})", "aidlc-ticket-contract", "ticket_check.py", root + tk)
         else:
             p.add(f"Ticket contract ({tid})", "WARN", f"no construction/tickets/{tid}.md (aidlc-ticket-contract); light lanes may skip it")
-        p.run("Plan approved by a person before the code", "aidlc-task-plan", "plan_check.py", root + tk + ["--require-approved"] + args)
+        if not fast:
+            p.run("Plan approved by a person before the code", "aidlc-task-plan", "plan_check.py", root + tk + ["--require-approved"] + args)
         p.run("Tests first, at each criterion's level", "aidlc-tdd-acceptance", "test_first.py", ["check"] + root + tk)
         p.run("Small batch: size cap, task and model trailers", "aidlc-agent-run", "batch_check.py", root + tk + args)
         rec = os.path.join(F, "construction", "reviews", f"{tid}.md")
@@ -197,13 +210,15 @@ def g3(p, F, a):
         p.add("Ticket, plan, tests first, batch, tier, mutation", "WARN",
               "name the ticket in --scope (e.g. 'T-003, PR #42') to run the Phase 3 checks")
     p.run("Diff guard (secrets, debug code, conflict markers)", "aidlc-code-review", "diff_guard.py", args)
-    if a.tests:
+    if fast:
+        pass                                          # test_first.py has matched each criterion to its tests
+    elif a.tests:
         p.run("Criteria have tests in code", "aidlc-tdd-acceptance", "ac_test_coverage.py",
               ["--stories", os.path.join(F, "inception", "user-stories.md"), "--tests", a.tests[0]], warn=True)
     else:
         p.add("Criteria have tests in code", "WARN", "pass --tests <folder> to run ac_test_coverage.py")
     doing = [t["id"] for t in S.tasks(F) if t["status"] == "in-progress"]
-    p.ok("The change names its task", bool(doing) or bool(a.scope), f"in progress: {', '.join(doing)}" if doing else
+    p.ok("The change names its task", bool(doing) or bool(a.scope) or fast, f"in progress: {', '.join(doing)}" if doing else
          "no task is in progress; say which task or defect this change serves (R12)", warn=True)
     p.add("Reviewer sub-agent report", "MANUAL", "aidlc-code-review dispatches aidlc-reviewer-agent; attach its findings")
     p.add("Project checks (build, tests, lint, CI)", "MANUAL", "paste the results; this script does not run them")
@@ -290,19 +305,20 @@ def main():
         sys.exit(f"no feature folder matches '{a.root}'")
     rows = S.gates(F, cfg["specs"]["gate_log"])
     p = Pack()
-    prior = PRIOR.get(a.gate)
+    fast = aidlc_develop.is_fast(F) and a.gate in ("G1", "G2")
+    prior = None if fast else PRIOR.get(a.gate)
     if prior:
         got = approved(rows, prior)
         p.ok(f"{prior} {NAMES[prior]} approved", bool(got),
              f"{got[-1].get('date', '')} by {got[-1].get('approver', '?')}" if got else f"no approved {prior} row in the gate log")
     a._repo = aidlc_config.load().get("_repo_root", ".")
-    {"G1": g1, "G2": g2, "G3": g3, "G4": g4, "G5": g5}[a.gate](p, F, a)
+    (fast_page if fast else {"G1": g1, "G2": g2, "G3": g3, "G4": g4, "G5": g5}[a.gate])(p, F, a)
 
     questions = S.open_questions(F)
     conditions = open_conditions(rows)
     crs = [r for r in S.change_requests(F) if r.get("status", "").lower().startswith("proposed")]
     people = cfg.get("people", {})
-    who = [f"{k.replace('_', ' ')}" + (f" ({people[k]})" if people.get(k) else "") for k in APPROVERS[a.gate]] or \
+    who = ["one named person, for G1 and G2 together"] if fast else [f"{k.replace('_', ' ')}" + (f" ({people[k]})" if people.get(k) else "") for k in APPROVERS[a.gate]] or \
           ["a developer who did not write the change"]
     fails = [r for r in p.rows if r["result"] == "FAIL"]
     name = os.path.basename(os.path.normpath(F))
@@ -328,6 +344,14 @@ def main():
     print(f"Evidence: {n['PASS']} pass, {n['WARN']} warn, {n['FAIL']} fail, {n['MANUAL']} to check by hand. "
           + ("**Not ready: fix the FAIL rows or have the approver accept them by name.**" if fails else "Ready to present."))
     print("\nRow to add to the gate log once a named person has decided (R4):\n")
+    if fast:
+        page = subprocess.run([sys.executable, os.path.join(SKILLS, "aidlc-fast-lane", "scripts", "change_check.py"), "--root", F], capture_output=True, text=True)
+        mark = (re.search(r"page [0-9a-f]{12}", page.stdout) or ["page ?"])[0]
+        for g in ("G1", "G2"):
+            print(f"| {g} | {datetime.date.today().isoformat()} | <approved / approved-with-conditions / rejected> | <name (role)> | "
+                  f"fast lane, T-001 | change.md, {mark} | <conditions> |")
+        print("\n(Both rows in one edit, on one person's words. This pack is evidence, not an approval.)")
+        sys.exit(1 if fails else 0)
     print(f"| {a.gate} | {datetime.date.today().isoformat()} | <approved / approved-with-conditions / rejected> | <name (role)> | "
           f"{a.scope or '<scope>'} | <evidence from the table above> | <conditions, accepted risks> |")
     print("\n(This pack is evidence. Only a row in the gate log is an approval.)")

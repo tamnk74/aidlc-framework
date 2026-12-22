@@ -5,6 +5,8 @@ description: Keep the framework current without losing your edits, see what you 
 
 ## Upgrade
 
+Without a clone, use the [one-line command](/aidlc-framework/install/from-github/#upgrade-status-and-uninstall). From a clone:
+
 ```sh
 cd ~/aidlc-framework && git pull
 python3 install.py upgrade <project> --dry-run     # see what would change

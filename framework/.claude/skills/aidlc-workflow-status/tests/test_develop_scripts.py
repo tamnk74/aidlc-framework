@@ -487,6 +487,201 @@ class Mutation(Develop):
         self.assertIn("Dockerfile, migrations/0001_init.py", out)
 
 
+PAGE = """\
+# T-001: Sort orders by date
+Status: Draft
+
+## Story
+
+As a customer, I want the newest order first, so that I find it quickly.
+
+## Acceptance criteria
+
+| ID | Given / When / Then | Level |
+|---|---|---|
+| US-001.1 | Given three orders, when I open the list, then the newest is first. | unit |
+
+## Files
+
+| File | Action | Tier | Why |
+|---|---|---|---|
+| `src/list.py` | change | 2 | the order |
+| `tests/test_list.py` | create | 1 | US-001.1 |
+
+## Approach
+
+Sort in list.py, like the refunds list does. The API is not touched.
+
+## Fits the fast lane
+
+- [x] No new component or dependency
+- [x] No API, event or schema contract changes for anyone else
+- [x] No migration, and no new access to personal, payment or secret data
+- [x] `git revert` undoes it completely
+
+## Risk tier
+
+Tier: 2
+
+## Flag
+
+Flag: none: a sort order, ships whole
+
+## Rollback
+
+`git revert <sha>`.
+
+## Assumptions
+
+Ties keep their current order.
+
+## Agent
+
+Agent: claude-opus-5-6 in Claude Code, attended
+"""
+
+
+class FastLane(Develop):
+    """One page from draft to a clean G3, on a Python project, and each way out of the lane."""
+    P = "aidlc/specs/002-sort/"
+
+    def setUp(self):
+        super().setUp()
+        self.write("aidlc/specs/README.md", "# Specs\n\n## Features\n\n| # | Feature | Lane | Where it is | Last gate | Branch |\n|---|---|---|---|---|---|\n")
+        code, out = self.ws("aidlc_config.py", "new-feature", "sort", "--title", "Sort orders", "--lane", "fast")
+        self.assertEqual(code, 0, out)
+        self.edit("docs/aidlc/risk-tiers.md", "| `aidlc/*` | 1 | records |", "| `aidlc/*` | 1 | records |\n| `tests/*` | 1 | tests |\n| `*/auth*` | 3 | credentials |")
+        self.write("src/list.py", "def newest(x):\n    return x\n")
+
+    def page(self, old="", new=""):
+        self.assertIn(old, PAGE)
+        self.write(self.P + "change.md", PAGE.replace(old, new) if old else PAGE)
+
+    def cc(self, *args):
+        return self.run_skill("aidlc-fast-lane", "change_check.py", "--root", "002", *args)
+
+    def approve(self, who="Lan (PO)"):
+        """What the gate pack prints, with a person's decision filled in."""
+        code, out = self.ws("aidlc_gate.py", "G2", "--root", "002")
+        self.assertEqual(code, 0, out)
+        rows = [ln for ln in out.splitlines() if ln.startswith("| G")]
+        self.assertEqual([r[:5] for r in rows], ["| G1 ", "| G2 "])
+        rows = [r.replace("<approved / approved-with-conditions / rejected>", "approved").replace("<name (role)>", who).replace("<conditions>", "") for r in rows]
+        with open(os.path.join(self.tmp, self.P, "gates.md"), "a", encoding="utf-8") as f:
+            f.write("\n".join(rows) + "\n")
+
+    def test_the_template_is_refused_until_it_is_filled_in(self):
+        code, out = self.cc()
+        self.assertEqual(code, 1)
+        self.assertIn("still holds the template's text", out)
+        self.assertIn("not ticked", out)
+        self.page()
+        self.assertEqual(self.cc()[0], 0, self.cc()[1])
+        self.page("Sort in list.py,", "Sort in list.py behind the `<button>` in <OrderList>,")
+        self.assertEqual(self.cc()[0], 0, "markup in the text is not a placeholder")
+        self.page("# T-001: Sort orders by date", "# T-001: <what the user can do when this is merged>")
+        self.assertIn("the title still holds", self.cc()[1])
+
+    def test_what_does_not_fit_is_sent_to_the_feature_lane(self):
+        row = "| US-001.1 | Given three orders, when I open the list, then the newest is first. | unit |\n"
+        for old, new, why in (("| `src/list.py` | change | 2 |", "| `src/auth.py` | change | 2 |", "src/auth.py is Tier 3"),
+                              ("- [x] No new component", "- [ ] No new component", "not ticked: No new component"),
+                              ("- [x] No new component or dependency\n", "", "has 3 of its 4 lines"),
+                              (row, "".join(row.replace("US-001.1", f"US-001.{i}") for i in range(1, 7)), "6 criteria, over the fast lane's five"),
+                              ("| `src/list.py` | change | 2 | the order |\n", "".join(f"| `src/f{i}.py` | change | 2 | x |\n" for i in range(11)), "over [develop] fast_max_files = 10"),
+                              ("Flag: none: a sort order, ships whole", "Flag: none", "Flag: name one")):
+            self.page(old, new)
+            code, out = self.cc()
+            self.assertEqual(code, 1, why)
+            self.assertIn(why, out)
+
+    def test_from_one_approval_to_a_clean_g3(self):
+        self.page()
+        self.repo()
+        self.assertIn("/aidlc-fast 002", self.ws("aidlc_status.py", "--root", self.P)[1])
+        self.assertIn("no approved G1 row", self.cc("--require-approved")[1])
+        self.approve()
+        self.assertEqual(self.ws("aidlc_doctor.py", "--scope", "specs", "--root", "002")[0], 0)
+        test = [sys.executable, "-c", "import sys; sys.path.insert(0, 'src'); import list as m; assert m.newest([1, 2]) == [2, 1], 'US-001.1'"]
+        tf = lambda what: self.run_skill("aidlc-tdd-acceptance", "test_first.py", what, "--root", "002", "--ticket", "T-001", "--", *test)
+        self.assertEqual(tf("record-red")[0], 0)
+        self.write("tests/test_list.py", "def test_US_001_1_newest_first():\n    assert True\n")
+        self.write("src/list.py", "def newest(x):\n    return sorted(x, reverse=True)\n")
+        self.assertEqual(tf("record-green")[0], 0)
+        self.commit("feat: newest order first\n\nTask: 002/T-001\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>", date="2027-01-06", path="tests/test_list.py", body="")
+        sys.path.insert(0, os.path.join(SKILLS, "aidlc-tier-review", "scripts"))
+        import tier_check
+        self.write(self.P + "construction/reviews/T-001.md", "# Review\nTier: 2\nAI pre-review: clean\n\n## Checklist\n\n" + "\n".join("- [x] " + i for i in tier_check.items(2)) +
+                   "\n\n## Verified by hand\n\nOpened the list.\n\nReviewed by: Minh on 2027-01-06\n")
+        code, out = self.ws("aidlc_gate.py", "G3", "--root", "002", "--base", "main")
+        self.assertEqual(code, 0, out)
+        self.assertIn("| Page approved before the code, unchanged since; diff inside it | PASS |", out)
+        self.assertNotIn("Ticket contract", out)
+        self.assertIn("G3 Code Review. Type /aidlc-gate G3 002 T-001", self.ws("aidlc_status.py", "--root", self.P)[1])
+
+        # and each way to lose it
+        g3 = lambda: self.ws("aidlc_gate.py", "G3", "--root", "002", "--base", "main")[1]
+        self.edit(self.P + "change.md", "Status: Draft", "Status: Validated on 2027-01-06")
+        self.assertNotIn("the page changed", g3())
+        self.edit(self.P + "change.md", "then the newest is first", "then the oldest is first")
+        self.assertIn("the page changed after Lan (PO) approved it", g3())
+        self.page()
+        self.write("src/other.py", "x = 1\n")
+        self.assertIn("src/other.py changed but is not on the page", g3())
+        os.remove(os.path.join(self.tmp, "src/other.py"))
+        self.write("src/auth.py", "x = 1\n")
+        self.assertIn("src/auth.py (Tier 3) changed", g3())
+        os.remove(os.path.join(self.tmp, "src/auth.py"))
+        self.write("src/list.py", "x = 1\n" * 201)
+        self.assertIn("over the cap of 200", g3())
+
+    def test_an_approval_needs_a_person_both_gates_and_the_page(self):
+        self.page()
+        self.approve(who="Claude")
+        self.assertIn("not by a named person", self.cc("--require-approved")[1])
+        log = self.P + "gates.md"
+        text = open_text(os.path.join(self.tmp, log))
+        self.write(log, "\n".join(ln for ln in text.replace("Claude", "Lan").splitlines() if not ln.startswith("| G2")) + "\n")
+        self.assertIn("no approved G2 row", self.cc("--require-approved")[1])
+        self.write(log, text.replace("Claude", "Lan").replace("page ", "pg "))
+        self.assertIn("do not both name the page", self.cc("--require-approved")[1])
+
+    def test_asking_again_after_an_edit_keeps_the_code_already_written(self):
+        self.page()
+        self.repo()
+        self.approve()
+        log = self.P + "gates.md"
+        today = __import__("datetime").date.today().isoformat()
+        self.write(log, open_text(os.path.join(self.tmp, log)).replace(today, "2026-01-05"))
+        self.commit("feat: sort\n\nTask: 002/T-001", date="2026-01-06", path="src/list.py")
+        args = ("--require-approved", "--base", "main")
+        self.assertEqual(self.cc(*args)[0], 0, self.cc(*args)[1])
+        self.edit(self.P + "change.md", "Ties keep", "Equal dates keep")
+        self.assertIn("the page changed", self.cc(*args)[1])
+        self.approve()                                             # dated today, after the commit
+        self.assertEqual(self.cc(*args)[0], 0, self.cc(*args)[1])
+
+    def test_the_release_reads_the_page_as_its_ticket(self):
+        self.page()
+        self.repo()
+        self.commit("feat: sort\n\nTask: 002/T-001", path="src/list.py")
+        code, out = self.run_skill("aidlc-release-candidate", "release_manifest.py", "build", "--root", "002", "--base", "main")
+        self.assertEqual(code, 0, out)
+        self.assertIn("| T-001 | Sort orders by date | 2 | none: a sort order, ships whole |", open_text(os.path.join(self.tmp, self.P, "operations/release/manifest.md")))
+
+    def test_moving_the_page_to_inception_leaves_the_lane(self):
+        self.page()
+        self.assertIn("/aidlc-fast 002", self.ws("aidlc_run.py", "plan", "--root", "002")[1])
+        os.makedirs(os.path.join(self.tmp, self.P, "inception"))
+        os.rename(os.path.join(self.tmp, self.P, "change.md"), os.path.join(self.tmp, self.P, "inception/change.md"))
+        self.assertIn("to G1", self.ws("aidlc_run.py", "plan", "--root", "002")[1])
+
+
+def open_text(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
 FAKE_GH = """\
 #!{py}
 import json, re, sys

@@ -183,6 +183,117 @@ class Installer(unittest.TestCase):
         p = self.inst("install", self.proj, "--profile", "nope", check=False)
         self.assertNotEqual(p.returncode, 0)
 
+    # without a clone
+    def archive(self, top="aidlc-framework-main", extra=()):
+        """The package as GitHub serves it: a .tar.gz with one top folder."""
+        import io, tarfile
+        path = os.path.join(self.tmp, "pkg.tar.gz")
+        with tarfile.open(path, "w:gz") as tar:
+            tar.add(self.pkg, arcname=top)
+            for name, text in extra:
+                info = tarfile.TarInfo(name)
+                info.size = len(text)
+                tar.addfile(info, io.BytesIO(text))
+        return path
+
+    def alone(self, *args, piped=True, env=None, bin_=None):
+        """Run install.py with no package beside it: piped into python, or saved to a folder of its own."""
+        base = {k: v for k, v in os.environ.items() if k not in ("GH_TOKEN", "GITHUB_TOKEN", "AIDLC_REPO", "AIDLC_ARCHIVE")}
+        base.update({"TMPDIR": self.scratch(), **(env or {})})
+        if bin_:
+            base["PATH"] = bin_ + os.pathsep + base["PATH"]
+        src = os.path.join(self.pkg, "install.py")
+        if piped:
+            with open(src, "rb") as f:
+                return subprocess.run([sys.executable, "-", *args], cwd=self.proj, stdin=f, capture_output=True, text=True, env=base)
+        os.makedirs(os.path.join(self.tmp, "dl"), exist_ok=True)
+        shutil.copy(src, os.path.join(self.tmp, "dl", "aidlc-install.py"))
+        return subprocess.run([sys.executable, os.path.join(self.tmp, "dl", "aidlc-install.py"), *args], cwd=self.proj, capture_output=True, text=True, env=base)
+
+    def scratch(self):
+        d = os.path.join(self.tmp, "scratch")
+        os.makedirs(d, exist_ok=True)
+        return d
+
+    def test_install_upgrade_and_uninstall_work_with_nothing_but_the_script(self):
+        env = {"AIDLC_ARCHIVE": self.archive()}
+        p = self.alone("install", ".", "--ci", env=env)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("ok   framework", p.stdout)
+        self.assertTrue(self.exists(".claude/skills/aidlc-workflow-status/SKILL.md"))
+        self.assertTrue(self.exists(".github/workflows/aidlc.yml"))
+        self.assertFalse([f for f in json.loads(self.read(MANIFEST))["files"] if f.endswith(".pyc")])
+        self.assertEqual(os.listdir(self.scratch()), [], "the download is deleted")
+        self.release(CMD, "<!-- v2 -->\n")
+        p = self.alone("upgrade", ".", piped=False, env={"AIDLC_ARCHIVE": self.archive()})
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("v2", self.read(CMD))
+        self.assertIn("from tamnk74/aidlc-framework@v9", self.alone("install", ".", "--force", "--ref", "v9", env=env).stdout + self.inst("status", self.proj).stdout)
+        self.assertEqual(self.alone("uninstall", ".", env=env).returncode, 0)
+        self.assertFalse(self.exists(MANIFEST))
+
+    def test_a_failure_leaves_the_project_untouched_and_passes_on_its_exit_code(self):
+        before = sorted(os.listdir(self.proj))
+        bad = os.path.join(self.tmp, "bad.tar.gz")
+        with open(bad, "w") as f:
+            f.write('{"message": "Not Found"}')
+        self.assertIn("not a usable archive", self.alone("install", ".", env={"AIDLC_ARCHIVE": bad}).stderr)
+        shutil.rmtree(os.path.join(self.pkg, "framework"))
+        self.assertIn("does not hold the framework", self.alone("install", ".", env={"AIDLC_ARCHIVE": self.archive()}).stderr)
+        for ref in ("", "../x", "a b", "-x"):
+            self.assertNotEqual(self.alone("install", ".", f"--ref={ref}").returncode, 0, ref)
+        self.assertEqual(sorted(os.listdir(self.proj)), before)
+        self.assertEqual(os.listdir(self.scratch()), [])
+
+    def test_an_archive_cannot_write_outside_its_folder(self):
+        bad = [("top/framework/../../../../escaped.txt", b"x"), ("top/framework/.claude/../../../escaped.txt", b"x"), ("top/other/file.txt", b"x")]
+        p = self.alone("install", ".", env={"AIDLC_ARCHIVE": self.archive(top="top", extra=bad)})
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        found = [os.path.join(d, f) for d, _, fs in os.walk(self.tmp) for f in fs if f == "escaped.txt"]
+        self.assertEqual(found, [])
+
+    def test_the_token_is_sent_to_github_and_not_to_where_it_redirects(self):
+        import http.server, threading
+        seen = []
+
+        class Server(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append((self.path, self.headers.get("Authorization")))
+                self.send_response(302 if self.path == "/a" else 200)
+                if self.path == "/a":
+                    self.send_header("Location", "/b")
+                self.end_headers()
+                self.wfile.write(b"ok")
+
+            def log_message(self, *args):
+                pass
+        srv = http.server.HTTPServer(("127.0.0.1", 0), Server)
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        run([sys.executable, "-c", f"import install; assert install.get('http://127.0.0.1:{srv.server_port}/a', 'tok') == b'ok'"], self.pkg)
+        self.assertEqual(seen, [("/a", "Bearer tok"), ("/b", None)])
+
+    def test_a_private_repository_is_read_through_gh_and_a_refusal_says_what_was_tried(self):
+        bin_ = os.path.join(self.tmp, "bin")
+        os.makedirs(bin_)
+        offline = {"https_proxy": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9", "AIDLC_REPO": "me/fork"}
+        def gh(body):
+            with open(os.path.join(bin_, "gh"), "w") as f:
+                f.write("#!/bin/sh\n" + body)
+            os.chmod(os.path.join(bin_, "gh"), 0o755)
+        gh(f'echo "$@" > {self.tmp}/gh.log\ncat {self.archive()}\n')
+        p = self.alone("install", ".", "--ref", "feat/x", env=offline, bin_=bin_)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        with open(os.path.join(self.tmp, "gh.log")) as f:
+            self.assertEqual(f.read().strip(), "api repos/me/fork/tarball/feat/x")
+        gh('echo "gh: Not Found (HTTP 404)" >&2\nexit 1\n')
+        p = self.alone("status", ".", env={**offline, "GH_TOKEN": "secret-token"}, bin_=bin_)
+        self.assertEqual(p.returncode, 1)
+        for part in ("without signing in:", "with GH_TOKEN / GITHUB_TOKEN:", "with gh: gh: Not Found (HTTP 404)", "gh auth login"):
+            self.assertIn(part, p.stderr)
+        self.assertNotIn("secret-token", p.stdout + p.stderr)
+
     # the guard hook
     SETTINGS = ".claude/settings.json"
 

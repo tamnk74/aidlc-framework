@@ -23,8 +23,8 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 Install the framework into a project, tell it about the project, then start a feature:
 
 ```sh
-git clone https://github.com/tamnk74/aidlc-framework.git ~/aidlc-framework
-python3 ~/aidlc-framework/install.py install /path/to/your/project --ci
+cd /path/to/your/project
+gh api -H "Accept: application/vnd.github.raw" repos/tamnk74/aidlc-framework/contents/install.py | python3 - install . --ci
 ```
 
 Then open the project in Claude Code and type `/aidlc-adopt`, and after it `/aidlc-new <intent>`. The

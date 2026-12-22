@@ -5,7 +5,7 @@ Usage: batch_check.py [--root NNN --ticket T-003] [--base main] [--cap 400] [--t
 
 Counts added + removed lines since the merge base with --base (default: [project] default_branch), plus
 uncommitted and untracked files. Records and generated files do not count (aidlc/, lockfiles, snapshots).
-Caps come from [develop] max_code_lines / max_diff_lines in aidlc/config.toml.
+Caps come from [develop] max_code_lines / max_diff_lines in aidlc/config.toml; a fast-lane page has its own, fast_max_code_lines.
 
 FAIL: on the default branch; non-test code over the cap; everything over the total cap; a commit
       without a `Task: NNN/T-nnn` trailer (or `Fixes: DEF-nnnn` in the bug-fix lane);
@@ -36,7 +36,9 @@ def main():
     st = D.settings(cfg)
     repo = a.repo or cfg.get("_repo_root", ".")
     base = a.base or cfg.get("project", {}).get("default_branch", "main")
-    cap, total_cap = a.cap or st["max_code_lines"], a.total_cap or st["max_diff_lines"]
+    lane = S.resolve_feature(a.root, aidlc_config.specs_root(cfg)) if a.root else None
+    fast = bool(lane) and D.is_fast(lane)
+    cap, total_cap = a.cap or st["fast_max_code_lines" if fast else "max_code_lines"], a.total_cap or st["max_diff_lines"]
     if not D.is_git(repo):
         sys.exit(f"{repo} is not a git repository")
     fails, warns = [], []
@@ -50,7 +52,7 @@ def main():
     if n_src > cap:
         big = sorted(src.items(), key=lambda kv: -(kv[1][0] + kv[1][1]))[:3]
         fails.append(f"{n_src} changed lines of non-test code, over the cap of {cap}; biggest: "
-                     + ", ".join(f"{p} ({x + y})" for p, (x, y) in big) + ". Slice the ticket thinner.")
+                     + ", ".join(f"{p} ({x + y})" for p, (x, y) in big) + (". It belongs in the feature lane." if fast else ". Slice the ticket thinner."))
     if n_all > total_cap:
         fails.append(f"{n_all} changed lines in all, over the total cap of {total_cap}")
     cs = D.commits(repo, base)

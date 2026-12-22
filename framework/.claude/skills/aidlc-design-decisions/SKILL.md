@@ -20,6 +20,8 @@ G1 brief -> 1. List decisions -> 2. Options -> 3. Challenge -> 4. Person chooses
 
 Stop after steps 1, 3 and 4 and wait for the person. Never move a decision to `chosen` yourself (R4).
 
+In a run (`/aidlc-run`), do steps 1 to 3 without stopping, then ask for every choice at once in the `decisions` round (framework section 3, Runs).
+
 ## Step 1: List the decisions
 
 Read the signed-off brief `inception/requirements-brief.md` (problem, users, criteria, constraints and

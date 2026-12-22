@@ -5,7 +5,7 @@ Each test builds a small feature in a temp folder (one story, two criteria, one 
 tasks, results, a gate log) and runs the real scripts against it, the way a person would.
 Standard library only.
 """
-import os, shutil, subprocess, sys, tempfile, textwrap, unittest
+import json, os, shutil, subprocess, sys, tempfile, textwrap, unittest
 
 SKILLS = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 AGENTS = os.path.join(os.path.dirname(SKILLS), "agents")
@@ -150,6 +150,113 @@ class Fixture(unittest.TestCase):
 
     def ws(self, script, *args):
         return self.run_script("aidlc-workflow-status", script, *args)
+
+
+class Run(Fixture):
+    """aidlc_run.py: what a run does now, where it stops, and the log of its rounds."""
+    D = "aidlc/specs/001-demo/"
+
+    def setUp(self):
+        super().setUp()
+        for sub in ("inception", "construction", "qa"):
+            shutil.rmtree(os.path.join(self.F, sub))
+        self.gates("")
+
+    def gates(self, rows):
+        self.write(self.D + "gates.md", "# Gate log\n\n| Gate | Date | Decision | Approver | Scope | Evidence | Notes |\n|---|---|---|---|---|---|---|\n" + rows)
+
+    def plan(self, *args):
+        code, out = self.ws("aidlc_run.py", "plan", "--root", "001", "--format", "json", *args)
+        self.assertEqual(code, 0, out)
+        return json.loads(out)
+
+    def names(self, p):
+        return [i["name"].split(",")[0].split(":")[0] for i in p["now"]]
+
+    def round(self, name, by="Lan"):
+        self.assertEqual(self.ws("aidlc_run.py", "asked", "--root", "001", "--round", name, "--items", "3 | items")[0], 0)
+        p = self.plan()
+        self.assertEqual((p["state"], p["stop"]["name"]), ("waiting", name))
+        code, out = self.ws("aidlc_run.py", "answered", "--root", "001", "--round", name, "--by", by)
+        self.assertEqual(code, 0, out)
+
+    def put(self, *rels):
+        for rel in rels:
+            self.write(self.D + rel, textwrap.dedent(FILES.get(self.D + rel, "# x\nStatus: Draft\n")).replace("Status: Validated on 2026-01-01", "Status: Draft")
+                       .replace("Status: Validated on 2026-01-03", "Status: Draft"))
+
+    def test_analyze_stops_twice_and_ends_at_the_g1_pack(self):
+        p = self.plan()
+        self.assertEqual((p["gate"], self.names(p), p["stop"]["name"]), ("G1", ["Restate the intent; register"], "questions"))
+        self.put("inception/intent.md")
+        self.assertEqual(self.plan()["now"], [])
+        self.round("questions")
+        p = self.plan()
+        self.assertEqual(self.names(p), ["Draft the requirements", "Risks", "Stories and units", "Gaps"])
+        self.assertEqual(p["stop"]["name"], "review")
+        self.put("inception/requirements.md", "inception/user-stories.md", "inception/units-of-work.md", "inception/gap-analysis.md")
+        self.edit(self.D + "inception/requirements.md", "## 8. Open questions", "## 9. Risks\n| ID | Risk |\n|---|---|\n| RK-01 | x |\n\n## 8. Open questions")
+        self.assertEqual((self.plan()["now"], self.plan()["stop"]["name"]), ([], "review"))
+        self.round("review")
+        p = self.plan()
+        self.assertEqual((self.names(p), p["stop"]), (["Record the review and correct what it changed", "Requirements brief"], None))
+        self.put("inception/validation.md", "inception/requirements-brief.md")
+        p = self.plan()
+        self.assertEqual(p["state"], "fix")                      # the empty brief fails its checker, and the plan says so
+        self.assertTrue(any("brief" in x for x in p["fix"]), p["fix"])
+        os.remove(os.path.join(self.F, "inception", "gap-analysis.md"))
+        self.assertEqual(self.names(self.plan()), ["Gaps"], "a file taken away puts its step back")
+
+    def test_ideate_asks_once_for_every_decision_and_never_moves_past_an_open_one(self):
+        self.put("inception/intent.md", "inception/requirements.md", "inception/user-stories.md", "inception/units-of-work.md")
+        self.gates("| G1 | 2026-01-01 | approved | Lan (PO) | all | x | |\n")
+        note = "# Design note\nStatus: Draft\n\n## Decisions\n\n| ID | Decision | Drives | Tier 3 | ADR needed | Status | Choice | ADR |\n|---|---|---|---|---|---|---|---|\n"
+        self.assertEqual((self.plan()["gate"], self.plan()["stop"]["name"]), ("G2", "decisions"))
+        self.write(self.D + "construction/design-note.md", note + "| D-1 | x | FR-001 | yes | yes | open | - | - |\n")
+        self.assertEqual(len(self.plan()["now"]), 1, "an open decision still needs its options")
+        self.write(self.D + "construction/design-note.md", note + "| D-1 | x | FR-001 | yes | yes | proposed | A | - |\n")
+        self.assertEqual((self.plan()["now"], self.plan()["stop"]["name"]), ([], "decisions"))
+        self.round("decisions")
+        self.assertEqual(self.names(self.plan())[0], "Record the choices and their ADRs", "answered, but not written down yet")
+        self.write(self.D + "construction/design-note.md", note + "| D-1 | x | FR-001 | yes | yes | chosen | A | ADR-0001 |\n")
+        self.assertEqual(self.names(self.plan("--ui", "yes"))[0], "Design")
+        self.assertEqual(self.names(self.plan("--ui", "no")), ["Domain model and contract", "Threat model", "Test plan", "Test cases", "One spec per unit", "Task breakdown"])
+        self.put("construction/UOW-1/domain-model.md", "construction/UOW-1/spec.md", "construction/threat-model.md", "construction/tasks.md", "qa/test-plan.md", "qa/test-cases.md")
+        p = self.plan()
+        self.assertEqual((p["now"], p["stop"], p["state"]), ([], None, "fix"))
+
+    def test_a_small_change_has_one_round_and_the_lane_is_remembered(self):
+        p = self.plan("--lane", "small")
+        self.assertEqual((len(p["now"]), p["stop"]["name"]), (5, "review"))
+        self.assertEqual(self.plan()["lane"], "small")
+
+    def test_a_feature_begun_step_by_step_is_not_asked_again(self):
+        self.put("inception/intent.md", "inception/requirements.md")
+        self.assertNotIn("questions", [self.plan()["stop"]["name"]])
+
+    def test_rounds_need_a_person_one_at_a_time_and_are_measured(self):
+        run = lambda *a: self.ws("aidlc_run.py", *a, "--root", "001")
+        for who in ("Claude", "", "<name>", "the agent"):
+            self.ws("aidlc_run.py", "asked", "--root", "001", "--round", "questions", "--items", "x")
+            self.assertEqual(run("answered", "--round", "questions", "--by", who)[0], 1, who)
+        self.assertIn("one round at a time", run("asked", "--round", "extra", "--items", "x")[1])
+        self.assertIn("is not waiting", run("answered", "--round", "review", "--by", "Lan")[1])
+        self.edit(self.D + "run.md", S.table_rows(S.read(os.path.join(self.F, "run.md")), "^questions$")[0]["asked"], "2026-01-01T09:00")
+        self.assertEqual(run("answered", "--round", "questions", "--by", "Lan")[0], 0)
+        text = S.read(os.path.join(self.F, "run.md"))
+        self.write(self.D + "run.md", text.replace(text.split("| Lan | ")[1].split(" ")[0], "2026-01-01T11:30"))
+        self.assertIn("| Rounds asked in runs / hours waited for a person | 1 / 2.5 |", self.ws("aidlc_metrics.py", "--root", "001")[1])
+        self.assertEqual(run("asked", "--round", "extra", "--items", "restricted data")[0], 0)
+        self.assertEqual((self.plan()["state"], self.plan()["stop"]["name"]), ("waiting", "extra"))
+
+    def test_a_run_ends_at_g2_and_repeats_a_rejection(self):
+        self.gates("| G1 | 2026-01-01 | approved | Lan | a | x | |\n| G2 | 2026-01-02 | approved | Lan | a | x | |\n")
+        self.assertIn("/aidlc-develop 001", self.plan()["say"])
+        self.gates("| G1 | 2026-01-01 | rejected | Lan | a | x | no error cases |\n")
+        for rel in ("intent", "requirements", "user-stories", "units-of-work", "gap-analysis", "validation", "requirements-brief"):
+            self.put(f"inception/{rel}.md")
+        self.edit(self.D + "inception/requirements.md", "## 8. Open questions", "## 9. Risks\n| ID | Risk |\n|---|---|\n| RK-01 | x |\n\n## 8. Open questions")
+        self.assertIn("rejected on 2026-01-01 (no error cases)", self.plan()["say"])
 
 
 class Readers(Fixture):
