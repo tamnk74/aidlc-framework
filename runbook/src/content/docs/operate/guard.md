@@ -1,0 +1,62 @@
+---
+title: The guard
+description: The hook that stops an agent from pushing, tagging, merging or recording an approval on its own.
+---
+
+Rules in an instruction file can be missed. The guard is a Claude Code hook, `.claude/hooks/aidlc_guard.py`, that runs before
+each tool call and holds the rules that matter most: people approve (R4), no self-review (R6), people deploy (R9).
+
+| Claude tries to | The guard |
+|---|---|
+| `git push`; merge or approve a pull request | Refuses |
+| Create or delete a version tag; publish a release | Refuses |
+| Merge into the default branch, or move it by hand | Asks you |
+| Add or change a row in `gates.md` with the Edit tool | Asks you, and shows the row |
+| Write `gates.md` from the shell or a script | Refuses |
+| Change the guard or `.claude/settings.json` | Asks you; from the shell, refuses |
+
+A refusal holds in every permission mode. Where it would ask, it refuses instead for a sub-agent, and in the
+`bypassPermissions` and `dontAsk` modes, where a prompt may not reach you.
+
+## When it asks
+
+Read the row or the command, and allow it only if it is what you said. For a gate, your click is the confirmation: check
+the name, the decision and the scope.
+
+## Change it
+
+In `aidlc/config.toml`, each of these is `"deny"` or `"ask"`:
+
+```toml
+[guard]
+push = "deny"
+tag = "deny"
+merge = "ask"
+```
+
+A project installed before the guard existed has no `[guard]` table: these are the defaults. To take the guard out, delete its
+entry from `.claude/settings.json`; the doctor then warns, and `install.py upgrade <project> --restore` brings it back.
+
+## Add it by hand
+
+When the installer says your `.claude/settings.json` could not be edited, add this entry under `hooks.PreToolUse`:
+
+```json
+{
+  "matcher": "^(Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit)$|^mcp__.*(merge|push)",
+  "hooks": [
+    {
+      "type": "command",
+      "timeout": 30,
+      "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/.claude/hooks/aidlc_guard.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/aidlc_guard.py\""
+    }
+  ]
+}
+```
+
+## What it does not do
+
+- **It is not a sandbox.** It reads the text of a command. A script that pushes, or a file name hidden in a variable, gets past it.
+  Turn on branch protection with a required review: that is the control nobody can talk around.
+- **It covers Claude Code only.** Your own terminal, CI and other tools are not checked.
+- **It does not check `Approved by:` and `Reviewed by:` lines** in plans and review records. Read those yourself at the gate.

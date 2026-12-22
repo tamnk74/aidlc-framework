@@ -27,7 +27,7 @@ export default defineConfig({
           items: ['roles', 'roles/product-owner', 'roles/architect', 'roles/designer', 'roles/developer', 'roles/qa', 'roles/operations'],
         },
         { label: 'Lanes', items: ['lanes/small-change', 'lanes/bug-fix', 'lanes/change-request', 'lanes/spike-and-security'] },
-        { label: 'Operate', items: ['operate/checks', 'operate/incidents', 'operate/troubleshooting', 'operate/maintain'] },
+        { label: 'Operate', items: ['operate/checks', 'operate/incidents', 'operate/guard', 'operate/troubleshooting', 'operate/maintain'] },
         { label: 'Reference', items: ['reference/commands', 'reference/skills', 'reference/checkers', 'reference/rules'] },
       ],
     }),

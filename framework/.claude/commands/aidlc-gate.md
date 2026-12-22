@@ -15,6 +15,7 @@ Prepare gate `$ARGUMENTS`, following the Gates section of the `aidlc-workflow-st
 3. Stop and wait. Write a row in `aidlc/specs/<folder>/gates.md` and update `aidlc/specs/README.md` only when
    a named person says in this conversation that they approve, approve with conditions, or reject. Never
    fill in an approver's name yourself and never approve on your own (R4). A FAIL can be accepted only by
-   the approver, by name, as a condition.
+   the approver, by name, as a condition. Add the row with the Edit tool, in the main session, one gate at a time: the guard
+   shows the person the row to confirm, and refuses any other way of writing it.
 4. After the row is written, ask the owning role to set `Status: Validated on <date>` on the approved
    document, and give the next command (`/aidlc-next <NNN>`).

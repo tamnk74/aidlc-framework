@@ -4,7 +4,7 @@ description: install.py install, its options, what it detects, and which files b
 ---
 
 ```sh
-python3 ~/aidlc-framework/install.py install <project> [--profile NAME] [--name N] [--ci] [--no-scaffold] [--force]
+python3 ~/aidlc-framework/install.py install <project> [--profile NAME] [--name N] [--ci] [--no-scaffold] [--no-guard] [--force]
 ```
 
 `install` refuses to run twice on the same project (it finds the manifest): use [`upgrade`](/aidlc-framework/install/upgrade/),
@@ -15,6 +15,7 @@ or `--force`.
 | `--ci` | Adds `.github/workflows/aidlc.yml` (doctor, config, instruction check, learned rules on the PR diff, pipeline check) and a pull request template |
 | `--profile NAME` | Lays a profile's files over the core; see [Profiles](/aidlc-framework/install/profiles/). `install.py list` shows what is available |
 | `--name N` | The product name, if the folder name is not it |
+| `--no-guard` | Does not register the [guard](/aidlc-framework/operate/guard/) in `.claude/settings.json` |
 | `--no-scaffold` | Installs the framework files only and writes no project files |
 | `--force` | Replaces your own files where they clash with the framework's; otherwise they are kept and listed as `CONFLICT` |
 
@@ -36,9 +37,10 @@ There are two kinds of files, and they are treated differently.
 
 | Kind | Examples | Owner |
 |---|---|---|
-| **Framework files** | `.claude/skills/{aidlc,design-hub}-*`, `.claude/agents/aidlc-*`, `.claude/commands/aidlc-*`, `docs/aidlc/{COMMANDS,README}.md` | The package. Each is recorded with a checksum in `aidlc/.framework-manifest.json`. |
+| **Framework files** | `.claude/skills/{aidlc,design-hub}-*`, `.claude/agents/aidlc-*`, `.claude/commands/aidlc-*`, `.claude/hooks/aidlc_guard.py`, `docs/aidlc/{COMMANDS,README}.md` | The package. Each is recorded with a checksum in `aidlc/.framework-manifest.json`. |
 | **Project files** | `aidlc/config.toml`, `aidlc/specs/`, `aidlc/knowledge/`, `docs/aidlc/risk-tiers.md` and the other records, the learned-rules library, `.github/` | You. Written once, at install, and never touched again. |
 | **Managed block** | The part of `.claude/CLAUDE.md` between `<!-- aidlc-framework:begin -->` and `<!-- aidlc-framework:end -->` | The package. The rest of the file is yours. |
+| **Hook entry** | One `PreToolUse` entry in `.claude/settings.json` that loads the guard | The package. Your other settings are kept. |
 
 If `.claude/CLAUDE.md` does not exist, the installer creates it, with your detected commands and the managed
 block. If it exists, the block is added at the end. Existing project files are kept and listed as notes.

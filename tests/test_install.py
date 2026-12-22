@@ -183,6 +183,65 @@ class Installer(unittest.TestCase):
         p = self.inst("install", self.proj, "--profile", "nope", check=False)
         self.assertNotEqual(p.returncode, 0)
 
+    # the guard hook
+    SETTINGS = ".claude/settings.json"
+
+    def guard_entries(self):
+        return [e for e in json.loads(self.read(self.SETTINGS)).get("hooks", {}).get("PreToolUse", []) if "aidlc_guard.py" in json.dumps(e)]
+
+    def test_the_guard_is_added_to_your_settings_once_works_as_registered_and_leaves_cleanly(self):
+        mine = {"permissions": {"allow": ["Bash(ls)"]}, "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "true"}]}]}}
+        self.write(self.SETTINGS, json.dumps(mine))
+        self.inst("install", self.proj)
+        self.inst("upgrade", self.proj)
+        self.assertEqual(len(self.guard_entries()), 1)
+        self.assertEqual(json.loads(self.read(self.SETTINGS))["permissions"], mine["permissions"])
+        self.assertIn("guard: active", self.inst("status", self.proj).stdout)
+        import re
+        entry = self.guard_entries()[0]
+        for tool, hit in (("Bash", True), ("Edit", True), ("Write", True), ("mcp__github__merge_pull_request", True), ("Read", False), ("TodoWrite", False)):
+            self.assertEqual(bool(re.search(entry["matcher"], tool)), hit, tool)
+
+        def hook():
+            return subprocess.run(["sh", "-c", entry["hooks"][0]["command"]], cwd=self.tmp, capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": self.proj},
+                                  input=json.dumps({"tool_name": "Bash", "tool_input": {"command": "git push"}, "cwd": self.proj}))
+        self.assertEqual(json.loads(hook().stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
+        os.remove(os.path.join(self.proj, ".claude/hooks/aidlc_guard.py"))
+        self.assertEqual((hook().returncode, hook().stdout), (0, ""), "a missing file must not block every tool call")
+        doctor = run([sys.executable, ".claude/skills/aidlc-workflow-status/scripts/aidlc_doctor.py", "--scope", "framework"], self.proj, check=False)
+        self.assertEqual(doctor.returncode, 1)
+        self.assertIn("nothing is guarded", doctor.stdout)
+        self.inst("uninstall", self.proj)
+        self.assertEqual(json.loads(self.read(self.SETTINGS)), mine)
+
+    def test_the_guard_arrives_with_an_upgrade_and_stays_out_when_you_take_it_out(self):
+        self.inst("install", self.proj)
+        m = json.loads(self.read(MANIFEST))                    # as a version before the guard left it
+        del m["guard"], m["files"][".claude/hooks/aidlc_guard.py"]
+        self.write(MANIFEST, json.dumps(m))
+        os.remove(os.path.join(self.proj, self.SETTINGS))
+        os.remove(os.path.join(self.proj, ".claude/hooks/aidlc_guard.py"))
+        self.assertIn("would add the guard", self.inst("upgrade", self.proj, "--dry-run").stdout)
+        self.assertFalse(self.exists(self.SETTINGS))
+        self.inst("upgrade", self.proj)
+        self.assertEqual(len(self.guard_entries()), 1)
+        self.write(self.SETTINGS, "{}")
+        self.assertIn("kept out", self.inst("upgrade", self.proj).stdout)
+        self.assertEqual(self.guard_entries(), [])
+        self.assertIn("guard: NOT active", self.inst("status", self.proj).stdout)
+        self.inst("upgrade", self.proj, "--restore")
+        self.assertEqual(len(self.guard_entries()), 1)
+
+    def test_settings_we_cannot_read_are_left_alone_and_said_so(self):
+        self.write(self.SETTINGS, "{ // mine\n}")
+        self.assertIn("the guard is NOT active", self.inst("install", self.proj).stdout)
+        self.assertEqual(self.read(self.SETTINGS), "{ // mine\n}")
+
+    def test_no_guard_leaves_settings_out(self):
+        self.assertIn("the guard is not active", self.inst("install", self.proj, "--no-guard").stdout)
+        self.inst("upgrade", self.proj)
+        self.assertFalse(self.exists(self.SETTINGS))
+
     # what a team meets on day one, per stack
     STACKS = {
         "node": {"package.json": json.dumps({"name": "n", "scripts": {"build": "tsc", "test": "vitest run", "lint": "eslint ."}})},

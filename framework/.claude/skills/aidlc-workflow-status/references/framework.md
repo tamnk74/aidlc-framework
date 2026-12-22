@@ -108,7 +108,8 @@ Each feature has its own gate log. Every gate decision is one row. This is the a
 
 Decision is one of `approved`, `approved-with-conditions`, `rejected`. The AI may prepare the row and
 the evidence, but it writes the row only when the named person has said, in this conversation, that
-they approve. It never invents an approver. When a gate is approved, the owning role also moves the
+they approve. It never invents an approver.
+The guard hook shows the person each row before it is written, and refuses to let a sub-agent or a shell command write one. When a gate is approved, the owning role also moves the
 document's `Status:` line to `Validated on <date>`.
 
 ## 4. Artifact layout (the context store)
@@ -394,6 +395,7 @@ The framework is code and documents like any other, so it gets checks and a feed
 | `aidlc_doctor.py --scope framework` | Mirror copies match; every skill the map names is installed; SKILL.md front matter; script paths, persona names and rule numbers cited in the docs exist; scripts compile | CI, and after any edit to `.claude/skills` or `.claude/agents` |
 | `aidlc_doctor.py --scope specs` | Config valid; ADR numbers unique and indexed; feature index matches the folders; gate rows well formed with a named approver; no document says `Validated` without its gate (R4); no duplicate IDs; no reference to an ID that does not exist | Before every gate; in CI once the specs are clean |
 | `aidlc_doctor.py --sync-mirror` | Copies `skills_dir` and `agents_dir` into every `mirror_dirs` entry | After editing the framework |
+| `.claude/hooks/aidlc_guard.py` (a Claude Code hook; `[guard]` in `aidlc/config.toml`) | Holds R4, R6 and R9 before a tool runs: refuses pushes, tags and pull request merges or approvals; asks the person before a gate-log edit or a merge into the default branch; refuses both to sub-agents. It reads the command text, so it is not a sandbox: keep branch protection on | Every tool call |
 | `test_aidlc_scripts.py` | Runs the orchestrator scripts against a small generated feature | CI |
 | `aidlc_metrics.py` | Lifecycle metrics across features | Retrospectives, status reports |
 | `aidlc-retrospective` | Turns a cycle's facts into owned actions; framework actions become PRs to the skills | After each release |

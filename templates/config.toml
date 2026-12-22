@@ -57,6 +57,13 @@ critical_tier = 3                # a changed source file at this tier or above i
 # a copy, exits 0 and prints `score: <percent>`. Without one, a change to a critical module fails the gate.
 # mutation_command = "sh scripts/mutate.sh {file}"
 
+# The guard hook (.claude/hooks/aidlc_guard.py) stops an agent before it acts. "deny" refuses; "ask" shows you a prompt.
+# Writing the gate log always asks. Server-side branch protection is still needed: the guard is not a sandbox.
+[guard]
+push = "deny"                    # git push; merging or approving a pull request
+tag = "deny"                     # version tags and releases
+merge = "ask"                    # a local merge into the default branch
+
 # Phase 5 Curate: where its records go and how often the instruction file is reviewed.
 [curate]
 dir = "aidlc/curate"

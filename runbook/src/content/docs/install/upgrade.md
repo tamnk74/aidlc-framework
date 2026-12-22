@@ -28,6 +28,9 @@ Each package change is offered once as a `.new` file: merge it into yours, then 
 managed block in `.claude/CLAUDE.md` is refreshed on every upgrade. `--dry-run` writes nothing. `--profile`
 switches profile during an upgrade. After a real upgrade the same two checks as at install run again.
 
+The first upgrade that brings the [guard](/aidlc-framework/operate/guard/) adds its entry to `.claude/settings.json`. If you take
+the entry out later, upgrades leave it out; `--restore` puts it back.
+
 Project files (`aidlc/config.toml`, specs, the knowledge hub, the records) are never touched by an upgrade.
 
 ## Status
@@ -46,7 +49,7 @@ python3 install.py uninstall <project> [--keep-modified]
 ```
 
 Removes every framework file, their `.new` copies and bytecode caches, the managed block in `.claude/CLAUDE.md`,
-and the manifest. With `--keep-modified`, files you edited are kept. Your project files and specs stay; delete
+the guard's entry in `.claude/settings.json`, and the manifest. With `--keep-modified`, files you edited are kept. Your project files and specs stay; delete
 them by hand if you want no trace.
 
 ## List

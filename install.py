@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install the AI-DLC framework into a project, keep it up to date, and take it out again.
 
-  python3 install.py install  <project> [--profile NAME] [--name N] [--ci] [--no-scaffold] [--force]
+  python3 install.py install  <project> [--profile NAME] [--name N] [--ci] [--no-scaffold] [--no-guard] [--force]
   python3 install.py upgrade  <project> [--dry-run] [--profile P] [--restore]
   python3 install.py status   <project>
   python3 install.py uninstall <project> [--keep-modified]
@@ -9,10 +9,11 @@
 
 What is installed:
   framework files   .claude/skills/{aidlc,design-hub}-*, .claude/agents/aidlc-*, .claude/commands/aidlc-*,
-                    docs/aidlc/{COMMANDS,README}.md. Recorded, with a checksum each, in aidlc/.framework-manifest.json.
+                    .claude/hooks/aidlc_guard.py, docs/aidlc/{COMMANDS,README}.md. Recorded, with a checksum each, in aidlc/.framework-manifest.json.
   project files     written once, from this project's own facts, and never touched again: aidlc/config.toml,
                     aidlc/specs/, docs/aidlc/{risk-tiers,improvement-backlog,...}.md, the knowledge hub, the
                     learned-rules library, and a managed block in .claude/CLAUDE.md.
+  one hook entry    in .claude/settings.json, which loads the guard (your other settings are kept).
 
 `upgrade` replaces a framework file only when you have not edited it. An edited file is kept; the new upstream
 version is written next to it as <file>.new for you to merge, once per change. A file you deleted stays
@@ -241,6 +242,61 @@ def scaffold(target, a, notes):
     return made, values
 
 
+# ---- the guard hook: one entry of ours in the project's .claude/settings.json ----------------------------------------
+GUARD = ".claude/hooks/aidlc_guard.py"
+# A missing file must not block every tool call (python3 exits 2 on it, which means "deny" to Claude Code): the doctor reports it instead.
+GUARD_ENTRY = {"matcher": "^(Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit)$|^mcp__.*(merge|push)",
+               "hooks": [{"type": "command", "timeout": 30,
+                          "command": f'[ ! -f "$CLAUDE_PROJECT_DIR/{GUARD}" ] || python3 "$CLAUDE_PROJECT_DIR/{GUARD}"'}]}
+
+
+def load_settings(target):
+    """The project's settings as a dict, {} when there are none, None when the file is not something we can edit safely."""
+    path = os.path.join(target, ".claude", "settings.json")
+    if not os.path.exists(path):
+        return {}
+    try:
+        s = json.loads(read(path) or "{}")
+    except ValueError:
+        return None
+    hooks = s.get("hooks", {}) if isinstance(s, dict) else None
+    return s if isinstance(hooks, dict) and isinstance(hooks.get("PreToolUse", []), list) else None
+
+
+def is_guard(entry):
+    return isinstance(entry, dict) and any("aidlc_guard.py" in str(h.get("command", "")) for h in entry.get("hooks", []) if isinstance(h, dict))
+
+
+def guard_on(target):
+    return any(is_guard(e) for e in (load_settings(target) or {}).get("hooks", {}).get("PreToolUse", []))
+
+
+def register_guard(target):
+    """Add our entry once. Returns a note when it could not."""
+    s = load_settings(target)
+    if s is None:
+        return ".claude/settings.json is not plain JSON with a `hooks` table, so the guard is NOT active: add its entry by hand (runbook, The guard)"
+    if not guard_on(target):
+        s.setdefault("hooks", {}).setdefault("PreToolUse", []).append(GUARD_ENTRY)
+        write(os.path.join(target, ".claude", "settings.json"), json.dumps(s, indent=2, ensure_ascii=False) + "\n")
+    return ""
+
+
+def unregister_guard(target):
+    s, path = load_settings(target), os.path.join(target, ".claude", "settings.json")
+    if not s or not guard_on(target):
+        return
+    s["hooks"]["PreToolUse"] = [e for e in s["hooks"]["PreToolUse"] if not is_guard(e)]
+    if not s["hooks"]["PreToolUse"]:
+        del s["hooks"]["PreToolUse"]
+    if not s["hooks"]:
+        del s["hooks"]
+    if s:
+        write(path, json.dumps(s, indent=2, ensure_ascii=False) + "\n")
+    else:
+        os.remove(path)
+
+
 # ---- commands --------------------------------------------------------------------------------------------------
 def cmd_install(a):
     target = os.path.abspath(a.project)
@@ -272,6 +328,13 @@ def cmd_install(a):
     made = []
     if not a.no_scaffold:
         made, _ = scaffold(target, a, notes)
+    manifest["guard"] = not (a.no_guard or a.no_scaffold)
+    if manifest["guard"]:
+        note = register_guard(target)
+        notes += [note] if note else []
+        made += [] if note else [".claude/settings.json (guard hook)"]
+    else:
+        notes.append("the guard is not active: pushes, merges and gate-log edits by an agent are not stopped (`upgrade --restore` turns it on)")
     save_manifest(target, manifest)
     print(f"AI-DLC framework {version()} ({a.profile} profile) installed in {target}")
     print(f"  {written} framework file(s) written, {same} already identical, {len(conflicts)} left alone because you have your own")
@@ -305,6 +368,7 @@ def cmd_upgrade(a):
     profile = a.profile or old["profile"]
     files = payload(profile)
     new_files, updated, kept, removed, same = {}, [], [], [], 0
+    guard_note = ""
     for rel, src in sorted(files.items()):
         dst = os.path.join(target, rel)
         upstream = sha(src)
@@ -356,8 +420,15 @@ def cmd_upgrade(a):
         block = template("CLAUDE.block.md").rstrip("\n")
         if BLOCK_RE.search(text):
             write(claude, BLOCK_RE.sub(lambda _m: block, text))
+        # the guard: on when this version first brings it; after that, taking it out is your choice until --restore
+        if "guard" not in old or a.restore:
+            guard_note, old["guard"] = register_guard(target), True
+        elif old["guard"] and not guard_on(target):
+            guard_note = "you took the guard out of .claude/settings.json; kept out (--restore brings it back)"
         old.update(version=version(), profile=profile, files=new_files, upgraded=datetime.datetime.now().isoformat(timespec="seconds"))
         save_manifest(target, old)
+    elif "guard" not in old or a.restore:
+        guard_note = "would add the guard hook to .claude/settings.json"
     tag = "would be" if a.dry_run else "were"
     print(f"AI-DLC framework {old.get('version')} -> {version()} ({profile}): {len(updated)} file(s) {tag} updated, "
           f"{same} unchanged, {len(removed)} removed, {len(kept)} kept")
@@ -367,6 +438,8 @@ def cmd_upgrade(a):
         print(f"  removed  {rel}")
     for rel, why in kept:
         print(f"  KEPT     {rel}: {why}")
+    if guard_note:
+        print(f"  note: {guard_note}")
     if not a.dry_run:
         run_checks(target)
 
@@ -388,6 +461,8 @@ def cmd_status(a):
     print(f"installed {m['version']} ({m['profile']} profile) on {m['installed'][:10]}; package is {version()}"
           + ("  -> run `upgrade`" if m["version"] != version() else "  (current)"))
     print(f"{len(m['files'])} framework files: {len(modified)} edited by you, {len(missing)} missing, {len(pending)} .new file(s) to merge")
+    print("guard: " + ("active" if guard_on(target) and os.path.isfile(os.path.join(target, GUARD)) else
+                       "NOT active (`upgrade --restore` turns it on)"))
     for label, rows in (("edited", modified), ("missing", missing), ("to merge", pending)):
         for r in rows[:20]:
             print(f"  {label:9} {r}")
@@ -398,6 +473,7 @@ def cmd_uninstall(a):
     m = load_manifest(target)
     if not m:
         sys.exit(f"{target}: the framework is not installed here")
+    unregister_guard(target)                     # first: a hook must never point at a file that is gone
     removed, kept = 0, []
     for rel, base in sorted(m["files"].items()):
         p = os.path.join(target, rel)
@@ -447,12 +523,13 @@ def main():
     i.add_argument("--name")
     i.add_argument("--ci", action="store_true", help="also add .github/workflows/aidlc.yml and a pull request template")
     i.add_argument("--no-scaffold", action="store_true", help="framework files only; write no project files")
+    i.add_argument("--no-guard", action="store_true", help="do not register the guard hook in .claude/settings.json")
     i.add_argument("--force", action="store_true", help="overwrite files you already have")
     u = sp.add_parser("upgrade")
     u.add_argument("project")
     u.add_argument("--profile", choices=profiles())
     u.add_argument("--dry-run", action="store_true")
-    u.add_argument("--restore", action="store_true", help="bring back framework files you deleted")
+    u.add_argument("--restore", action="store_true", help="bring back framework files you deleted, and the guard hook")
     s = sp.add_parser("status")
     s.add_argument("project")
     x = sp.add_parser("uninstall")

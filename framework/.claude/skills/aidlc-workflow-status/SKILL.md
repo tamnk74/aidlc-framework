@@ -52,7 +52,8 @@ At the end of a phase, prepare the gate:
    hide a FAIL or a WARN; the approver may accept one by name, you may not.
 3. Wait. Only when a named person says they approve (or reject) in the conversation, append the row
    to the feature's `aidlc/specs/NNN-slug/gates.md`, update its row in `aidlc/specs/README.md` (create the log with the header from the framework if missing) and ask the
-   owning role to set the document's `Status: Validated on <date>`. Never write an approval you did
+   owning role to set the document's `Status: Validated on <date>`. Use the Edit tool: the guard hook shows the person
+   the row to confirm. Never write an approval you did
    not hear, and never fill in an approver's name yourself (R4).
 4. `approved-with-conditions` lists the conditions in Notes; the status scan shows them until a later
    row clears them.

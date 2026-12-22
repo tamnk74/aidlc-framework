@@ -7,7 +7,8 @@ Usage:
 
 Framework checks: the mirror copies match, every skill the map names is installed (and the other
 way round), SKILL.md front matter, script paths and persona names cited in the docs exist, rule
-numbers cited exist, every `/aidlc...` command the docs tell a person to type is installed, every script compiles.
+numbers cited exist, every `/aidlc...` command the docs tell a person to type is installed, the guard hook is registered and
+present, every script compiles.
 Specs checks: config, ADR numbering and index, the feature index, gate log rows, `Validated`
 documents without an approved gate (R4), duplicate IDs, references to IDs that do not exist,
 change requests and defects in a known state.
@@ -133,7 +134,22 @@ def check_framework(cfg, rep):
         for path, label in typed.items():
             for n in sorted(set(re.findall(r"`/(aidlc(?:-[a-z]+)*)(?=[\s`])", S.read(path))) - set(commands)):
                 rep.error("reference", f"{label} tells people to type /{n}, which is not in {os.path.relpath(commands_dir, root)}")
-    # 5. scripts compile
+    # 5. the guard hook
+    claude = os.path.dirname(skills_dir)
+    guard = os.path.join(claude, "hooks", "aidlc_guard.py")
+    try:
+        settings = json.loads(S.read(os.path.join(claude, "settings.json")) or "{}")
+        entries = settings.get("hooks", {}).get("PreToolUse", [])
+        on = any("aidlc_guard.py" in str(h.get("command", "")) for e in entries for h in e.get("hooks", []))
+        if on and not os.path.isfile(guard):
+            rep.error("guard", "settings.json loads hooks/aidlc_guard.py, which does not exist: nothing is guarded. Run the installer's `upgrade --restore`")
+        elif on and settings.get("disableAllHooks"):
+            rep.error("guard", "settings.json sets disableAllHooks: the guard does not run")
+        elif os.path.isfile(guard) and not on:
+            rep.warn("guard", "the guard is installed but not registered in settings.json: pushes, merges and gate-log edits by an agent are not stopped")
+    except (ValueError, AttributeError, TypeError):
+        rep.warn("guard", "settings.json could not be read, so the guard cannot be confirmed")
+    # 6. scripts compile
     for rel, p in sorted(tree(skills_dir).items()):
         if p.endswith(".py"):
             try:
