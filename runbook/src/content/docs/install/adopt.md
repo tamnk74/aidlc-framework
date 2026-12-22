@@ -16,11 +16,11 @@ confirm it), `optional` (it switches on a checker) or `done` (named in `docs/aid
 
 | Item | Where the answer goes |
 |---|---|
-| Commands: build, test, lint, coverage, e2e | `[commands]` in `aidlc/config.toml`; delete the key for what you do not have |
+| Commands: build, test, lint, coverage, e2e, and `baseline`, the one check every change must pass (G4 runs it) | `[commands]` in `aidlc/config.toml`; delete the key for what you do not have |
 | What a release is here: a merge, a pipeline, a store build | `[[environments]]`; `ai_may_deploy` stays `false` (R9) |
 | Who approves each gate | `[people]`; names are hints, an approval is recorded only when that person says it (R4) |
-| What the product must never do and always do | the Forbidden and Mandated sections of the instruction file; never invented, you say them |
-| The paths a person must line-review | `docs/aidlc/risk-tiers.md`; Tier 3 means a threat model at G2 and a line-by-line review at G3 |
+| What the product must never do and always do | the Forbidden and Mandated sections of the instruction file; never invented, you say them. An empty section stays `todo` |
+| The paths a person must line-review | `docs/aidlc/risk-tiers.md`; Tier 3 means a threat model at G2 and a line-by-line review at G3, and the mutation gate. Not TypeScript with Vitest: also set `[develop] mutation_command` |
 | Optional checkers | `[smoke]` (checks for the release smoke test), `[docs]` (a usage file and route files for the docs-drift check), `[logs]` (field names for the log scan) |
 
 Claude first reads `README.md`, the build file, the CI workflow and the instruction file, so it asks only for

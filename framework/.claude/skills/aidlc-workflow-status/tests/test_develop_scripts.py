@@ -180,8 +180,8 @@ class Ticket(Develop):
         self.assertEqual(code, 1)
         self.assertIn("declared Tier 2, but its files or data make it Tier 3", out)
 
-    def test_new_google_write_and_bare_flag_fail(self):
-        self.edit(G + "tickets/T-002.md", "| none | - | none |", "| Billing exports | write | gcp-write |")
+    def test_new_cloud_write_and_bare_flag_fail(self):
+        self.edit(G + "tickets/T-002.md", "| none | - | none |", "| Billing exports | write | cloud-write |")
         self.edit(G + "tickets/T-002.md", "Flag: none: a pure function, ships whole", "Flag: none")
         code, out = self.tc("--ticket", "T-002")
         self.assertEqual(code, 1)
@@ -190,9 +190,15 @@ class Ticket(Develop):
 
     def test_an_allowed_cloud_write_passes_that_check(self):
         self.edit("aidlc/config.toml", "[people]", '[develop]\nallowed_cloud_writes = ["billing exports"]\n[people]')
-        self.edit(G + "tickets/T-002.md", "| none | - | none |", "| Billing exports | write | gcp-write |")
+        self.edit(G + "tickets/T-002.md", "| none | - | none |", "| Billing exports | write | cloud-write |")
         code, out = self.tc("--ticket", "T-002")
         self.assertNotIn("allowed_cloud_writes", out)
+
+    def test_the_old_class_names_still_mean_the_same(self):
+        self.edit(G + "tickets/T-002.md", "| none | - | none |", "| Billing exports | write | gcp-write |")
+        code, out = self.tc("--ticket", "T-002")
+        self.assertNotIn("is not one of", out)
+        self.assertIn("not in [develop] allowed_cloud_writes", out)
 
     def test_all_finds_a_criterion_in_no_ticket(self):
         self.edit(G + "tickets/T-002.md", f"| US-001.2 | {AC2} | unit | TC-003 |\n", "")
@@ -410,6 +416,57 @@ class Mutation(Develop):
         code, out = self.run_skill("aidlc-mutation-gate", "mutation_check.py", "--base", "main", "--verify")
         self.assertEqual(code, 0, out)
         self.assertIn("does not apply", out)
+
+    PY_GUARD = "src/auth/guard.py"
+
+    def python_guard(self):
+        """A Tier 3 module of a stack the built-in tool does not cover."""
+        self.edit("docs/aidlc/risk-tiers.md", "| `aidlc/*` | 1 | records |",
+                  "| `aidlc/*` | 1 | records |\n| `*/auth*` | 3 | credentials |\n| `migrations/*` | 3 | data |\n| `Dockerfile` | 3 | image |")
+        self.write(self.PY_GUARD, "def allowed(u):\n    return u == 'admin'\n")
+        self.repo()
+        self.commit("feat: guard\n\nTask: 001/T-002", path=self.PY_GUARD, body="# changed\n")
+
+    def gate(self, *args):
+        return self.run_skill("aidlc-mutation-gate", "mutation_check.py", "--root", "001", "--ticket", "T-002", "--base", "main", *args)
+
+    def test_a_critical_module_no_tool_covers_fails_and_never_passes_in_silence(self):
+        self.python_guard()
+        for args in ((), ("--verify",)):
+            code, out = self.gate(*args)
+            self.assertEqual(code, 1, out)
+            self.assertIn(f"FAIL: {self.PY_GUARD}: no mutation tool covers it", out)
+            self.assertNotIn("does not apply", out)
+
+    def test_the_projects_own_mutation_command_is_recorded_and_held_to_the_minimum(self):
+        self.python_guard()
+        self.write("mutate.py", "import sys\nassert sys.argv[1] == 'src/auth/guard.py'\nprint('score: 85%')\n")
+        cfg = f'[develop]\nmutation_command = "{sys.executable} mutate.py {{file}}"\n[people]'
+        self.edit("aidlc/config.toml", "[people]", cfg)
+        code, out = self.gate("--verify")
+        self.assertIn("no recorded mutation result", out)
+        code, out = self.gate()
+        self.assertEqual(code, 0, out)
+        code, out = self.gate("--verify")
+        self.assertEqual(code, 0, out)
+        self.assertIn("85.0%", out)
+        for body, why in (("print('score: 40')", "score 40.0% is below 70%"), ("print('fine')", "printed no `score: <percent>`"),
+                          ("import sys; print('score: 99'); sys.exit(3)", "exited 3"),
+                          ("open('src/auth/guard.py', 'a').write('#'); print('score: 99')", "left the file changed")):
+            self.write("mutate.py", body + "\n")
+            code, out = self.gate()
+            self.assertEqual(code, 1, out)
+            self.assertIn(why, out)
+
+    def test_tier3_files_that_are_not_program_source_are_listed_not_mutated(self):
+        self.edit("docs/aidlc/risk-tiers.md", "| `aidlc/*` | 1 | records |",
+                  "| `aidlc/*` | 1 | records |\n| `migrations/*` | 3 | data |\n| `Dockerfile` | 3 | image |")
+        self.repo()
+        self.write("migrations/0001_init.py", "x = 1\n")
+        self.write("Dockerfile", "FROM scratch\n")
+        code, out = self.gate("--verify")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Dockerfile, migrations/0001_init.py", out)
 
 
 class GateG3(Develop):

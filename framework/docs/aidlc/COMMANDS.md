@@ -3,7 +3,7 @@
 Every command you can type to drive AI-DLC in a project, grouped by what you want to do.
 Slash commands run inside Claude Code (`.claude/commands/`); scripts run in a terminal at the repo
 root with Python 3.11+. Each slash command stops at every gate and asks before the next step.
-`NNN` is a feature number (`001`) or its folder name (`001-pod-budgets`).
+`NNN` is a feature number (`001`) or its folder name (`001-order-refunds`).
 
 ## Where are we
 
@@ -80,7 +80,7 @@ risk-tiered review, and tests of every criterion. In the order the guide's workf
 | `/aidlc-tests NNN T-nnn` | 4 Tests from the criteria | Unit, int, contract or e2e tests per criterion, named with its ID; the failing run is recorded before any implementation |
 | `/aidlc-build NNN T-nnn [--unattended]` | 2 Pick the agent and lane, 5 Implement in a small batch | Attended in the conversation, or the `aidlc-coder-agent` in its own worktree for Tier 1-2 work; until green; commits name the ticket and the model; under the size cap |
 | `/aidlc-review NNN T-nnn` | 6 Review at the tier | The change's tier from its paths, the AI pre-review, the mutation gate on Tier 3, and the review record a person who did not write it fills in |
-| `/aidlc-mutate NNN T-nnn` or `<file.ts>` | Exit criterion: mutation gate | Breaks a critical module's logic on purpose, in a temporary copy, and checks the tests notice |
+| `/aidlc-mutate NNN T-nnn` or `<file>` | Exit criterion: mutation gate | Breaks a critical module's logic on purpose, in a temporary copy, and checks the tests notice |
 | `/aidlc-develop-check NNN T-nnn` | Entry and exit criteria | Every Develop checker, then the G3 evidence pack |
 | `/aidlc-refactor <target> [goal]` | Refactoring | Behaviour-preserving: tests green before and after, a plan the person agrees to, no assertion touched |
 | `/aidlc-debug <error>` | Debugging | From the error, stack trace and code flow to a root cause and a failing test; then `/aidlc-fix` |
@@ -209,7 +209,7 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 | `aidlc-tdd-acceptance/scripts/test_first.py record-red\|record-green\|check --root NNN --ticket T-nnn` | the tests failed before the code (recorded), then passed; each criterion has a test at its level |
 | `aidlc-agent-run/scripts/batch_check.py --root NNN --ticket T-nnn --base main` | off main; under the size cap; every commit names its ticket and model |
 | `aidlc-tier-review/scripts/tier_check.py [--root NNN --ticket T-nnn --review] --base main` | the change's tier per file; the review record ticks the checklist to that tier, signed by a person who did not write it |
-| `aidlc-mutation-gate/scripts/mutation_check.py --root NNN --ticket T-nnn --base main [--verify] \| --files <f.ts>` | the tests of each critical (Tier 3) module touched kill enough mutants; run in a temporary copy |
+| `aidlc-mutation-gate/scripts/mutation_check.py --root NNN --ticket T-nnn --base main [--verify] \| --files <f>` | the tests of each critical (Tier 3) module touched kill enough mutants; run in a temporary copy |
 | `aidlc-code-review/scripts/diff_guard.py` | the diff: secrets, debug leftovers, untraced TODOs, missing tests |
 | `aidlc-test-case-design/scripts/tc_check.py` | every Must criterion and NFR has a test case |
 | `aidlc-task-breakdown/scripts/tasks_check.py`, `aidlc-task-implementation/scripts/tasks_tool.py` | tasks trace to stories; a task's context |

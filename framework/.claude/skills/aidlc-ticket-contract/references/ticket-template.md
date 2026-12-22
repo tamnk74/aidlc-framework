@@ -20,16 +20,16 @@ Unit: UOW-n · Spec: `construction/UOW-n/spec.md` · Task row: `construction/tas
 
 ## Data touched
 
-<!-- Class is one of: none, local-state (a state file), cluster-read, cluster-write, secret-metadata,
-     secret-values, gcp-read, gcp-write (cluster = the project's runtime platform; gcp = an external
-     cloud service). Access is read or write.
+<!-- Class is one of: none, local-state (a state file), platform-read, platform-write, secret-metadata,
+     secret-values, cloud-read, cloud-write (platform = what the product itself runs on or manages, such as its
+     database or queue; cloud = an external cloud service). Access is read or write.
      secret-values: the values are never shown (Forbidden); the ticket is Tier 3.
-     gcp-write: only the writes listed in `[develop] allowed_cloud_writes` exist; anything else needs the
+     cloud-write: only the writes listed in `[develop] allowed_cloud_writes` exist; anything else needs the
      owner's decision first. -->
 
 | Data | Access | Class |
 |---|---|---|
-| Orders in the selected environment | write | cluster-write |
+| Orders in the selected environment | write | platform-write |
 
 ## Files
 

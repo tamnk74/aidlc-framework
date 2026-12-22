@@ -9,7 +9,9 @@ Coverage says a line ran during the tests. It does not say a test would fail if 
 
 ## When it applies
 
-A change that touches a **critical module**: a non-test `.ts` file under `src/` at `[develop] critical_tier` (Tier 3) or above in `docs/aidlc/risk-tiers.md`. Which modules those are is the project's call, recorded in `docs/aidlc/risk-tiers.md`: typically the write and delete guards, production detection, authentication and the like. A change that touches none: the gate does not apply and passes.
+A change that touches a **critical module**: a non-test source file, in any language, at `[develop] critical_tier` (Tier 3) or above in `docs/aidlc/risk-tiers.md`. Which modules those are is the project's call, recorded in `docs/aidlc/risk-tiers.md`: typically the write and delete guards, production detection, authentication and the like. A change that touches none: the gate does not apply and passes. Tier 3 files that are not program source, and migrations and infrastructure, are listed as not mutated.
+
+**Which tool.** The built-in one covers `.ts`/`.tsx` files under `src/` tested with Vitest. For any other stack, set `[develop] mutation_command` in `aidlc/config.toml` to a script that takes `{file}`, works on a copy, exits 0 and prints `score: <percent>` (it can wrap mutmut, PIT, cargo-mutants, Stryker and the like). A critical module that no tool covers **fails** the gate: tell the person, who sets up a tool or accepts it by name (R4).
 
 ## Workflow
 
@@ -17,7 +19,7 @@ A change that touches a **critical module**: a non-test `.ts` file under `src/` 
    ```bash
    python3 .claude/skills/aidlc-mutation-gate/scripts/mutation_check.py --root NNN --ticket T-003 --base main
    ```
-   or on a file: `--files src/server/kube/actions.ts`. It works in a temporary copy (`src/`, `test/`, `scripts/`, configs, `node_modules` linked), never the working tree, so the user's running instance never loads a mutant.
+   or on a file: `--files src/orders/guard.ts`. The built-in tool works in a temporary copy (`src/`, `test/`, `scripts/`, configs, `node_modules` linked), never the working tree, so the user's running instance never loads a mutant.
 2. **Read the survivors.** Each is a line where the logic could be wrong and every test would still pass:
    - a missing test: write it (named with the criterion or `TM-nnn` it proves), run again;
    - an equivalent mutant (the change does not alter behaviour, such as `<` to `<=` on a value that is never equal): name it in the review record under Findings, with why.
@@ -25,6 +27,6 @@ A change that touches a **critical module**: a non-test `.ts` file under `src/` 
 
 ## Rules
 
-- Never lower `mutation_min` or exclude a module to pass; raise the tests (R8). The floor, like the coverage floors in `vitest.config.ts`, only goes up.
+- Never lower `mutation_min` or exclude a module to pass; raise the tests (R8). The floor, like the project's coverage floors, only goes up.
 - Survivors that are not fixed are written down, not hidden: the reviewer sees them at G3.
-- The script never edits `src/`; if a run is interrupted, the temporary copy is the only thing left behind.
+- The built-in tool never edits `src/`; if a run is interrupted, the temporary copy is the only thing left behind.

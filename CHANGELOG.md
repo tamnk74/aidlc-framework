@@ -5,6 +5,12 @@
 - **Repository and database knowledge.** `/aidlc-repo-knowledge` turns any repository, and optionally its databases, into a knowledge hub for every role.
   - `aidlc-repo-knowledge`: `repo_scan.py` reads any stack (languages, frameworks, components, HTTP routes, screens, entities and tables, value sets, messaging, environment variable names, infrastructure, CI, tests). `db_schema.py` snapshots PostgreSQL, MySQL, SQLite or a schema dump from catalog queries in a read-only session, never rows. `repo_pages.py` renders both as the `generic` knowledge profile (`kb_generic.py`), so `kb_build.py check` keeps the pages true in CI.
   - `aidlc-business-knowledge`: `biz_mine.py` mines business evidence (lifecycles, limits, validations, refusals, roles, schedules, test titles, database comments). The AI writes plain-language product pages in which every rule cites `path:line` and a confidence level; `biz_check.py` verifies the evidence, IDs, drafts and coverage, and lists the questions for the Product Owner.
+- **Fixed: the mutation gate no longer passes in silence on other stacks.** A critical module is now a Tier 3 source file in any language, not only `.ts`/`.tsx` under `src/`. One that no tool covers fails G3 and G4 until `[develop] mutation_command` is set or the approver accepts it by name. Tier 3 files that are not program source, migrations and infrastructure are listed as not mutated.
+- **Fixed: G4 can pass on a fresh install.** The installer writes `[commands] baseline`, `/aidlc-adopt` asks for it, and without it `assurance_run.py` joins lint, typecheck, test and build.
+- **Fixed: the CI workflow no longer fails on a new Python project.** `instruction_check.py` accepts the flags of the project's own `[commands]`.
+- **Fixed: `/aidlc` exists.** The status command was documented but not shipped. The doctor now fails when a doc names an `/aidlc...` command that is not installed.
+- **Fixed: `/aidlc-adopt` reports empty Forbidden and Mandated sections as to do.**
+- **Changed: no more leftovers of the first product** in commands, checklists and templates (`./init.sh`, `pnpm start`). Ticket data classes are `platform-read`/`platform-write` and `cloud-read`/`cloud-write`; the old `cluster-*` and `gcp-*` names are still read.
 - `kb_build.py` skips a page a profile returns `None` for.
 
 ## 0.1.0 (2026-12-19)

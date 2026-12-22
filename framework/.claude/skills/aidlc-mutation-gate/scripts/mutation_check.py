@@ -2,19 +2,27 @@
 """Mutation gate for critical modules: do the tests notice when the guard logic is broken on purpose?
 
 Usage:
-  mutation_check.py --files src/server/kube/actions.ts [--tests extra.test.ts] [--max 40] [--min 70]
+  mutation_check.py --files src/orders/guard.ts [--tests extra.test.ts] [--max 40] [--min 70]
   mutation_check.py --root NNN --ticket T-003 --base main          the critical files the change touches
   mutation_check.py --root NNN --ticket T-003 --base main --verify  read the recorded result only (Gate G3)
 
-A critical module is a changed non-test .ts/.tsx file under src/ at [develop] critical_tier or above in
-docs/aidlc/risk-tiers.md (Tier 3: the safety guards and other modules whose failure is costly). For each one the script copies src/, test/,
+A critical module is a changed non-test source file, in any language, at [develop] critical_tier or above in
+docs/aidlc/risk-tiers.md (Tier 3: the safety guards and other modules whose failure is costly). Tier 3 files that are
+not program source, and migrations and infrastructure, are listed as not mutated.
+
+The built-in tool covers .ts/.tsx files under src/ tested with Vitest. For any other stack set
+  [develop] mutation_command = "sh scripts/mutate.sh {file}"
+It runs once per critical module from the repository root and must exit 0 and print `score: <percent>`; when set, it is
+used for every module. A critical module no tool covers FAILS: it is never passed in silence.
+
+For each module the built-in tool copies src/, test/,
 scripts/ and the config files to a temporary folder (node_modules linked, never the working tree, so a
-a running instance never sees a mutant), checks the sibling x.test.ts passes, then makes small mutants one at
+running instance never sees a mutant), checks the sibling x.test.ts passes, then makes small mutants one at
 a time (=== to !==, && to ||, < to <=, true to false, `if (!x)` to `if (x)`, `throw` to `void`) and runs
 the tests against each. A mutant the tests fail on is killed; one they pass on survived. A timeout counts
 as killed. Score = killed / mutants.
 
-FAIL: a critical module with no sibling test; its tests fail before any mutation; a score below
+FAIL: a critical module that no tool covers; one with no sibling test; its tests fail before any mutation; a score below
       [develop] mutation_min (default 70); --verify: no recorded result for a critical module, or the
       module changed since (sha256 differs), or the recorded score is below the minimum.
 Extra folder names to leave out of the copy go in `[develop] mutation_ignore` (a list).
@@ -22,7 +30,7 @@ With --root and --ticket the result is kept in construction/evidence/T-nnn-mutat
 each survivor is a test to add (or an equivalent mutant to name in the review).
 Exit 1 on any FAIL. Evidence for Gate G3 on Tier 3 changes.
 """
-import argparse, datetime, hashlib, json, os, re, shutil, subprocess, sys, tempfile, time
+import argparse, datetime, hashlib, json, os, re, shlex, shutil, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "aidlc-workflow-status", "scripts"))
 import aidlc_config, aidlc_specs as S, aidlc_develop as D  # shared readers
@@ -102,11 +110,30 @@ def run_tests(where, tests, timeout):
         return 124, time.time() - t0, "timeout"
 
 
-def critical(repo, base, cfg):
-    st = D.settings(cfg)
-    rows = D.tier_rows(repo)
-    return sorted(p for p in D.changed(repo, base) if p.startswith("src/") and re.search(r"\.tsx?$", p)
-                  and not D.is_test(p) and D.tier_of(p, rows) >= st["critical_tier"] and os.path.isfile(os.path.join(repo, p)))
+BUILT_IN = re.compile(r"^src/.+\.tsx?$")
+NO_TOOL = ("no mutation tool covers it (the built-in one covers .ts/.tsx under src/ with Vitest): set [develop] mutation_command "
+           "in aidlc/config.toml, or the approver accepts this by name (R4)")
+SCORE = re.compile(r"(?im)^\s*score:\s*(\d+(?:\.\d+)?)\s*%?\s*$")
+
+
+def external(command, repo, f):
+    """(result or None, why not) of the project's own mutation tool on one file."""
+    path = os.path.join(repo, f)
+    before = sha(path)
+    try:
+        p = subprocess.run(command.replace("{file}", shlex.quote(f)), shell=True, cwd=repo, capture_output=True, text=True,
+                           timeout=3600, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return None, "mutation_command ran for over an hour"
+    if not os.path.isfile(path) or sha(path) != before:
+        return None, "mutation_command left the file changed: restore it, and make the tool work on a copy"
+    out = p.stdout + p.stderr
+    if p.returncode != 0:
+        return None, f"mutation_command exited {p.returncode}\n{out[-600:]}"
+    found = SCORE.findall(out)
+    if not found or float(found[-1]) > 100:
+        return None, "mutation_command printed no `score: <percent>` line"
+    return {"sha256": before, "tool": command, "score": float(found[-1]), "survived": []}, ""
 
 
 def main():
@@ -132,8 +159,14 @@ def main():
     if a.root and not F:
         sys.exit(f"no feature folder matches '{a.root}'")
     ev_path = a.out or (D.evidence_path(F, a.ticket, "mutation") if F and a.ticket else None)
-    files = a.files or (critical(repo, a.base or cfg.get("project", {}).get("default_branch", "main"), cfg) if D.is_git(repo) else [])
+    files, left_out = a.files, []
+    if not files and D.is_git(repo):
+        base = a.base or cfg.get("project", {}).get("default_branch", "main")
+        files, left_out = D.critical_modules(repo, D.changed(repo, base), cfg)
+    command = str(st.get("mutation_command") or "")
     fails = []
+    if left_out:
+        print(f"Not mutated (Tier {st['critical_tier']}, but not program source, or a migration or infrastructure step): {', '.join(left_out)}")
     if not files:
         print("No critical module in the change: the mutation gate does not apply.")
         print("Result: PASS")
@@ -142,24 +175,42 @@ def main():
         ev = json.loads(S.read(ev_path) or "{}") if ev_path else {}
         for f in files:
             r = ev.get("files", {}).get(f)
-            if not r:
+            if not r and not command and not BUILT_IN.match(f):
+                fails.append(f"{f}: {NO_TOOL}")
+            elif not r:
                 fails.append(f"{f}: no recorded mutation result; run `mutation_check.py --root {a.root} --ticket {a.ticket} --base <base>`")
             elif r.get("sha256") != sha(os.path.join(repo, f)):
                 fails.append(f"{f}: changed since the mutation run on {ev.get('at', '?')}; run it again")
             elif r.get("score", 0) < lo:
                 fails.append(f"{f}: score {r['score']}% is below {lo:g}%")
             else:
-                print(f"{f}: {r['killed']}/{r['total']} killed, {r['score']}% (recorded {ev.get('at', '?')})")
+                print(f"{f}: " + (f"{r['killed']}/{r['total']} killed, " if r.get("total") else "") + f"{r['score']}% (recorded {ev.get('at', '?')})")
         for x in fails:
             print("FAIL:", x)
         print("Result:", "FAIL" if fails else "PASS")
         sys.exit(1 if fails else 0)
-    if not os.path.isdir(os.path.join(repo, "node_modules")):
-        sys.exit("node_modules is missing: run pnpm install first")
     result = {"at": datetime.datetime.now().isoformat(timespec="seconds"), "min": lo, "files": {}}
-    tmp = mirror(repo)
+    built_in = []
+    for f in files:
+        if command:
+            r, why = external(command, repo, f)
+            if not r:
+                fails.append(f"{f}: {why}")
+                continue
+            result["files"][f] = r
+            print(f"{f}: {r['score']}% (min {lo:g}%)")
+            if r["score"] < lo:
+                fails.append(f"{f}: score {r['score']}% is below {lo:g}%: add tests that fail on the survivors")
+        elif BUILT_IN.match(f):
+            built_in.append(f)
+        else:
+            fails.append(f"{f}: {NO_TOOL}")
+    if built_in and not os.path.exists(os.path.join(repo, "node_modules", ".bin", "vitest")):
+        fails += [f"{f}: Vitest is not installed in node_modules: install the dependencies, or set [develop] mutation_command" for f in built_in]
+        built_in = []
+    tmp = mirror(repo) if built_in else None
     try:
-        for f in files:
+        for f in built_in:
             sib = re.sub(r"\.(tsx?)$", r".test.\1", f)
             if not os.path.isfile(os.path.join(repo, sib)):
                 fails.append(f"{f}: no sibling test {sib} to mutate against")
@@ -195,7 +246,8 @@ def main():
             if score < lo:
                 fails.append(f"{f}: score {score}% is below {lo:g}%: add tests that fail on the survivors")
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        if tmp:
+            shutil.rmtree(tmp, ignore_errors=True)
     if ev_path and result["files"]:
         os.makedirs(os.path.dirname(ev_path), exist_ok=True)
         with open(ev_path, "w", encoding="utf-8") as fh:

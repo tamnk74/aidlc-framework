@@ -165,6 +165,8 @@ def detect(target, ci=False):
         if has(d):
             tiers.append((f"{d}/*", 3, "data and infrastructure changes are hard to undo"))
     tiers += [("*secret*", 3, "secret values must never be shown or committed"), ("*/auth*", 3, "credentials and token handling")]
+    if cmds.get("test"):                         # the check every change must pass: Develop runs it, G4 needs it
+        cmds["baseline"] = " && ".join(cmds[k] for k in ("lint", "typecheck", "test", "build") if k in cmds)
     return name, desc, stack, cmds, tiers
 
 
@@ -183,7 +185,7 @@ def scaffold(target, a, notes):
     person = git(target, "config", "user.name") or "Owner"
     today = datetime.date.today().isoformat()
     cmd_lines = [f'{k} = "{v}"' for k, v in cmds.items()] or ["# build = \"...\"", "# test = \"...\""]
-    for k in ("build", "test", "lint", "typecheck", "coverage", "test_int", "e2e"):
+    for k in ("baseline", "build", "test", "lint", "typecheck", "coverage", "test_int", "e2e"):
         if k not in cmds:
             cmd_lines.append(f'# {k} = ""')
     values = {"name": name, "description": desc or f"{name} (describe it in one line)", "default_branch": default_branch(target),

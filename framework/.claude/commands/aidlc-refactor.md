@@ -14,5 +14,5 @@ Refactor `$ARGUMENTS`, as the Developer. Behaviour does not change; if it must, 
 3. Show a short plan (files, steps, what stays public) and wait for the person's yes.
 4. Refactor in small steps, running the tests after each. Never edit an assertion, skip or delete a test (R8).
    For performance, measure before and after with the same command and show both numbers.
-5. Run `./init.sh`; commit `refactor: <what is clearer or faster>` with a `Task:` trailer when it serves a ticket.
+5. Run the baseline check (`[commands] baseline` in `aidlc/config.toml`); commit `refactor: <what is clearer or faster>` with a `Task:` trailer when it serves a ticket.
    Then `/aidlc-review`.

@@ -16,17 +16,17 @@ The user can <do what>, so that <value>. Stories: US-001, US-002.
 
 | File | Action | What changes |
 |---|---|---|
-| `src/server/gcp/pools.ts` | create | reads node pool sizes for the view (D-1) |
-| `src/server/gcp/pools.test.ts` | create | unit tests for US-001.1, US-001.2 |
+| `src/orders/refund-list.ts` | create | reads an order's refunds for the view (D-1) |
+| `src/orders/refund-list.test.ts` | create | unit tests for US-001.1, US-001.2 |
 | `src/http/orders.ts` | change | add `getOrderRefunds` (GET /api/orders/...) |
-| `src/web/NodePoolsView.tsx` | create | the view |
+| `src/web/RefundsView.tsx` | create | the view |
 | `README.md` | change | the new view in "Views" |
 
 ## Interfaces
 
 - `getOrderRefunds` (contract `construction/UOW-1/openapi.yaml`): GET `/api/orders/{orderId}/refunds` → `Refund[]`
-- `export function listPools(client: GcpClient, project: string): Promise<NodePool[]>` (D-1)
-- `<NodePoolsView context={string} />`
+- `export function listRefunds(db: Db, orderId: string): Promise<Refund[]>` (D-1)
+- `<RefundsView orderId={string} />`
 
 ## Acceptance criteria
 
@@ -37,17 +37,17 @@ The user can <do what>, so that <value>. Stories: US-001, US-002.
 
 ## Safety rules
 
-- Reads use the read-only Google scope (Mandated).
+- Reads use the read-only database role (Mandated).
 
 ## Out of scope
 
-- Changing a node pool's size (an existing route; not touched).
+- Issuing a refund (an existing route; not touched).
 - Any new dependency.
 
 ## Done when
 
-- `./init.sh` passes; `pnpm e2e` passes (the browser flow changes).
-- In the running app (`pnpm start --no-open`), the view lists the pools of the fake project.
+- `<[commands] baseline>` passes; `<[commands] e2e>` passes (the browser flow changes).
+- In the running app, the view lists the refunds of the sample order.
 
 ## Open questions
 

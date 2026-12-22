@@ -47,9 +47,7 @@ def main():
                 fails.append(f"step {s} was not run on the RC")
             elif r.get("exit") != 0:
                 fails.append(f"step {s} failed ({r.get('command')})")
-        rows = D.tier_rows(repo)
-        crit = [f for f in files if f.startswith("src/") and re.search(r"\.tsx?$", f) and not D.is_test(f)
-                and D.tier_of(f, rows) >= D.settings(cfg)["critical_tier"]]
+        crit, _ = D.critical_modules(repo, files, cfg)
         m = ev.get("mutation")
         if crit and not m:
             fails.append(f"critical module(s) {', '.join(crit)} touched, but no mutation re-check (assurance_run.py --mutation)")

@@ -8,7 +8,7 @@ Tests first for `$ARGUMENTS`, as the Developer.
 
 1. `plan_check.py --root <NNN> --ticket <T-nnn> --require-approved` must pass: no approved plan, no tests (R1).
 2. Run the `aidlc-tdd-acceptance` skill on the plan's Test surface: one test or more per criterion, at the ticket's
-   level (unit `src/**/x.test.ts`, int `test/*.int.test.ts`, contract for a route's shape, e2e `e2e/features`),
+   level (unit, int, contract for a route's shape, e2e; where each lives is `[develop.levels]` in `aidlc/config.toml`),
    each named with its criterion ID (and `TC-nnn` when it automates a QA case). Touch no implementation file.
 3. Run them and record the failure:
    `test_first.py record-red --root <NNN> --ticket <T-nnn> -- <the test command>`.

@@ -19,11 +19,12 @@ Each item is `todo` (the framework cannot work properly without it), `check` (th
 
 Read `README.md`, the build file, the CI workflow and the instruction file first, then ask the owner for what is open:
 
-- **commands**: build, test, lint, coverage, e2e in `aidlc/config.toml` `[commands]`. Delete the key for what the project does not have.
+- **commands**: build, test, lint, coverage, e2e in `aidlc/config.toml` `[commands]`, and `baseline`, the one check every change must pass (gate G4 fails without it). Delete the key for what the project does not have.
 - **environment**: `[[environments]]`: what a release is here (a merge, a pipeline, a store build). `ai_may_deploy` stays `false` (R9).
 - **people**: `[people]`: who approves each gate. Names are hints; an approval is recorded only when that person says it (R4).
 - **safety rules**: a Forbidden and a Mandated section in the instruction file: what the product must never do and always do. Never invent them: ask.
-- **risk tiers**: `docs/aidlc/risk-tiers.md`: the paths a person must line-review (authentication, money, personal data, secrets, migrations, deployment, CI). Tier 3 triggers a threat model at G2 and a line-by-line review at G3.
+  An empty section is still `todo`.
+- **risk tiers**: `docs/aidlc/risk-tiers.md`: the paths a person must line-review (authentication, money, personal data, secrets, migrations, deployment, CI). Tier 3 triggers a threat model at G2 and a line-by-line review at G3, and the mutation gate: when those files are not TypeScript under `src/` tested with Vitest, agree on a `[develop] mutation_command` too.
 - **optional checkers**: `[smoke]` (checks for the release smoke test), `[docs]` (a usage file and route files for the docs-drift check), `[logs]` (field names for the log scan). Each skips with an explicit note when it is not configured.
 
 Show the owner the diff of each file and wait for their approval before the next item.

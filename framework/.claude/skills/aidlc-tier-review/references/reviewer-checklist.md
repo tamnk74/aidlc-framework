@@ -9,7 +9,7 @@ the review record ticks every one that applies. Keep each item on one line, star
 
 - [ ] The AI pre-review (`aidlc-code-review` with `aidlc-reviewer-agent`) ran, and each finding is fixed or answered
 - [ ] The change does what its ticket says and nothing else; the PR links the ticket and the plan
-- [ ] `./init.sh` passes; no test was weakened, skipped or deleted (R8)
+- [ ] The project's baseline check passes; no test was weakened, skipped or deleted (R8)
 - [ ] Copy is plain, specific English that says what happened and what to do next
 
 ## Tier 2
@@ -20,7 +20,7 @@ the review record ticks every one that applies. Keep each item on one line, star
 - [ ] Errors carry a stable code from the project's error catalogue; no stack trace or internal detail reaches the user
 - [ ] Read-only mode (if the project has one) still blocks every write this change can reach
 - [ ] README updated when a user-visible option, view or safety rule changed
-- [ ] I ran it in the app (`pnpm start`) when the UI or a route changed, and say what I saw under Verified by hand
+- [ ] I ran it in the app when the UI or a route changed, and say what I saw under Verified by hand
 
 ## Tier 3
 

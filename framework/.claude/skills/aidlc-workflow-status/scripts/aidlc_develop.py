@@ -9,7 +9,8 @@ Settings come from `[develop]` in aidlc/config.toml; every key has a default her
   max_diff_lines = 800        changed lines in all, tests included
   mutation_min = 70           % of mutants the tests must kill in a critical module
   mutation_max_mutants = 40   per module
-  critical_tier = 3           a changed file at this tier or above is a critical module
+  critical_tier = 3           a changed source file at this tier or above is a critical module
+  mutation_command = ""       a mutation tool for the stacks the built-in one does not cover (mutation_check.py)
   [develop.levels]            test level -> globs where a test of that level lives
 """
 import datetime, fnmatch, json, os, re, subprocess
@@ -33,7 +34,13 @@ LEVELS = ("unit", "int", "contract", "e2e")
 # Changed files that are records or generated, not code under review. They do not count against the cap.
 NOT_CODE = ("aidlc/*", "pnpm-lock.yaml", "*/pnpm-lock.yaml", "package-lock.json", "*.snap", "runbook/src/generated/*",
             "aidlc/knowledge/generated/*", "*.pyc")
-IS_TEST = re.compile(r"(\.test\.tsx?$|\.int\.test\.ts$|^e2e/|^test/|/tests?/|_test\.py$|test_[^/]*\.py$)")
+IS_TEST = re.compile(r"(\.(test|spec)\.[cm]?[jt]sx?$|^e2e/|(^|/)(tests?|__tests__)/|_test\.(py|go)$|(^|/)test_[^/]*\.py$|"
+                     r"(^|/)conftest\.py$|Tests?\.(java|kt|cs)$)")
+# Program source a mutation tool can work on, in any stack. Everything else at Tier 3 is reviewed, not mutated.
+SOURCE = re.compile(r"(?<!\.d)\.([cm]?[jt]sx?|py|go|rs|java|kt|kts|scala|rb|cs|php|swift|c|cc|cpp|h|hpp)$")
+# Data and infrastructure steps: proven by the migration and rollback checks, not by mutating them.
+NOT_MUTATED = ("migrations/*", "*/migrations/*", "db/migrate/*", "*/db/migrate/*", "alembic/*", "prisma/*", "infra/*",
+               "terraform/*", "deploy/*", "k8s/*", "helm/*")
 AI_NAMES = re.compile(r"(?i)^(claude|the ai|ai|assistant|the agent|agent|copilot|gpt|codex|model)\b")
 APPROVAL = re.compile(r"(?m)^\s*Approved by:\s*(?P<name>[^,\n]+?)\s+on\s+(?P<date>\d{4}-\d{2}-\d{2})")
 
@@ -128,6 +135,24 @@ def is_code(path):
 
 def is_test(path):
     return bool(IS_TEST.search(path))
+
+
+def critical_modules(repo, paths, cfg):
+    """(critical, left out) among the changed paths: files at [develop] critical_tier or above. The critical ones are
+    program source in any stack, and need a mutation score; the rest (config, migrations, infrastructure) are listed."""
+    rows, floor = tier_rows(repo), settings(cfg)["critical_tier"]
+    top = sorted(p for p in paths if is_code(p) and not is_test(p) and tier_of(p, rows) >= floor and os.path.isfile(os.path.join(repo, p)))
+    crit = [p for p in top if SOURCE.search(p) and not any(fnmatch.fnmatch(p, g) for g in NOT_MUTATED)]
+    return crit, [p for p in top if p not in crit]
+
+
+def baseline(cfg):
+    """The check every change must pass: [commands] baseline, else lint, typecheck, test and build joined. Empty when
+    there is no baseline and no test command: without tests the rest proves little."""
+    c = (cfg or {}).get("commands", {}) or {}
+    if c.get("baseline"):
+        return c["baseline"]
+    return " && ".join(c[k] for k in ("lint", "typecheck", "test", "build") if c.get(k)) if c.get("test") else ""
 
 
 def commits(repo, base):

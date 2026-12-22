@@ -103,6 +103,30 @@ class Assurance(Launch):
         self.assertEqual(code, 1)
         self.assertIn("step scans was not run on the RC", out)
 
+    def test_baseline_is_built_from_the_other_commands_when_unset(self):
+        cfg = os.path.join(self.tmp, "aidlc/config.toml")
+        text = open(cfg, encoding="utf-8").read()
+        self.edit("aidlc/config.toml", f"baseline = \"{PY} -c 'pass'\"", 'lint = "true"')
+        self.released()
+        args = ("aidlc-release-assurance", "assurance_run.py", "--root", "001", "--base", "main", "--steps", "baseline", "--dry-run")
+        code, out = self.skill(*args)
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"would run baseline: true && {PY} -c 'pass'", out)
+        self.write("aidlc/config.toml", text.split("[commands]")[0])
+        code, out = self.skill(*args)
+        self.assertEqual(code, 1)
+        self.assertIn("no [commands] baseline or test", out)
+
+    def test_a_touched_critical_module_of_any_stack_needs_the_mutation_recheck(self):
+        self.edit("docs/aidlc/risk-tiers.md", "| `aidlc/*` | 1 | records |", "| `aidlc/*` | 1 | records |\n| `*/auth*` | 3 | credentials |")
+        self.write("src/auth/guard.py", "x = 1\n")
+        self.released()
+        self.commit("feat: guard\n\nTask: 001/T-002", path="src/auth/guard.py", body="y = 2\n")
+        self.skill("aidlc-release-assurance", "assurance_run.py", "--root", "001", "--base", "main")
+        code, out = self.skill("aidlc-release-assurance", "assurance_check.py", "--root", "001", "--base", "main")
+        self.assertEqual(code, 1)
+        self.assertIn("critical module(s) src/auth/guard.py touched, but no mutation re-check", out)
+
     def test_stale_record_and_gap_rules(self):
         self.released()
         ev = {"rc": "0" * 40, "steps": {}}

@@ -183,6 +183,75 @@ class Installer(unittest.TestCase):
         p = self.inst("install", self.proj, "--profile", "nope", check=False)
         self.assertNotEqual(p.returncode, 0)
 
+    # what a team meets on day one, per stack
+    STACKS = {
+        "node": {"package.json": json.dumps({"name": "n", "scripts": {"build": "tsc", "test": "vitest run", "lint": "eslint ."}})},
+        "python": {"pyproject.toml": '[project]\nname = "p"\n[tool.ruff]\n'},
+        "go": {"go.mod": "module example.test/g\n"},
+        "rust": {"Cargo.toml": '[package]\nname = "r"\n'},
+        "maven": {"pom.xml": "<project/>\n"},
+    }
+
+    def project(self, stack):
+        self.proj = os.path.join(self.tmp, stack)
+        os.makedirs(self.proj)
+        for rel, text in self.STACKS[stack].items():
+            self.write(rel, text)
+        git = ["git", "-c", "user.name=T", "-c", "user.email=t@example.test"]
+        run(["git", "init", "-q", "-b", "main"], self.proj)
+        run(git + ["add", "-A"], self.proj)
+        run(git + ["commit", "-qm", "init"], self.proj)
+        self.inst("install", self.proj, "--ci")
+
+    def script(self, path, *args, check=True):
+        return run([sys.executable, f".claude/skills/{path}", *args], self.proj, check)
+
+    def test_every_step_of_the_installed_ci_workflow_passes_on_a_new_project(self):
+        import re
+        for stack in self.STACKS:
+            with self.subTest(stack=stack):
+                self.project(stack)
+                steps = re.findall(r"python3 (\.claude/skills/\S+\.py)([^\n]*)", self.read(".github/workflows/aidlc.yml"))
+                self.assertGreaterEqual(len(steps), 5)
+                for path, args in steps:
+                    args = args.replace("origin/${{ github.base_ref }}", "main").split()
+                    run([sys.executable, path, *args], self.proj)
+
+    def test_g4_has_a_baseline_to_run_on_a_new_project(self):
+        for stack, want in (("node", "npm run lint && npm test && npm run build"), ("python", "ruff check . && python3 -m pytest")):
+            with self.subTest(stack=stack):
+                self.project(stack)
+                self.assertIn(f'baseline = "{want}"', self.read("aidlc/config.toml"))
+                self.script("aidlc-workflow-status/scripts/aidlc_config.py", "new-feature", "demo", "--title", "Demo")
+                out = self.script("aidlc-release-assurance/scripts/assurance_run.py", "--root", "001", "--dry-run").stdout
+                self.assertIn(f"would run baseline: {want}", out)
+
+    def test_adopt_reports_empty_safety_rules_and_a_missing_baseline_as_to_do(self):
+        self.project("node")
+        scan = lambda: {r["item"]: r for r in json.loads(self.script("aidlc-adopt/scripts/adopt_scan.py", "--format", "json").stdout)["items"]}
+        self.assertEqual(scan()["safety rules"]["state"], "todo", "the scaffold has the headings, not the rules")
+        self.assertEqual(scan()["commands"]["state"], "check")
+        text = self.read(".claude/CLAUDE.md")
+        text = text.replace("## Forbidden\n", "## Forbidden\n\n- NEVER log a credential.\n")
+        self.write(".claude/CLAUDE.md", text)
+        self.assertEqual(scan()["safety rules"]["state"], "todo", "Mandated is still empty")
+        self.write(".claude/CLAUDE.md", text.replace("## Mandated\n", "## Mandated\n\n- ALWAYS validate input.\n"))
+        self.assertEqual(scan()["safety rules"]["state"], "check")
+        self.write("aidlc/config.toml", "\n".join(ln for ln in self.read("aidlc/config.toml").splitlines()
+                                                 if not ln.startswith(("baseline =", "test ="))))
+        self.assertIn("baseline", scan()["commands"]["detail"])
+        self.assertEqual(scan()["commands"]["state"], "todo")
+
+    def test_every_documented_command_is_installed_and_the_doctor_notices_one_that_is_not(self):
+        self.project("node")
+        self.assertTrue(self.exists(".claude/commands/aidlc.md"))
+        doctor = "aidlc-workflow-status/scripts/aidlc_doctor.py"
+        self.script(doctor, "--scope", "framework")
+        os.remove(os.path.join(self.proj, ".claude/commands/aidlc.md"))
+        p = self.script(doctor, "--scope", "framework", check=False)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("docs/aidlc/COMMANDS.md tells people to type /aidlc,", p.stdout)
+
 
 class InstalledFramework(unittest.TestCase):
     """The framework's own suites, run from an installed copy (they expect a project around them)."""
@@ -235,6 +304,17 @@ class Generic(unittest.TestCase):
                 for i, ln in enumerate(text.splitlines(), 1):
                     if bad.search(ln):
                         hits.append(f"{os.path.relpath(p, PKG)}:{i}: {ln.strip()[:100]}")
+        self.assertEqual(hits, [], "\n".join(hits[:20]))
+
+    def test_no_instruction_or_template_assumes_the_first_products_tooling(self):
+        import re
+        bad = re.compile(r"\./init\.sh|\bgcp-|/gcp/|server/kube|\bcluster-(read|write)\b|`pnpm (start|e2e|test)")
+        hits = []
+        for d, _dirs, files in os.walk(os.path.join(PKG, "framework")):
+            for f in files:
+                if f.endswith(".md"):
+                    with open(os.path.join(d, f), encoding="utf-8") as fh:
+                        hits += [f"{f}:{i}: {ln.strip()[:100]}" for i, ln in enumerate(fh, 1) if bad.search(ln)]
         self.assertEqual(hits, [], "\n".join(hits[:20]))
 
 

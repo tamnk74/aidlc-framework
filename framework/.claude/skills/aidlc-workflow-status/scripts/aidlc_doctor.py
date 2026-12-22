@@ -7,7 +7,7 @@ Usage:
 
 Framework checks: the mirror copies match, every skill the map names is installed (and the other
 way round), SKILL.md front matter, script paths and persona names cited in the docs exist, rule
-numbers cited exist, every script compiles.
+numbers cited exist, every `/aidlc...` command the docs tell a person to type is installed, every script compiles.
 Specs checks: config, ADR numbering and index, the feature index, gate log rows, `Validated`
 documents without an approved gate (R4), duplicate IDs, references to IDs that do not exist,
 change requests and defects in a known state.
@@ -125,7 +125,15 @@ def check_framework(cfg, rep):
             for m in re.findall(r"R1-R(\d+)", text):
                 if int(m) != max(rules):
                     rep.warn("reference", f"{label} says rules R1-R{m}; the framework defines R1-R{max(rules)}")
-    # 4. scripts compile
+    # 4. slash commands a person is told to type
+    typed = dict(docs)
+    typed.update({os.path.join(root, *p): "/".join(p) for p in (("docs", "aidlc", "COMMANDS.md"), ("docs", "aidlc", "README.md"),
+                                                                 (".claude", "CLAUDE.md"))})
+    if commands:
+        for path, label in typed.items():
+            for n in sorted(set(re.findall(r"`/(aidlc(?:-[a-z]+)*)(?=[\s`])", S.read(path))) - set(commands)):
+                rep.error("reference", f"{label} tells people to type /{n}, which is not in {os.path.relpath(commands_dir, root)}")
+    # 5. scripts compile
     for rel, p in sorted(tree(skills_dir).items()):
         if p.endswith(".py"):
             try:

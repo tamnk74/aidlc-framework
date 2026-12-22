@@ -29,7 +29,7 @@ With `--base`, the following changes FAIL when the README did not change:
 - a new or removed option;
 - a new `*View.tsx`;
 - a new route;
-- a change to a guard (`actions.ts`, `contexts.ts`, `gcp/changes.ts`).
+- a change to a guard (the files `[docs]` in `aidlc/config.toml` names).
 
 Other UI changes only WARN.
 

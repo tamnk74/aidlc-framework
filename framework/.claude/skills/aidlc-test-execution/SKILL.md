@@ -40,7 +40,7 @@ environment: the project config names the commands and URLs (`python3 .claude/sk
      "Order total ignores discount" --severity Major --tc TC-002 --ac US-003.2 --build <sha> --class validation
    ```
    `--class` names the defect class (one word or kebab-case, the same word each time: `validation`, `logging`,
-   `gcp-scope`, `stale-ui`...), so the learn loop can measure whether its rule stops it recurring. Add
+   `cloud-scope`, `stale-ui`...), so the learn loop can measure whether its rule stops it recurring. Add
    `--escaped` when it was found after release (on `main`, in the user's own instance).
    Then fill in steps, expected (quote the AC or case), actual and evidence. Describe behaviour, not a
    guessed cause in code. Severity uses the plan's scale; the Product Owner sets priority.
