@@ -7,6 +7,13 @@
   python3 install.py uninstall <project> [--keep-modified]
   python3 install.py list
 
+It runs from a clone, or on its own: without the package beside it, it downloads the package from GitHub to a temporary
+folder, runs that version's installer with the same arguments, and deletes the folder. Then these apply:
+  --ref REF         the branch, tag or commit to install (default: main). In a clone it downloads that version instead of using yours.
+  AIDLC_REPO        owner/name of a fork (default: tamnk74/aidlc-framework)
+  AIDLC_ARCHIVE     a .tar.gz of the package to use instead of GitHub (no network needed)
+A private repository needs the `gh` command line signed in, or GH_TOKEN / GITHUB_TOKEN with read access to its contents.
+
 What is installed:
   framework files   .claude/skills/{aidlc,design-hub}-*, .claude/agents/aidlc-*, .claude/commands/aidlc-*,
                     .claude/hooks/aidlc_guard.py, docs/aidlc/{COMMANDS,README}.md. Recorded, with a checksum each, in aidlc/.framework-manifest.json.
@@ -20,9 +27,12 @@ version is written next to it as <file>.new for you to merge, once per change. A
 deleted (--restore brings it back). Nothing is deleted without a record that it was ours.
 Needs Python 3.11+ and git on the PATH. Standard library only.
 """
-import argparse, datetime, hashlib, json, os, re, shutil, subprocess, sys
+import argparse, datetime, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, urllib.error, urllib.request
 
-PKG = os.path.dirname(os.path.abspath(__file__))
+HERE = globals().get("__file__")             # not set when the script is piped into python3
+PKG = os.path.dirname(os.path.abspath(HERE)) if HERE and os.path.isfile(HERE) else ""
+REPO = os.environ.get("AIDLC_REPO") or "tamnk74/aidlc-framework"
+PARTS = ("framework/", "templates/", "profiles/", "VERSION", "install.py")     # what the installer needs of the repository
 MANIFEST = "aidlc/.framework-manifest.json"
 BLOCK_RE = re.compile(r"<!-- aidlc-framework:begin.*?<!-- aidlc-framework:end -->", re.S)
 PROFILE_CONFIG = "config.append.toml"   # in a profile folder: appended to the config the installer scaffolds, not installed
@@ -33,6 +43,93 @@ def profiles():
     root = os.path.join(PKG, "profiles")
     found = sorted(d for d in os.listdir(root) if any(fs for _, _, fs in os.walk(os.path.join(root, d)))) if os.path.isdir(root) else []
     return ["generic"] + found
+
+
+# ---- running without a clone: fetch the package, then hand over to its own installer -------------------------------
+def is_package(folder):
+    return bool(folder) and os.path.isfile(os.path.join(folder, "VERSION")) and os.path.isdir(os.path.join(folder, "framework", ".claude"))
+
+
+def get(url, token=""):
+    req = urllib.request.Request(url, headers={"User-Agent": "aidlc-framework-installer"})
+    if token:
+        req.add_unredirected_header("Authorization", f"Bearer {token}")     # GitHub redirects the download: the token stays behind
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return r.read()
+
+
+def download(ref):
+    """The package as .tar.gz bytes: a local archive, else GitHub without signing in, with a token, or through gh."""
+    local = os.environ.get("AIDLC_ARCHIVE")
+    if local:
+        with open(local, "rb") as f:
+            return f.read()
+    tried, token = [], os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    ways = [("without signing in", f"https://codeload.github.com/{REPO}/tar.gz/{ref}", "")]
+    if token:
+        ways.append(("with GH_TOKEN / GITHUB_TOKEN", f"https://api.github.com/repos/{REPO}/tarball/{ref}", token))
+    for name, url, tok in ways:
+        try:
+            return get(url, tok)
+        except (urllib.error.URLError, OSError) as e:
+            tried.append(f"{name}: {e}")
+    if shutil.which("gh"):
+        p = subprocess.run(["gh", "api", f"repos/{REPO}/tarball/{ref}"], capture_output=True, stdin=subprocess.DEVNULL)
+        if p.returncode == 0:
+            return p.stdout
+        tried.append("with gh: " + (p.stderr.decode(errors="replace").strip().splitlines() or ["failed"])[0])
+    else:
+        tried.append("with gh: not installed")
+    sys.exit(f"could not download {REPO} at '{ref}':\n  " + "\n  ".join(tried) +
+             "\nFor a private repository run `gh auth login`, or set GH_TOKEN to a token that can read it. Check that the branch or tag exists.")
+
+
+def unpack(data, folder):
+    """Write the files the installer needs. Only plain files, and only inside the folder."""
+    try:
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+            for m in tar.getmembers():
+                rel = m.name.split("/", 1)[1] if "/" in m.name else ""      # GitHub puts everything in one top folder
+                if not m.isfile() or not rel.startswith(PARTS) or ".." in rel.split("/"):
+                    continue
+                dst = os.path.join(folder, *rel.split("/"))
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                with open(dst, "wb") as f:
+                    f.write(tar.extractfile(m).read())
+    except (tarfile.TarError, OSError, EOFError) as e:
+        sys.exit(f"the download is not a usable archive ({e})")
+
+
+def fetch_and_run(argv, ref):
+    ref = ref or "main"
+    print(f"Fetching {os.environ.get('AIDLC_ARCHIVE') or f'{REPO} at {ref} from GitHub'} ...", flush=True)
+    tmp = tempfile.mkdtemp(prefix="aidlc-framework-")
+    try:
+        unpack(download(ref), tmp)
+        if not is_package(tmp) or not os.path.isfile(os.path.join(tmp, "install.py")):
+            sys.exit(f"{REPO} at '{ref}' does not hold the framework (no VERSION and framework/.claude)")
+        return subprocess.call([sys.executable, os.path.join(tmp, "install.py"), *argv], env={**os.environ, "AIDLC_FROM": f"{REPO}@{ref}", "PYTHONDONTWRITEBYTECODE": "1"})
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def take_ref(argv):
+    """(argv without --ref, its value)"""
+    out, ref, i = [], None, 0
+    while i < len(argv):
+        if argv[i] == "--ref":
+            if i + 1 >= len(argv) or argv[i + 1].startswith("-"):
+                sys.exit("--ref needs a branch, tag or commit")
+            ref, i = argv[i + 1], i + 2
+            continue
+        if argv[i].startswith("--ref="):
+            ref = argv[i][len("--ref="):]
+        else:
+            out.append(argv[i])
+        i += 1
+    if ref is not None and not re.fullmatch(r"[A-Za-z0-9][\w./-]*", ref):
+        sys.exit(f"'{ref}' is not a branch, tag or commit name")
+    return out, ref
 
 
 # ---- helpers ---------------------------------------------------------------------------------------------------
@@ -309,7 +406,7 @@ def cmd_install(a):
     if not os.path.isdir(os.path.join(target, ".git")) and not git(target, "rev-parse", "--git-dir"):
         notes.append("not a git repository: some checkers (tiers, batches, releases, metrics) need git history; run `git init`")
     files = payload(a.profile)
-    manifest = {"version": version(), "profile": a.profile, "installed": datetime.datetime.now().isoformat(timespec="seconds"), "files": {}}
+    manifest = {"version": version(), "from": os.environ.get("AIDLC_FROM") or "a clone", "profile": a.profile, "installed": datetime.datetime.now().isoformat(timespec="seconds"), "files": {}}
     written = same = 0
     conflicts = []
     for rel, src in sorted(files.items()):
@@ -426,7 +523,7 @@ def cmd_upgrade(a):
             guard_note, old["guard"] = register_guard(target), True
         elif old["guard"] and not guard_on(target):
             guard_note = "you took the guard out of .claude/settings.json; kept out (--restore brings it back)"
-        old.update(version=version(), profile=profile, files=new_files, upgraded=datetime.datetime.now().isoformat(timespec="seconds"))
+        old.update(version=version(), profile=profile, **{"from": os.environ.get("AIDLC_FROM") or "a clone"}, files=new_files, upgraded=datetime.datetime.now().isoformat(timespec="seconds"))
         save_manifest(target, old)
     elif "guard" not in old or a.restore:
         guard_note = "would add the guard hook to .claude/settings.json"
@@ -459,7 +556,7 @@ def cmd_status(a):
             modified.append(rel)
         if os.path.exists(p + ".new"):
             pending.append(rel + ".new")
-    print(f"installed {m['version']} ({m['profile']} profile) on {m['installed'][:10]}; package is {version()}"
+    print(f"installed {m['version']} ({m['profile']} profile) on {m['installed'][:10]} from {m.get('from', 'a clone')}; package is {version()}"
           + ("  -> run `upgrade`" if m["version"] != version() else "  (current)"))
     print(f"{len(m['files'])} framework files: {len(modified)} edited by you, {len(missing)} missing, {len(pending)} .new file(s) to merge")
     print("guard: " + ("active" if guard_on(target) and os.path.isfile(os.path.join(target, GUARD)) else
@@ -516,6 +613,12 @@ def cmd_list(_a):
 
 
 def main():
+    if sys.version_info < (3, 11):
+        sys.exit(f"AI-DLC needs Python 3.11 or newer; this is {sys.version.split()[0]} ({sys.executable}). Run it with a newer one, for example python3.12")
+    argv, ref = take_ref(sys.argv[1:])
+    asks_help = not argv or "-h" in argv or "--help" in argv
+    if (ref or not is_package(PKG)) and not asks_help:
+        sys.exit(fetch_and_run(argv, ref))
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)
     i = sp.add_parser("install")
@@ -537,7 +640,7 @@ def main():
     x.add_argument("project")
     x.add_argument("--keep-modified", action="store_true", help="keep framework files you edited")
     sp.add_parser("list")
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
     {"install": cmd_install, "upgrade": cmd_upgrade, "status": cmd_status, "uninstall": cmd_uninstall, "list": cmd_list}[a.cmd](a)
 
 

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **New: install without a clone.** `install.py` works on its own: it downloads the package from GitHub (with `gh`, a token, or no sign-in for a public repository), runs that version's installer and cleans up. `--ref` chooses a branch, tag or commit; `status` says where the installed version came from. It now stops before writing anything when Python is older than 3.11.
 - **New: the fast lane.** `/aidlc-fast` takes one small, Tier 1-2 change from intent to G3 on a single page, `change.md`: one approval covers G1 and G2, then tests, code and pre-review run without a stop. The approval carries the page's fingerprint, so an edit voids it, and G3 fails when the diff leaves the page or touches Tier 3. It replaces the old small-change lane, which skipped G2 and then failed G3 for the lack of it. A one-story change on Tier 3 files is a feature.
 - **Fixed: tests are found in more stacks by default.** `[develop.levels]` now knows the usual Python, Go, Rust, JVM and JavaScript test files, so `test_first.py` works there without configuration.
 - **New: `/aidlc-run` goes to the next gate.** It does every Analyze or Ideate step up to G1 or G2 and asks in rounds: two before G1 (questions, review), one before G2 (decisions). `aidlc_run.py` plans it from the feature's files, so it resumes after `/clear`, and logs each round in `run.md`; `aidlc_metrics.py` shows the rounds and the hours waited. Gates, choices and accepted risks still need a person's words. `/aidlc-next` is unchanged.

@@ -17,6 +17,7 @@ or `--force`.
 | `--name N` | The product name, if the folder name is not it |
 | `--no-guard` | Does not register the [guard](/aidlc-framework/operate/guard/) in `.claude/settings.json` |
 | `--no-scaffold` | Installs the framework files only and writes no project files |
+| `--ref REF` | Downloads that branch, tag or commit from GitHub and installs it; see [Install from GitHub](/aidlc-framework/install/from-github/) |
 | `--force` | Replaces your own files where they clash with the framework's; otherwise they are kept and listed as `CONFLICT` |
 
 ## What it detects

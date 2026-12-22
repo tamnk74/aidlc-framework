@@ -12,13 +12,17 @@ what you changed. It is for Claude Code only: everything lives in the `.claude/`
 - Python 3.11 or newer (the installer and every checker use only the standard library).
 - git, on your `PATH`. The project should be a git repository: some checkers read history.
 - Claude Code.
+- The GitHub command line, `gh`, signed in as someone who can read the framework's repository.
 
 ## Quick start
 
+From the root of your project, with the GitHub command line signed in (`gh auth login`):
+
 ```sh
-git clone https://github.com/tamnk74/aidlc-framework.git ~/aidlc-framework
-python3 ~/aidlc-framework/install.py install /path/to/your/project --ci
+gh api -H "Accept: application/vnd.github.raw" repos/tamnk74/aidlc-framework/contents/install.py | python3 - install . --ci
 ```
+
+Nothing to clone. Other ways to sign in, choosing a version, and what to do when it fails: [Install from GitHub](/aidlc-framework/install/from-github/).
 
 The installer detects your stack and commands, writes the project files once, and runs two checks
 (`aidlc_config.py validate` and the framework doctor). Both must pass. Then open the project in Claude Code:
@@ -35,6 +39,7 @@ Commit what the installer wrote, including `aidlc/.framework-manifest.json`.
 
 | Page | Read it for |
 |---|---|
+| [Install from GitHub](/aidlc-framework/install/from-github/) | One command, no clone: install, upgrade, pin a version |
 | [Install a project](/aidlc-framework/install/install/) | Every option, what is detected, what is written |
 | [Upgrade, status and uninstall](/aidlc-framework/install/upgrade/) | Keeping the framework current without losing your edits |
 | [Adopt a project](/aidlc-framework/install/adopt/) | What `/aidlc-adopt` asks and records |

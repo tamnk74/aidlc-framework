@@ -15,7 +15,7 @@ export default defineConfig({
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/tamnk74/aidlc-framework' }],
       customCss: ['./src/styles/runbook.css'],
       sidebar: [
-        { label: 'Install', items: ['install', 'install/install', 'install/upgrade', 'install/adopt', 'install/profiles'] },
+        { label: 'Install', items: ['install', 'install/from-github', 'install/install', 'install/upgrade', 'install/adopt', 'install/profiles'] },
         { label: 'Start here', items: ['start/visual-map', 'start/how-it-works', 'start/first-feature', 'start/runs', 'start/daily'] },
         {
           label: 'Phases',

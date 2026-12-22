@@ -20,8 +20,19 @@ It keeps them up to date without overwriting what you changed.
 
 You need Python 3.11+, git and Claude Code. A team on GitHub also needs the `gh` command line, signed in, so gate G3 can read reviews.
 
+From the root of your project, without cloning anything (this repository is private, so `gh` must be signed in as someone who can read it):
+
 ```bash
-git clone <this repo> ~/aidlc-framework
+gh api -H "Accept: application/vnd.github.raw" repos/tamnk74/aidlc-framework/contents/install.py | python3 - install . --ci
+```
+
+It downloads the package to a temporary folder, installs it and deletes the folder. Add `--ref <tag or commit>` to choose a version. Tokens,
+offline installs and fixes: [Install from GitHub](runbook/src/content/docs/install/from-github.md).
+
+Or from a clone, for example to change the framework:
+
+```bash
+git clone git@github.com:tamnk74/aidlc-framework.git ~/aidlc-framework
 python3 ~/aidlc-framework/install.py install /path/to/your/project --ci
 ```
 
@@ -40,6 +51,7 @@ It then runs two checks: `aidlc_config.py validate` and the framework doctor. Bo
 | `--name N` | The product name, if the folder name is not it |
 | `--no-guard` | Does not register the guard hook in `.claude/settings.json` |
 | `--no-scaffold` | Installs the framework files only; writes no project files |
+| `--ref REF` | Downloads and installs that branch, tag or commit |
 | `--force` | Replaces your own files where they clash with ours (otherwise they are kept and listed as `CONFLICT`) |
 
 Next, open the project in Claude Code and run:
@@ -66,6 +78,8 @@ There are two kinds of files, and they are treated differently.
 Commit all of them, including the manifest. Add `aidlc/config.local.toml` and `__pycache__/` to `.gitignore`; the installer does this for you.
 
 ## Upgrade
+
+Without a clone, run the install command with `upgrade . --dry-run`, then `upgrade .`, in place of `install . --ci`. With one:
 
 ```bash
 cd ~/aidlc-framework && git pull
@@ -128,7 +142,7 @@ To release, follow these steps:
 2. Add a `CHANGELOG.md` entry.
 3. Run `python3 tests/test_install.py`.
 4. Commit.
-5. Tag `v<version>`.
+5. Tag `v<version>` and push the tag: `--ref v<version>` installs it.
 
 ## Limits
 

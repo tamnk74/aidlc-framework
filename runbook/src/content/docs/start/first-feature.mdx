@@ -14,7 +14,7 @@ are ready. If you lose your place, `/aidlc 003` tells you where you are and what
    [Install](/aidlc-framework/install/install/).
 
    ```sh
-   python3 ~/aidlc-framework/install.py install /path/to/your/project --ci
+   gh api -H "Accept: application/vnd.github.raw" repos/tamnk74/aidlc-framework/contents/install.py | python3 - install . --ci
    ```
 
 2. **Adopt.** Open the project in Claude Code and type `/aidlc-adopt`. It lists what the project still has to
