@@ -62,6 +62,8 @@ Rules, gates and IDs are in `framework.md`. Paths are relative to the feature fo
 | 5 Curate | Operations + PO | aidlc-retrospective | gate log, change requests, defects, metrics | operations/retro.md (RA-n actions) |
 | 5 Curate | Operations + PO | aidlc-ops-feedback-loop | production feedback | operations/feedback/, next intent |
 | After G2 | Product Owner | aidlc-change-request | the frozen spec, the IDs that change | inception/change-requests.md (CR-nnn), impact list |
+| All (first on an existing codebase) | Architect + every role | aidlc-repo-knowledge | the repository (any stack), database snapshots (dump, SQLite, read-only live catalog) | generated/ technical pages via the `generic` profile, sources/db/*.json |
+| All (mainly 1 Analyze, 5 Curate) | Product Owner + Designer | aidlc-business-knowledge | business evidence mined from code, tests and schema, README and docs | product/ pages with BR-nn, evidence and confidence; questions for the PO |
 | All | Every role | aidlc-knowledge-hub | aidlc/knowledge/, the code | answers with sources; generated/ fact pages, INDEX.md |
 | All | Orchestrator | aidlc-workflow-status | aidlc/specs/ | status, next step, gate rows on approval |
 | All | Operations | aidlc-audit | session transcripts, aidlc/specs/, aidlc/config.toml [audit] | aidlc/audit/ runs.csv, sessions.csv, report, reviews/AR-*.md |

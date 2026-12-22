@@ -8,9 +8,9 @@ Docs: https://tamnk74.github.io/aidlc-framework/
 
 This package installs the framework into any git project. It installs:
 
-- 60 skills,
+- 61 skills,
 - 13 agents,
-- 60 slash commands,
+- 61 slash commands,
 - standard-library Python checkers for each phase.
 
 It keeps them up to date without overwriting what you changed.

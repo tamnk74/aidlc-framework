@@ -40,6 +40,9 @@ keeps as generic examples to the host project, with the owner approving each fil
 
 `aidlc-knowledge-hub` serves every role in every phase: it answers "how does the system work?" from
 `aidlc/knowledge/` and keeps the hub true. Personas read their role guide there first.
+`aidlc-repo-knowledge` fills a hub from any repository and its databases (technical facts generated from code
+and schema, never rows), and `aidlc-business-knowledge` writes the business half from that evidence, every rule
+with its `path:line` and a confidence level (`/aidlc-repo-knowledge` runs both).
 
 `aidlc-change-request` belongs to no phase: it runs whenever a frozen spec has to change after G2 (R3).
 

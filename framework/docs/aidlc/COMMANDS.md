@@ -157,6 +157,7 @@ The framework installs into any project from the `aidlc-framework` package (its 
 
 | Command | What it does |
 |---|---|
+| `/aidlc-repo-knowledge [path] [--db VAR \| --dump f.sql \| --sqlite f.db] [scan\|db\|tech\|business\|check]` | Turn any repository, and optionally its databases, into a knowledge hub: generated technical pages plus draft business pages with evidence, for the owners to review |
 | `/aidlc-adopt [scan]` | Scan for wording, risk tiers, commands and checkers that do not yet match this project and retarget them, file by file |
 
 ## Skills you can ask for by name
@@ -173,7 +174,7 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 | 3 Develop | `aidlc-ticket-contract`, `aidlc-task-plan`, `aidlc-tdd-acceptance`, `aidlc-agent-run`, `aidlc-task-implementation`, `aidlc-code-review`, `aidlc-mutation-gate`, `aidlc-tier-review`, `aidlc-delivery-report` |
 | 4 Launch | `aidlc-release-candidate`, `aidlc-release-assurance`, `aidlc-test-execution`, `aidlc-release-readiness`, `aidlc-pipeline-change`, `aidlc-state-migration`, `aidlc-observability-slo`, `aidlc-deployment-plan`, `aidlc-release-validation`, `aidlc-delivery-metrics` |
 | 5 Curate | `aidlc-log-analysis`, `aidlc-incident-response` (with the `aidlc-triage-agent` sub-agent), `aidlc-learn-loop`, `aidlc-instruction-review`, `aidlc-living-docs`, `aidlc-tech-debt`, `aidlc-delivery-metrics`, `aidlc-observability-slo`, `aidlc-retrospective`, `aidlc-ops-feedback-loop` |
-| Any time | `aidlc-adopt` (after install), `aidlc-workflow-status` (orchestrator), `aidlc-change-request`, `aidlc-knowledge-hub`, `aidlc-audit` |
+| Any time | `aidlc-adopt` (after install), `aidlc-workflow-status` (orchestrator), `aidlc-change-request`, `aidlc-knowledge-hub`, `aidlc-repo-knowledge`, `aidlc-business-knowledge`, `aidlc-audit` |
 
 ## The framework itself
 
@@ -253,6 +254,11 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 | `python3 $KB check` | what CI runs: fails if a generated page is out of date or a page is broken |
 | `python3 $KB stale` | curated pages whose sources changed after they were reviewed |
 | `python3 $KB context --role po\|designer\|architect\|developer\|qa\|ops [--topic cloud] [--full]` | the reading path for a role |
+| `aidlc-repo-knowledge/scripts/repo_scan.py summary\|scan --repo <path>` | what any repository is made of: stack, routes, screens, entities, value sets, messaging, env names, infra, CI |
+| `aidlc-repo-knowledge/scripts/db_schema.py introspect --env VAR \| from-dump f.sql \| from-sqlite f.db --name main` | a database's structure, keys, CHECK rules, enums and comments as `sources/db/<name>.json`; catalog queries in a read-only session, never rows |
+| `aidlc-repo-knowledge/scripts/repo_pages.py preview --repo <path>` | the `generic` profile's pages without a hub |
+| `aidlc-business-knowledge/scripts/biz_mine.py --repo <path>` | business evidence: lifecycles, limits, validations, refusals, roles, schedules, test titles, DB comments |
+| `aidlc-business-knowledge/scripts/biz_check.py --repo <path> [--glossary f.md] [--strict]` | business pages: every rule's evidence resolves, confidence set, no draft claiming review; coverage and questions for the PO |
 
 ## Terminal: the framework's own tests
 
@@ -263,3 +269,5 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 | `python3 .claude/skills/aidlc-workflow-status/tests/test_develop_scripts.py` | the Phase 3 Develop checkers' tests |
 | `python3 .claude/skills/aidlc-workflow-status/tests/test_launch_scripts.py` | the Phase 4 Launch checkers' tests |
 | `python3 .claude/skills/aidlc-knowledge-hub/tests/test_kb_build.py` | the knowledge hub's tests |
+| `python3 .claude/skills/aidlc-repo-knowledge/tests/test_repo_knowledge.py` | the repository and database readers and the `generic` profile |
+| `python3 .claude/skills/aidlc-business-knowledge/tests/test_business_knowledge.py` | the business evidence miner and checker |

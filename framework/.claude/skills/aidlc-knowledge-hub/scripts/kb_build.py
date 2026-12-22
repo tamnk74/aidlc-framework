@@ -474,6 +474,7 @@ def render_all(cfg):
     gens, read_facts = generators(cfg)
     F = read_facts(cfg)
     out = {os.path.join(root, "generated", name): fn(cfg, F) for name, fn in gens.items()}
+    out = {p: t for p, t in out.items() if t is not None}  # a profile returns None for a page this project has no use for
     md, js = render_index(root, out)
     out[os.path.join(root, "INDEX.md")], out[os.path.join(root, "index.json")] = md, js
     return out

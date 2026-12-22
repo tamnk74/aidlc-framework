@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Repository and database knowledge.** `/aidlc-repo-knowledge` turns any repository, and optionally its databases, into a knowledge hub for every role.
+  - `aidlc-repo-knowledge`: `repo_scan.py` reads any stack (languages, frameworks, components, HTTP routes, screens, entities and tables, value sets, messaging, environment variable names, infrastructure, CI, tests). `db_schema.py` snapshots PostgreSQL, MySQL, SQLite or a schema dump from catalog queries in a read-only session, never rows. `repo_pages.py` renders both as the `generic` knowledge profile (`kb_generic.py`), so `kb_build.py check` keeps the pages true in CI.
+  - `aidlc-business-knowledge`: `biz_mine.py` mines business evidence (lifecycles, limits, validations, refusals, roles, schedules, test titles, database comments). The AI writes plain-language product pages in which every rule cites `path:line` and a confidence level; `biz_check.py` verifies the evidence, IDs, drafts and coverage, and lists the questions for the Product Owner.
+- `kb_build.py` skips a page a profile returns `None` for.
+
 ## 0.1.0 (2026-12-19)
 
 The first package of the AI-DLC framework. It is product-neutral: this repository is the source.

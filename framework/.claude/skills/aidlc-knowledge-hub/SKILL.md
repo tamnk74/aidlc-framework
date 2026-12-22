@@ -67,6 +67,10 @@ a link or a source path points nowhere. It warns about stale pages and missing r
 
 ## D. Start a hub in another project
 
+For any repository, `/aidlc-repo-knowledge` does this: the `aidlc-repo-knowledge` skill scans the code (any
+stack) and database snapshots and sets `[knowledge] profile = "generic"` (`kb_generic.py`), so `build` writes
+the technical pages; `aidlc-business-knowledge` writes the product pages from the evidence. By hand:
+
 Create `aidlc/knowledge/` with `README.md` and one `roles/` page per role (copy this project's as a
 template), add `[knowledge] root = "aidlc/knowledge"` to `aidlc/config.toml`, then run `build`. The
 generators read `aidlc/config.toml` services, `docker-compose.yml`, NestJS controllers, plain Node
