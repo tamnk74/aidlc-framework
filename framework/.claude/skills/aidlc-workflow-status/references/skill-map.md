@@ -52,6 +52,7 @@ Rules, gates and IDs are in `framework.md`. Paths are relative to the feature fo
 | 4 Launch · data | Architect + Developer | aidlc-state-migration | plans' Migrations, code that reads or writes local state | migrations.md (MIG-n); input to G5 |
 | 4 Launch · validate | QA + Operations | aidlc-release-validation | an instance the owner started | validation-<ring>.json, validation.md |
 | 4 Launch, 5 Curate | Operations + PO | aidlc-delivery-metrics | git history, evidence, defects | deployment frequency, change failure rate, mutation score, cycle time, bug escape rate, defect fix time, agent share; aidlc/curate/dashboard.md |
+| Any (small change) | Developer + one approver | aidlc-fast-lane | the intent, the code it touches, risk-tiers.md | change.md, evidence, review record; G1+G2 in one approval, then G3 |
 | Any (after install) | Operations + owner | aidlc-adopt | the installed framework, the project's README, build file and CI | retargeted wording, tiers and commands; docs/aidlc/adoption.md |
 | 5 Curate | Operations | aidlc-log-analysis | the owner's instance logs (JSON lines) | anomalies against aidlc/curate/baseline.json, route templates and codes only |
 | 5 Curate | Operations (+ triage agent) | aidlc-incident-response (incidents) | logs, recent commits, flags, timeline | aidlc/curate/triage/, operations/postmortems/ with AI involvement and typed actions, proposed tasks |
@@ -76,6 +77,7 @@ above as the owning role and stops at every gate.
 | `/aidlc [NNN]` | Status, read-only: phase, gaps, next gate, next command |
 | `/aidlc-next <NNN> [go]` | The next step from the status scan, one skill, then stops (type it again to keep the cycle going) |
 | `/aidlc-run <NNN> [small] [ui\|no-ui]` | Every step to the next gate (G1 or G2), stopping only for a round of questions or decisions |
+| `/aidlc-fast <what you want \| NNN>` | Fast lane: one page, one approval, then tests, code and pre-review to G3 |
 | `/aidlc-new <intent>` | Lane, new `NNN-slug/` folder, then Phase 1 |
 | `/aidlc-analyze <NNN> [extract\|synthesize\|requirements\|risks\|gaps\|validate\|stories\|brief]` | Phase 1, step by step: requirements-extraction → research-synthesis → requirements-analysis → risk-identification → gap-analysis with question-sweep → stakeholder-validation → stories → requirements-brief → G1 |
 | `/aidlc-extract <NNN> <material>` | Phase 1: requirements-extraction (classify each source, quote every statement) |

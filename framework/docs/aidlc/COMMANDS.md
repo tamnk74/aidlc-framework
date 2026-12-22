@@ -16,6 +16,7 @@ root with Python 3.11+. Each slash command stops at every gate and asks before t
 
 | Command | What it does |
 |---|---|
+| `/aidlc-fast <what you want \| NNN>` | Fast lane for one small, low-risk change: one page, one approval for G1 and G2, then tests, code and pre-review without a stop to G3 |
 | `/aidlc-new <intent>` | Picks the lane, creates `aidlc/specs/NNN-slug/`, runs Phase 1 |
 | `/aidlc-run NNN [small] [ui\|no-ui]` | Runs every step to the next gate (G1 or G2) and stops only for a round: the questions, the review of the draft, the design decisions. Type it again to continue |
 | `/aidlc-next NNN [go]` | Runs the next step as its owning role, then stops; type it again to continue |
@@ -175,7 +176,7 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 | 3 Develop | `aidlc-ticket-contract`, `aidlc-task-plan`, `aidlc-tdd-acceptance`, `aidlc-agent-run`, `aidlc-task-implementation`, `aidlc-code-review`, `aidlc-mutation-gate`, `aidlc-tier-review`, `aidlc-delivery-report` |
 | 4 Launch | `aidlc-release-candidate`, `aidlc-release-assurance`, `aidlc-test-execution`, `aidlc-release-readiness`, `aidlc-pipeline-change`, `aidlc-state-migration`, `aidlc-observability-slo`, `aidlc-deployment-plan`, `aidlc-release-validation`, `aidlc-delivery-metrics` |
 | 5 Curate | `aidlc-log-analysis`, `aidlc-incident-response` (with the `aidlc-triage-agent` sub-agent), `aidlc-learn-loop`, `aidlc-instruction-review`, `aidlc-living-docs`, `aidlc-tech-debt`, `aidlc-delivery-metrics`, `aidlc-observability-slo`, `aidlc-retrospective`, `aidlc-ops-feedback-loop` |
-| Any time | `aidlc-adopt` (after install), `aidlc-workflow-status` (orchestrator), `aidlc-change-request`, `aidlc-knowledge-hub`, `aidlc-repo-knowledge`, `aidlc-business-knowledge`, `aidlc-audit` |
+| Any time | `aidlc-fast-lane` (small changes), `aidlc-adopt` (after install), `aidlc-workflow-status` (orchestrator), `aidlc-change-request`, `aidlc-knowledge-hub`, `aidlc-repo-knowledge`, `aidlc-business-knowledge`, `aidlc-audit` |
 
 ## The framework itself
 
@@ -206,6 +207,7 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 | `aidlc-gap-analysis/scripts/gap_check.py --root NNN` | vague or unmeasured requirements, FR sources, dangling IDs, gaps routed, unvalidated assumptions, ambiguity |
 | `aidlc-requirements-brief/scripts/brief_check.py --root NNN [--validation]` | decisions have a decider and date; the brief has every section, every Must story and criterion, every open question and high risk; no sign-off without an approved G1 row |
 | `aidlc-tdd-acceptance/scripts/ac_test_coverage.py` | every acceptance criterion is named by a test |
+| `aidlc-fast-lane/scripts/change_check.py --root NNN [--require-approved] [--base main]` | the fast-lane page: complete, small, Tier 1-2; approved as it now reads; the diff stays on it |
 | `aidlc-ticket-contract/scripts/ticket_check.py --root NNN --ticket T-nnn [--entry] \| --all` | criteria copied word for word with a test level; data classes; tier not below its files; flag and rollback; no criterion left out of every ticket |
 | `aidlc-task-plan/scripts/plan_check.py --root NNN --ticket T-nnn [--require-approved] [--base main]` | every criterion in the test surface at its level; tiers; a person approved before the first code commit; the diff stays inside the plan |
 | `aidlc-tdd-acceptance/scripts/test_first.py record-red\|record-green\|check --root NNN --ticket T-nnn` | the tests failed before the code (recorded), then passed; each criterion has a test at its level |

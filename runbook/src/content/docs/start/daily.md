@@ -11,6 +11,7 @@ description: The handful of commands you use most, and the habits that keep the 
 | Do only the next step, as its owning role | `/aidlc-next 003` |
 | Prepare a gate | `/aidlc-gate G2 003` |
 | Check a ticket against its Phase 3 checks and the G3 pack | `/aidlc-develop-check 003 T-001` |
+| Make one small, low-risk change | `/aidlc-fast <what you want>` |
 | Start something new | `/aidlc-new <who wants what outcome>` |
 | Fix a bug | `/aidlc-fix DEF-0004` |
 | Change a frozen spec | `/aidlc-cr 003 <what changes and why>` |

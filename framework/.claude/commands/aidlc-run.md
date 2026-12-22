@@ -7,7 +7,7 @@ disable-model-invocation: true
 Run feature `$ARGUMENTS` to its next gate. The rules are in framework section 3, Runs. `RUN` below is
 `python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_run.py`.
 
-1. `RUN plan --root <NNN>` (add `--lane small` for a small change, `--ui yes|no` when it is known). Say in three lines: the
+1. `RUN plan --root <NNN>` (add `--lane small` for a one-story feature, which skips the first round, `--ui yes|no` when it is known). Say in three lines: the
    gate, the steps you will run, and what you will stop for.
    When `/aidlc-new` or an earlier step already asked the first questions, never ask them twice: log them as round `questions`
    (`asked`, then `answered` once the person has), and ask only what is new.

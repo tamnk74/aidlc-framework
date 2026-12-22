@@ -18,7 +18,7 @@ Exit 1 on any ERROR. The doctor only reports: it never edits a spec, a status or
 """
 import argparse, filecmp, json, os, re, shutil, sys
 
-import aidlc_config, aidlc_specs as S
+import aidlc_config, aidlc_develop, aidlc_specs as S
 
 IGNORE = {"__pycache__", ".DS_Store"}
 DECISIONS = ("approved", "approved-with-conditions", "rejected")
@@ -235,6 +235,8 @@ def check_feature(F, cfg, rep):
     # IDs: duplicates and references to nothing
     st, req, un = S.stories(F), S.requirements(F), S.units(F)
     acs = {ac for d in st.values() for ac in d["acs"]}
+    if aidlc_develop.is_fast(F):
+        acs |= set(aidlc_develop.ticket(F, aidlc_develop.FAST_TASK)["criteria"])
     text = S.read(J("inception", "user-stories.md"))
     heads = re.findall(r"(?m)^##\s+(US-\d+)", text)
     for d in sorted({h for h in heads if heads.count(h) > 1}):

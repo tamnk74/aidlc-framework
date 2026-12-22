@@ -155,10 +155,10 @@ def make_plan(F, gate_log):
     ok = {r["gate"] for r in S.gates(F, gate_log) if r["decision"].startswith("approved")}
     lane = setting(F, "Lane") or "feature"
     num = os.path.basename(os.path.normpath(F))[:3]
+    if D.is_fast(F):
+        return {"gate": None, "state": "beyond", "say": f"This is a fast-lane page, with no run of its own. Type /aidlc-fast {num}"}
     if "G2" in ok:
         return {"gate": None, "state": "beyond", "say": f"G2 is approved. A run ends here: each ticket has its own two human steps. Type /aidlc-develop {num}"}
-    if "G1" in ok and lane == "small":
-        return {"gate": None, "state": "beyond", "say": f"A run covers Analyze in the small-change lane. Go on with /aidlc-next {num}"}
     gate = "G2" if "G1" in ok else "G1"
     items = (ideate if gate == "G2" else analyze)(F, lane)
     late = [r for r in waiting(F) if r["round"] not in [i["name"] for i in items if i["kind"] == "round"]]
@@ -215,7 +215,7 @@ def main():
     ap.add_argument("--round", choices=ROUNDS)
     ap.add_argument("--items", default="", help="asked: what the round holds, in a few words")
     ap.add_argument("--by", default="", help="answered: the person who answered")
-    ap.add_argument("--lane", choices=["feature", "small"], help="plan: remember the lane")
+    ap.add_argument("--lane", choices=["feature", "small"], help="plan: remember the size; small shortens Analyze")
     ap.add_argument("--ui", choices=["yes", "no"], help="plan: remember whether the feature has a UI")
     ap.add_argument("--format", default="md", choices=["md", "json"])
     a = ap.parse_args()

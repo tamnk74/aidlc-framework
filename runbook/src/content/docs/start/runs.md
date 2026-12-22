@@ -12,7 +12,8 @@ with everything it needs from you.
 | G1 | `review` | The draft: strike what is wrong, decide contradictions, accept risks by name |
 | G2 | `decisions` | Every design decision, whether there is a UI, and the questions of the design and test steps |
 
-A small change (`/aidlc-run 003 small`) skips the first round: it drafts from your intent and shows its assumptions at the review.
+A one-story feature (`/aidlc-run 003 small`) skips the first round: it drafts from your intent and shows its assumptions at the review. For a small, low-risk
+change, use the [fast lane](/aidlc-framework/lanes/small-change/) instead.
 
 ## Answer a round
 

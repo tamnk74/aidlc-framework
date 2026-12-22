@@ -11,6 +11,8 @@ Settings come from `[develop]` in aidlc/config.toml; every key has a default her
   mutation_max_mutants = 40   per module
   critical_tier = 3           a changed source file at this tier or above is a critical module
   mutation_command = ""       a mutation tool for the stacks the built-in one does not cover (mutation_check.py)
+  fast_max_code_lines = 200   the fast lane's own size cap (change_check.py, batch_check.py)
+  fast_max_files = 10         files on one fast-lane page
   [develop.levels]            test level -> globs where a test of that level lives
 """
 import datetime, fnmatch, json, os, re, subprocess
@@ -27,11 +29,14 @@ DEFAULTS = {
     "mutation_min": 70,
     "mutation_max_mutants": 40,
     "critical_tier": 3,
+    "fast_max_code_lines": 200,
+    "fast_max_files": 10,
     "levels": {
-        "unit": ["src/*.test.ts", "src/*.test.tsx", "scripts/*.test.ts"],
-        "int": ["test/*.int.test.ts"],
-        "contract": ["src/server/http/*.test.ts", "test/server.int.test.ts", "test/*.contract.test.ts"],
-        "e2e": ["e2e/features/*.feature"],
+        "unit": ["src/*.test.ts", "src/*.test.tsx", "scripts/*.test.ts", "src/*.test.js", "src/*.test.jsx", "src/*.spec.ts", "src/*.spec.js",
+                 "test_*.py", "*/test_*.py", "*_test.py", "*_test.go", "src/test/*", "tests/*.rs", "src/*.rs"],
+        "int": ["test/*.int.test.ts", "tests/integration/*", "tests/int/*", "test/integration/*", "*_integration_test.go"],
+        "contract": ["src/server/http/*.test.ts", "test/server.int.test.ts", "test/*.contract.test.ts", "tests/contract/*", "test/contract/*"],
+        "e2e": ["e2e/features/*.feature", "e2e/*", "tests/e2e/*", "test/e2e/*"],
     },
 }
 LEVELS = ("unit", "int", "contract", "e2e")
@@ -203,7 +208,21 @@ def construction(feature, *parts):
     return os.path.join(feature, "construction", *parts)
 
 
+FAST_TASK = "T-001"     # a fast-lane page is one task
+
+
+def change_path(feature):
+    """The fast lane's only document. A folder that has it is in the fast lane."""
+    return os.path.join(feature, "change.md")
+
+
+def is_fast(feature):
+    return os.path.isfile(change_path(feature))
+
+
 def ticket_path(feature, tid):
+    if tid == FAST_TASK and is_fast(feature):   # the page is its own ticket: same sections, same readers
+        return change_path(feature)
     return construction(feature, "tickets", f"{tid}.md")
 
 
@@ -262,6 +281,8 @@ def today():
 
 def task_from_scope(feature, scope):
     """The T-nnn named in a gate scope ('T-003, PR #42'), else the single in-progress task, else None."""
+    if is_fast(feature):
+        return FAST_TASK
     m = re.search(r"\bT-\d+\b", scope or "")
     if m:
         return m.group(0)
