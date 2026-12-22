@@ -87,5 +87,6 @@ The most used ones; [COMMANDS.md](COMMANDS.md) lists every command.
 |---|---|
 | `/aidlc [NNN]` | where each feature stands and the next step |
 | `/aidlc-new <intent>` | start new work (picks the lane) |
+| `/aidlc-run NNN` | run every step to the next gate, with one round of questions at a time |
 | `/aidlc-next NNN` | run the next step of a feature |
 | `/aidlc-gate <G> NNN` | a gate's evidence pack |

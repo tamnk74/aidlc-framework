@@ -26,7 +26,8 @@ The installer detects your stack and commands, writes the project files once, an
 1. `/aidlc-adopt`: tell the framework what only you know (commands, what a release is, who approves, the safety
    rules, the paths a person must line-review).
 2. `/aidlc-new <your first intent>`: start a feature; Claude picks the lane.
-3. `/aidlc`: where things stand and what comes next.
+3. `/aidlc-run <NNN>`: every step to the next gate, one round of questions at a time.
+4. `/aidlc`: where things stand and what comes next.
 
 Commit what the installer wrote, including `aidlc/.framework-manifest.json`.
 

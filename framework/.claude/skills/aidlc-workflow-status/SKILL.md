@@ -35,7 +35,8 @@ the artifact layout, the IDs, the roles and rules R1-R12 that every other skill 
    "You write / You decide / You must not" lists while running that skill. Say which
    role you are acting as. Switch persona when the step changes owner.
 5. **Run the skill** only after the user agrees to the next step. For "continue", restate the
-   position in two lines and proceed with the recommended skill once they say go.
+   position in two lines and proceed with the recommended skill once they say go. To go all the way to the
+   next gate with one round of questions at a time, the user types `/aidlc-run <NNN>` (framework section 3, Runs).
 
 ## Gates
 

@@ -34,6 +34,8 @@ Record each outcome: confirmed, struck (`rejected: unsupported` on the statement
 marked for removal), or corrected. When the person adds domain knowledge, register their words as a
 `conversation` source and extract it like any other, so it is cited. Stop and wait for them.
 
+In a run (`/aidlc-run`), steps 1 to 3 are one round, `review` (framework section 3, Runs).
+
 ## Step 2: Read-back to each stakeholder
 
 For each stakeholder (or group) in `sources.md`, prepare a short read-back:

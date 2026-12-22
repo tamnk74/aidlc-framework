@@ -17,6 +17,7 @@ root with Python 3.11+. Each slash command stops at every gate and asks before t
 | Command | What it does |
 |---|---|
 | `/aidlc-new <intent>` | Picks the lane, creates `aidlc/specs/NNN-slug/`, runs Phase 1 |
+| `/aidlc-run NNN [small] [ui\|no-ui]` | Runs every step to the next gate (G1 or G2) and stops only for a round: the questions, the review of the draft, the design decisions. Type it again to continue |
 | `/aidlc-next NNN [go]` | Runs the next step as its owning role, then stops; type it again to continue |
 | `/aidlc-fix <DEF-nnnn or a bug>` | Bug-fix lane: failing test tagged with the DEF or criterion ID → fix → G3 |
 | `/aidlc-cr NNN <change and why>` | Change a frozen spec (after G2): impact list first, then a person decides |
@@ -191,6 +192,7 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 | `python3 $S/aidlc_status.py [--root NNN]` | Where is each feature, and what is next? |
 | `python3 $S/aidlc_gate.py G1..G5 --root NNN [--scope ...] [--base main --tests src e2e test]` | Is this gate ready to present? One evidence table; exit 1 on a FAIL; never writes the log |
 | `python3 $S/aidlc_trace.py --root NNN [--id US-004.2] [--gaps-only]` | Is every criterion and NFR covered end to end? `--id`: everything that cites one ID |
+| `python3 $S/aidlc_run.py plan --root NNN` | What does a run do now, and where does it stop? |
 | `python3 $S/aidlc_metrics.py [--root NNN]` | How did the cycles go, in numbers? |
 | `python3 $S/aidlc_doctor.py [--scope framework\|specs\|all]` | Are the framework files and the specs consistent? |
 | `python3 $S/aidlc_config.py validate \| show \| get <key> \| new-feature <slug> --title "..."` | What does `aidlc/config.toml` say; create the next feature folder |

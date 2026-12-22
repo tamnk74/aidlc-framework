@@ -79,6 +79,26 @@ python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_gate.py G2 --root aid
 
 It exits 1 on a FAIL and never writes to the gate log. A full table of PASS is evidence, not an approval (R4).
 
+### Runs: every step to the next gate
+
+`/aidlc-run NNN` does the steps of Analyze (to G1) or Ideate (to G2) one after another. `aidlc_run.py plan` says which steps to run
+now and where to stop. Questions are kept for a **round**, so a person is asked once, not after each step.
+
+| Round | When | What a person settles |
+|---|---|---|
+| `questions` | Before the requirements are drafted (a small change skips it) | What the intent leaves open |
+| `review` | Before the brief | The draft: strike or correct; contradictions; high gaps; risks to accept |
+| `decisions` | Before the design is written | Every D-n; UI or not; what the design, architecture, contract and test steps would ask |
+| `extra` | At once | Restricted data; a Forbidden or Mandated rule; a change to what G1 signed (R3); a check that fails after two repairs; a prototype with real users; anything that acts outside the repository |
+
+Inside a run, a skill's own "stop", "ask" or "wait" means: keep it for the round, go on with the safest default, and write that
+default as an assumption (`A-n`). Outside a run (`/aidlc-next`, or a step typed by itself) the skill stops as written.
+
+A run changes when people are asked, never what they decide: gates, D-n choices, DEC-n decisions, struck requirements and accepted
+risks still need their words (R4). Its drafts stay `Draft` until the gate. Develop and Launch have no run: their human steps are per
+ticket and per ring (`/aidlc-develop`, `/aidlc-launch`). `run.md` in the feature folder logs each round with its times;
+`aidlc_metrics.py` shows how often and how long people were waited for.
+
 ### Entry and exit criteria per phase
 
 A phase is ready to start when its entry line is true, and done when its exit line is true. The gate
@@ -127,6 +147,7 @@ aidlc/specs/
     glossary.md                    # product terms and data classification                   owner: PO
   NNN-slug/                        # one feature (a cycle), e.g. 002-order-timeline
     gates.md                       # this feature's gate log (all phases)
+    run.md                         # the rounds a run asked, and when they were answered (aidlc_run.py)
     inception/                     # Phase 1 Analyze               owner: Analyst / PO
       sources.md  extracted.md  sources/   # SRC-nn register, EX-nnn cited statements (when there was material)
       research-synthesis.md        # TH-n themes, CON-n contradictions, evidence gaps
@@ -360,6 +381,7 @@ for a dashboard). It counts files; it estimates nothing.
 
 | Guide metric | Source |
 |---|---|
+| Rounds asked in runs, hours waited for a person | `run.md` |
 | Time between gates (G1 → G2 → G4 → G5); gates approved with conditions or rejected | dates and decisions in `gates.md` |
 | Threats open by risk | `construction/threat-model.md` |
 | Requirements ambiguity / change rate | open questions in `requirements.md`; `CR-nnn` count after G1 |

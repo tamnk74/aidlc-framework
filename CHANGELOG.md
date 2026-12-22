@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **New: `/aidlc-run` goes to the next gate.** It does every Analyze or Ideate step up to G1 or G2 and asks in rounds: two before G1 (questions, review), one before G2 (decisions). `aidlc_run.py` plans it from the feature's files, so it resumes after `/clear`, and logs each round in `run.md`; `aidlc_metrics.py` shows the rounds and the hours waited. Gates, choices and accepted risks still need a person's words. `/aidlc-next` is unchanged.
 - **Repository and database knowledge.** `/aidlc-repo-knowledge` turns any repository, and optionally its databases, into a knowledge hub for every role.
   - `aidlc-repo-knowledge`: `repo_scan.py` reads any stack (languages, frameworks, components, HTTP routes, screens, entities and tables, value sets, messaging, environment variable names, infrastructure, CI, tests). `db_schema.py` snapshots PostgreSQL, MySQL, SQLite or a schema dump from catalog queries in a read-only session, never rows. `repo_pages.py` renders both as the `generic` knowledge profile (`kb_generic.py`), so `kb_build.py check` keeps the pages true in CI.
   - `aidlc-business-knowledge`: `biz_mine.py` mines business evidence (lifecycles, limits, validations, refusals, roles, schedules, test titles, database comments). The AI writes plain-language product pages in which every rule cites `path:line` and a confidence level; `biz_check.py` verifies the evidence, IDs, drafts and coverage, and lists the questions for the Product Owner.

@@ -27,6 +27,8 @@ cadence, which environments exist, test data rules (synthetic vs masked producti
 automated, NFR targets that lack numbers, compliance evidence needed, manual vs automated split,
 who approves exit (PO and QA lead by default). Offer "use defaults" and wait.
 
+In a run (`/aidlc-run`), these questions belong to the `decisions` round (framework section 3, Runs).
+
 ## Stage 2: Write the plan
 
 Write `aidlc/specs/NNN-slug/qa/test-plan.md` from `references/test-plan-template.md`, starting with

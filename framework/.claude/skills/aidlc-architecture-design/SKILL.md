@@ -23,6 +23,8 @@ Ask only what is still open, numbered, with options and a suggested default (`re
 2. For each significant decision (architecture style, data store, integration pattern, auth, frontend delivery, hosting), give 2-3 options with a short trade-off table against the quality scenarios and constraints, then a recommendation with the main reason. Prefer the simplest architecture that meets the drivers; a modular monolith is a legitimate answer. Name the risk of the recommended option.
 3. Mark each as an **ADR candidate**. Present the decisions and ask the user to confirm or change them. Don't write the full document before this gate.
 
+In a run (`/aidlc-run`), stages 2 and 3 belong to the `decisions` round (framework section 3, Runs).
+
 ## Stage 4: Write the architecture
 
 Write `aidlc/specs/NNN-slug/construction/architecture.md` using `references/architecture-template.md`. For a brownfield system it describes this feature's changes; read `aidlc/specs/system/architecture.md` for the current system and add the feature's row there. Required elements:

@@ -15,6 +15,8 @@ Architecture decides the big shapes; this skill designs one unit inside them. Do
 
 Read the unit's stories and list what the domain model needs but the documents don't say: business rules and invariants, lifecycle and statuses, ownership and permissions, uniqueness and ID formats, deletion vs archiving, concurrency and idempotency, data retention and PII. Ask only the questions that change the model, numbered with options and defaults, and stop for answers. If the unit is straightforward CRUD, say so and proceed with stated assumptions.
 
+In a run (`/aidlc-run`), these questions belong to the `decisions` round (framework section 3, Runs).
+
 ## Stage 2: Domain model
 
 Write `aidlc/specs/NNN-slug/construction/<unit>/domain-model.md`:

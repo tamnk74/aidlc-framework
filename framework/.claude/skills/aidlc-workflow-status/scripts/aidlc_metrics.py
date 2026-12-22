@@ -13,7 +13,7 @@ changes, change failure rate, time to restore) come from the project's own DORA 
 """
 import argparse, datetime, json, os, sys
 
-import aidlc_config, aidlc_specs as S, aidlc_trace
+import aidlc_config, aidlc_run, aidlc_specs as S, aidlc_trace
 
 
 def day(s):
@@ -73,6 +73,7 @@ def measure(F, gate_log="gates.md"):
                   "rejected": sum(r["decision"] == "rejected" for r in rows),
                   "days_g1_to_g2": span("G1", "G2"), "days_g2_to_g4": span("G2", "G4"),
                   "days_g4_to_g5": span("G4", "G5"), "days_g1_to_g5": span("G1", "G5")},
+        "runs": dict(zip(("rounds", "hours_waited"), aidlc_run.stops(F) or (None, None))),
     }
 
 
@@ -106,6 +107,7 @@ ROWS = [
     ("Days G1 → G2 (spec)", lambda m: d(m["gates"]["days_g1_to_g2"])),
     ("Days G2 → G4 (build and test)", lambda m: d(m["gates"]["days_g2_to_g4"])),
     ("Days G1 → G5 (intent to deploy approval)", lambda m: d(m["gates"]["days_g1_to_g5"])),
+    ("Rounds asked in runs / hours waited for a person", lambda m: f"{m['runs']['rounds']} / {m['runs']['hours_waited']}" if m["runs"]["rounds"] else ""),
 ]
 p = lambda v: "" if v is None else f"{v}%"
 d = lambda v: "" if v is None else str(v)

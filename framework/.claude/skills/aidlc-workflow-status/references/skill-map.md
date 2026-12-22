@@ -75,6 +75,7 @@ above as the owning role and stops at every gate.
 |---|---|
 | `/aidlc [NNN]` | Status, read-only: phase, gaps, next gate, next command |
 | `/aidlc-next <NNN> [go]` | The next step from the status scan, one skill, then stops (type it again to keep the cycle going) |
+| `/aidlc-run <NNN> [small] [ui\|no-ui]` | Every step to the next gate (G1 or G2), stopping only for a round of questions or decisions |
 | `/aidlc-new <intent>` | Lane, new `NNN-slug/` folder, then Phase 1 |
 | `/aidlc-analyze <NNN> [extract\|synthesize\|requirements\|risks\|gaps\|validate\|stories\|brief]` | Phase 1, step by step: requirements-extraction → research-synthesis → requirements-analysis → risk-identification → gap-analysis with question-sweep → stakeholder-validation → stories → requirements-brief → G1 |
 | `/aidlc-extract <NNN> <material>` | Phase 1: requirements-extraction (classify each source, quote every statement) |

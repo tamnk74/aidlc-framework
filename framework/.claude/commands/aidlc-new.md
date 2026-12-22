@@ -14,3 +14,4 @@ New work: $ARGUMENTS
    It takes the next free number (never reuse one), creates the gate log and adds the row to `aidlc/specs/README.md`.
 4. Adopt the Product Owner persona (`.claude/agents/aidlc-po-agent.md`) and run the
    `aidlc-requirements-analysis` skill. Its questions come first: stop after asking them.
+   Say that `/aidlc-run <NNN>` does the rest of Analyze up to G1 with one stop for review.
