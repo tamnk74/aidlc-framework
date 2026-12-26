@@ -38,14 +38,14 @@ Write `aidlc/specs/NNN-slug/design/design-brief.md` from `references/brief-templ
 - **Journeys name their stories.** Each key journey lists the story IDs it walks through; these
   become the user flows in aidlc-screen-specs.
 - **Design system.** Name the source (`design-hub/`). If none exists, the next step is
-  design-hub-tokens, and the brief says so; don't invent a brand.
+  `aidlc-visual-direction`, and the brief says so; don't pick colours or fonts here.
 - Defaults you chose go under Assumptions with the question they answer (R10).
 
 ## Stage 3: Validate
 
 Present the brief in a short summary (scope, journeys, constraints, open questions) and ask the
 design lead to confirm. Only they move it to `Status: Validated on <date>`. Next step:
-design-hub-tokens if there is no design system, otherwise aidlc-screen-specs.
+`aidlc-visual-direction` if there is no design system (`design-hub-tokens` when the team has one that is not in the repo yet), otherwise aidlc-screen-specs.
 
 ## Boundaries
 

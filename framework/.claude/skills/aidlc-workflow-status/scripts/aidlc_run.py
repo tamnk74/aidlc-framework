@@ -124,7 +124,10 @@ def ideate(F, _lane):
         out.append(step("Design: brief, flows and screens, HTML, traceability" + ("" if ui else " (only when there is a UI)"),
                         "Result: PASS" in S.read(J("design", "traceability.md")),
                         "aidlc-design-brief, aidlc-screen-specs, aidlc-html-design, aidlc-design-traceability", "Designer",
-                        "A prototype that real users must try is an extra round", "design_trace.py"))
+                        "With no design system, aidlc-visual-direction comes first and its choice is an extra round. So is a prototype that real users must try",
+                        "design_trace.py"))
+        out.append(step("Critique of the rendered screens" + ("" if ui else " (only when there is a UI)"), os.path.isfile(J("design", "critique.md")),
+                        "aidlc-design-critique", "Designer", "Fix what is measured or seen; leave opinions open for the G2 pack", "critique_check.py"))
     tier3 = [r["id"] for r in rows if yes(r.get("tier 3", ""))]
     out.append(step("Domain model and contract, per unit", units and not lacks("domain-model.md") or not units, "aidlc-domain-api-design", "Architect",
                     "Architecture document and diagrams only when the system's shape changes" + (f". To do: {', '.join(lacks('domain-model.md'))}" if units else ""),

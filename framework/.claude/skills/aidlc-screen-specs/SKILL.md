@@ -29,6 +29,7 @@ After confirmation, write `aidlc/specs/NNN-slug/design/screens/<unit>/<SCR-id>-<
 
 - **Acceptance criteria mapping.** For each story served, copy its Given/When/Then criteria with their IDs (`US-001.1`, `US-001.2`, numbered in order) and state the element or state that realizes each. Negative-path criteria become error or edge states.
 - **Required states.** Consider default, loading, empty, error, success, partial/long-content, disabled/permission-limited. Include each that applies and say why a state is skipped.
+- **Interactions.** For each action on the screen: what shows at once, what shows when it worked, when it failed, and how to undo it. Read `references/interaction-patterns.md` for forms, destructive actions, lists, waiting and wording, and take only what the screen needs.
 - **Real content.** Write actual labels, headings, button text, helper text, and error messages. Use realistic data, including a long name and an empty list case where relevant.
 - **Components, not styles.** Name components (Button/Primary, Input/Text, Table) and their variants. Visual styling comes from the design system in the HTML step.
 - **Responsive and accessibility notes** per screen (layout change at breakpoints, focus order, labels, announcements for async changes).

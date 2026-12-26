@@ -65,7 +65,7 @@ const STEPS = {
   ],
   2: [
     { t: 'Decide what the brief leaves open', role: 'Architect', cmd: ['/aidlc-decisions', '/aidlc-options', '/aidlc-adr'], skill: 'aidlc-design-decisions, aidlc-adr-records', out: 'Each D-n: options, a critic argues against, a person chooses; key ADRs' },
-    { t: 'Design track (UI only)', role: 'Designer', cmd: ['/aidlc-prototype'], skill: 'aidlc-design-brief, screen-specs, html-design, design-traceability', out: 'Screen specs and HTML designs, each element traced to a criterion' },
+    { t: 'Design track (UI only)', role: 'Designer', cmd: ['/aidlc-direction', '/aidlc-prototype', '/aidlc-critique'], skill: 'aidlc-visual-direction, screen-specs, html-design, design-critique', out: 'Screen specs and HTML designs, each element traced to a criterion' },
     { t: 'Architecture track', role: 'Architect', cmd: ['/aidlc-diagram', '/aidlc-contract'], skill: 'aidlc-architecture-design, diagrams, domain-api-design, threat-model', out: 'Architecture, diagrams, OpenAPI contract per unit, threat model' },
     { t: 'Test track', role: 'QA', cmd: ['/aidlc-ideate'], skill: 'aidlc-test-strategy, aidlc-test-case-design', out: 'Test plan with exit numbers; a case for every Must criterion and NFR' },
     { t: 'One spec per unit', role: 'Developer', cmd: ['/aidlc-spec'], skill: 'aidlc-agent-spec', out: 'A spec an agent can build from, no open questions' },

@@ -40,7 +40,7 @@ command. Work on `feat/NNN-slug`, one ticket at a time.
 4. **Build.** Run `/aidlc-build NNN T-nnn`: attended, or `--unattended` for the coder agent in its own worktree
    (Tier 1-2 only). Stay inside the plan and under the size cap. Every commit carries a `Task: NNN/T-nnn`
    trailer and the model.
-5. **Pre-review.** Run `/aidlc-review NNN T-nnn`. It finds the change's tier, then runs:
+5. **Pre-review.** When a screen changes, run `/aidlc-ui-review NNN T-nnn` first. Then run `/aidlc-review NNN T-nnn`. It finds the change's tier, then runs:
    - the diff guard, the learned review rules (`rule_eval.py --diff main`);
    - the fresh-context reviewer agent.
 

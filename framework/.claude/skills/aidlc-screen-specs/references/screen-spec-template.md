@@ -28,6 +28,13 @@ Realistic data samples: ...
 ## States
 Default | Loading (skeleton rows) | Empty | Error (retry) | Long content (40-char names truncate with tooltip)
 
+## Interactions
+| Action | At once | When it worked | When it failed | Undo |
+|---|---|---|---|---|
+| Cancel order | button shows progress, row dims | status changes to Cancelled, "Order 1042 cancelled" | row returns, "Not cancelled: it already shipped." with a link to returns | 10 seconds, in the message |
+Keyboard, when it is more than Tab and Enter: ...
+In the URL: filter, page, open order
+
 ## Validation and rules
 ...
 

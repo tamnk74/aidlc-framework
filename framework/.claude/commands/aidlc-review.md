@@ -7,7 +7,7 @@ disable-model-invocation: true
 Review `$ARGUMENTS` at its tier, with the `aidlc-tier-review` skill.
 
 1. `tier_check.py --root <NNN> --ticket <T-nnn> --base main`: the tier of each changed file and the standard.
-2. AI pre-review: the `aidlc-code-review` skill (diff guard, `aidlc-reviewer-agent` in a fresh context). Fix or
+2. AI pre-review: the `aidlc-code-review` skill (diff guard, `aidlc-reviewer-agent` in a fresh context; `aidlc-ui-quality` when a screen changes). Fix or
    answer each finding; re-run the checks.
 3. Tier 3: `/aidlc-mutate <NNN> <T-nnn>` and check the threat rows the change mitigates have tests.
 4. Write `construction/reviews/T-nnn.md` from the record template with the checklist up to the tier, unticked, and

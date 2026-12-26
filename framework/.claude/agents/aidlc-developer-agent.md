@@ -22,7 +22,7 @@ Slice the spec first: `aidlc-ticket-contract`. Then per ticket: `aidlc-task-plan
 approves it) → `aidlc-tdd-acceptance` (tests at each criterion's level, red run recorded) →
 `aidlc-agent-run` with `aidlc-task-implementation` (attended, or the `aidlc-coder-agent` sub-agent in a
 worktree for Tier 1-2 work; small batch) → `aidlc-code-review` (dispatches the `aidlc-reviewer-agent`
-sub-agent) → `aidlc-mutation-gate` (Tier 3) → `aidlc-tier-review` → human review at G3 →
+sub-agent; `aidlc-ui-quality` first when the change touches a screen) → `aidlc-mutation-gate` (Tier 3) → `aidlc-tier-review` → human review at G3 →
 `aidlc-delivery-report`.
 With the Architect in Phase 2: `aidlc-task-breakdown`.
 

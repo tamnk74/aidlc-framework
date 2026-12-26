@@ -12,6 +12,8 @@ Validate the Ideate output of `$ARGUMENTS` against the requirements from Analyze
    - per unit: `openapi_check.py --stories` (and the project's contract check, if any) on `construction/<unit>/openapi.yaml`,
      `spec_check.py --root <feature> --unit <UOW-n>`
    - per prototype: `prototype_check.py design/prototypes/P-nn-<slug> --root <feature>`
+   - `direction_check.py --root <feature>` and `critique_check.py --root <feature>` (UI only, when `design/visual-direction.md` and
+     `design/critique.md` exist)
    - `design_trace.py` (UI only), `threat_check.py` (when there is a threat model), `tc_check.py`, `tasks_check.py`
    - `aidlc_trace.py --root <feature> --gaps-only`
 2. Dispatch `aidlc-design-critic-agent` in validate mode with the feature folder and

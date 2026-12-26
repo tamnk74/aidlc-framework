@@ -50,6 +50,8 @@ SOURCE = re.compile(r"(?<!\.d)\.([cm]?[jt]sx?|py|go|rs|java|kt|kts|scala|rb|cs|p
 # Data and infrastructure steps: proven by the migration and rollback checks, not by mutating them.
 NOT_MUTATED = ("migrations/*", "*/migrations/*", "db/migrate/*", "*/db/migrate/*", "alembic/*", "prisma/*", "infra/*",
                "terraform/*", "deploy/*", "k8s/*", "helm/*")
+# What aidlc-ui-quality/scripts/ui_check.py reads.
+UI_FILES = (".html", ".htm", ".jsx", ".tsx", ".vue", ".svelte", ".astro", ".css", ".scss", ".less")
 AI_NAMES = re.compile(r"(?i)^(claude|the ai|ai|assistant|the agent|agent|copilot|gpt|codex|model)\b")
 APPROVAL = re.compile(r"(?m)^\s*Approved by:\s*(?P<name>[^,\n]+?)\s+on\s+(?P<date>\d{4}-\d{2}-\d{2})")
 

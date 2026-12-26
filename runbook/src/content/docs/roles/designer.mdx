@@ -20,24 +20,28 @@ parallel with the Architect and QA.
 
 1. **Design brief.** Run `/aidlc-ideate NNN design`. It starts with `aidlc-design-brief`: personas, key
    journeys, and constraints from the NFRs (accessibility, devices, density, keyboard use).
-2. **Prototype**, only when a question needs a real try: `/aidlc-prototype NNN <the question>`. Two or three
+2. **Visual direction**, only when the project has no design system: `/aidlc-direction NNN`. Two or three looks from the
+   product's own subject, on the same real screen, contrast checked. You choose; it becomes the tokens and rules.
+3. **Prototype**, only when a question needs a real try: `/aidlc-prototype NNN <the question>`. Two or three
    throwaway variants side by side. Record what you learned with `/aidlc-prototype NNN P-nn findings <notes>`.
-3. **Screen specs.** `aidlc-screen-specs`: flows, a screen inventory, and every state. Include loading, empty,
+4. **Screen specs.** `aidlc-screen-specs`: flows, a screen inventory, every state, and what each action shows and how it is undone. Include loading, empty,
    error and every state the project's safety rules require (for example a warning or a confirmation step).
-4. **HTML designs.** `aidlc-html-design`: one file per screen, using the tokens. Each element carries
+5. **HTML designs.** `aidlc-html-design`: one file per screen, using the tokens. Each element carries
    `data-ac` with the criterion it serves.
-5. **Trace.** `aidlc-design-traceability` in design mode. Every criterion maps to a screen element, and the
+6. **Critique.** `/aidlc-critique NNN`. A fresh-context critic walks the key journeys on the rendered screens. You
+   say fix, accept or reject for each finding (`DC-n`).
+7. **Trace.** `aidlc-design-traceability` in design mode. Every criterion maps to a screen element, and the
    result is PASS.
 
 </Steps>
 
 ## Your stops
 
-The person picks between prototype variants and accepts the screen specs. A safety cue cannot be designed away: a warning, a confirmation step or a hidden secret that the project's rules require.
+The person picks the visual direction, picks between prototype variants, accepts the screen specs and decides on each critique finding. A safety cue cannot be designed away: a warning, a confirmation step or a hidden secret that the project's rules require.
 
 ## Hand-off check
 
-Run `/aidlc-ideate-check NNN`. It includes `design_trace.py` (Result: PASS).
+Run `/aidlc-ideate-check NNN`. It includes `design_trace.py` (Result: PASS), `direction_check.py` and `critique_check.py`.
 
 ## Hand-off: G2 (UI)
 
@@ -50,7 +54,7 @@ to the **Architect**, who reads them for contracts, to **QA**, who writes cases 
 After QA has the build running, run `aidlc-design-traceability` in verify mode on the running app (started
 on a free port, never an instance someone else is using). Each screen and state gets MATCH or MISMATCH, recorded in
 `qa/design-review.md`. A mismatch that breaks a criterion becomes a defect, and QA logs it. Your verdict feeds
-G4.
+G4. `/aidlc-critique NNN build <url>` asks the other question: is it good to use with real data and real delays?
 
 <Aside type="tip">
 A UI change is verified in the running app, not only by tests. That rule is yours as much as the Developer's.

@@ -11,7 +11,7 @@ The design is built from the spec, not from imagination. Each screen file carrie
 
 - `aidlc/specs/NNN-slug/design/screens/**/*.md` (specs), `flows.md`, `design-brief.md`
 - `aidlc/specs/NNN-slug/inception/user-stories.md` (for criteria text and IDs)
-- Design system: the design-hub tokens CSS and `design-hub/rules.md` if present. If the design-hub-tokens / design-hub-html-builder skills are available, follow them for token usage and Figma-friendly structure; their rules take priority over defaults here. If no design system exists, ask whether to create a minimal token set; don't silently invent a brand.
+- Design system: the design-hub tokens CSS and `design-hub/rules.md` if present. If the design-hub-tokens / design-hub-html-builder skills are available, follow them for token usage and Figma-friendly structure; their rules take priority over defaults here. If no design system exists, run `aidlc-visual-direction` first; don't silently invent a brand.
 - If specs are missing, run aidlc-screen-specs first.
 
 ## Build rules
@@ -34,7 +34,8 @@ Don't add features that no story asks for. If a screen needs something the spec 
 ## After building
 
 1. Create the index: `python3 .claude/skills/aidlc-html-design/scripts/build_index.py aidlc/specs/NNN-slug/design/html` writes `index.html` with links and the stories each screen serves.
-2. Run the coverage check from aidlc-design-traceability (mode A), fix gaps, and re-run until `Result: PASS`.
-3. Deliver: present or publish the index and screens (publish them as artifacts when the session supports it; otherwise present the files). Reply with the screens built, stories and criteria covered, token gaps, and the suggested next step: design-hub-review for the system check, then design-hub-figma-sync.
+2. Render every screen and look at it before anyone else does, when the session has a browser: what is cut off, crowded, or louder than it should be? Fix that first. Then run `aidlc-design-critique`.
+3. Run the coverage check from aidlc-design-traceability (mode A), fix gaps, and re-run until `Result: PASS`.
+4. Deliver: present or publish the index and screens (publish them as artifacts when the session supports it; otherwise present the files). Reply with the screens built, stories and criteria covered, token gaps, and the suggested next step: design-hub-review for the system check, then design-hub-figma-sync.
 
 For large sets, build and confirm the first screen with the user, then continue; it surfaces direction problems before they multiply.

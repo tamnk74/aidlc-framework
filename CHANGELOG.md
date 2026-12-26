@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **New: three skills for product design.** Until now the design track checked that a design was complete and on-system, not that it was good.
+  - `aidlc-visual-direction` (`/aidlc-direction`), for a project with no design system: two or three looks derived from the product's subject, each on the same real screen; `direction_check.py` checks the contrast of every colour pair in every theme; a person chooses, and the choice becomes `design-hub/`. `--tokens` runs the colour check on any token file.
+  - `aidlc-design-critique` (`/aidlc-critique`): `aidlc-design-critic-agent` has a third mode, `screens`. It walks the key journeys on the rendered screens and ranks at most twelve findings (`DC-n`), marked measured, seen or opinion; the Designer decides on each. G2 warns when a UI has no critique and fails on a serious finding left open.
+  - `aidlc-ui-quality` (`/aidlc-ui-review`): `ui_check.py` reports missing names, labels, focus and more by file and line, only on lines the change added; then the running app by keyboard, widths and zoom. G3 shows its findings as a warning when a change touches a UI file.
+  - Screen specs now say what each action shows at once, on success, on failure, and how to undo it (`interaction-patterns.md`).
 - **New: see every decision that waits for a person.** `aidlc_gate.py all --root NNN` puts a feature's open gates up to G4 on one page, with only what needs attention; a fast-lane page counts as one decision. `aidlc_status.py --worktrees` lists the features of every git worktree. A finished draft now points to its gate, not back to the skill that wrote it.
 - **New: `aidlc_gate.py merge` lists what a branch still lacks**: gates, test results, readiness report, design review. The CI workflow prints it on each pull request; it informs and does not block (`--strict` does). New installs get the step; add it to an existing `aidlc.yml` by hand.
 - **New: features built before Spec Freeze are reported (R1)** by the status, the gate packs, the metrics and the audit.
