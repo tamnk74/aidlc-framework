@@ -126,7 +126,7 @@ def cmd_list(F, a):
 def cmd_check(F, a):
     rows, res = S.change_requests(F), S.results(F)
     fails, todo, seen = [], [], set()
-    g2 = [r for r in S.gates(F) if r["gate"] == "G2" and r["decision"].startswith("approved")]
+    g2 = [r for r in S.gate_rows(F) if r["gate"] == "G2" and r["decision"].startswith("approved")]
     for r in rows:
         cr, st = r.get("cr", ""), state(r)
         if cr in seen:

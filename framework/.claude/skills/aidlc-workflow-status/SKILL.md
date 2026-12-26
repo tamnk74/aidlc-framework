@@ -105,7 +105,8 @@ for a brownfield repo read the README and `CLAUDE.md` first.
 | Is every criterion covered from requirement to test result? | `aidlc_trace.py --root NNN` (`--gaps-only`, `--tests <folders>`) |
 | What breaks if this ID changes? | `aidlc_trace.py --root NNN --id US-004.2` |
 | Where is every feature, also in other git worktrees, and which decisions wait for a person? | `aidlc_status.py --worktrees` |
-| What does this branch lack before it merges? | `aidlc_gate.py merge` (`--base <ref>`, `--strict` to exit 1) |
+| What does this branch lack before it merges? | `aidlc_gate.py merge` (`--base <ref>`; exits 1 in strict mode when product code lacks a gate, and with `--strict` when anything is missing) |
+| May a gate be approved in advance here, or a change merge without one? | `aidlc_config.py strict` (`off`: yes, and it is reported; `on`: neither) |
 | How are the cycles doing in numbers? | `aidlc_metrics.py` |
 | Which commits with product code are in no lane? | `lane_check.py` (`--base main`) |
 | Are the framework and the specs consistent? | `aidlc_doctor.py` (run it before a gate and after editing a skill) |

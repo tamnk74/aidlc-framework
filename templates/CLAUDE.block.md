@@ -16,6 +16,7 @@ gates G1-G5 approved by people, rules R1-R12, one ID thread from intent to produ
   work. Every commit with product code says `Task: NNN/T-nnn` or `Fixes: DEF-nnnn`; `lane_check.py` lists those that do not.
 - "Do it all, don't ask me" changes who is asked, not what is written: folder, tasks, tests and evidence stay. A gate approved
   that way says `by standing delegation` in its row, and counts as read by nobody until a person has read it.
+  In strict mode (`[gates] strict`; `aidlc_config.py strict` says) it does not count: prepare the evidence, then stop at each gate and ask.
 - **Never record an approval you did not hear** (R4): gate rows, `Validated` status, `accepted` ADRs and GO verdicts
   need the named person's words in this conversation.
 - **No self-review** (R6), **never weaken a test to make a check pass** (R8), **AI prepares, people deploy** (R9):

@@ -15,7 +15,7 @@ Commits already in <base> or origin/<base> are left out. On the base branch itse
 
 batch_check.py asks the same of one ticket at G3. This asks it of a whole branch, with no ticket named, because work that
 never had a ticket never reaches G3. aidlc_doctor.py and aidlc_status.py report it too: as a warning, or as an error with
-`[develop] lane = "fail"` in aidlc/config.toml.
+`[develop] lane = "fail"` or strict mode (`[gates] strict = true`) in aidlc/config.toml.
 Exit 1 when a commit is in no lane, or when it cannot be checked (no base, a shallow clone). It reads the trailers, not the truth of them: a person still reviews at G3.
 """
 import argparse, sys

@@ -82,8 +82,8 @@ python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_gate.py G2 --root aid
 It exits 1 on a FAIL and never writes to the gate log. A full table of PASS is evidence, not an approval (R4).
 
 `aidlc_gate.py all --root NNN` puts every gate still open up to G4 on one page. `aidlc_gate.py merge` lists
-what the features a branch touches still lack (gates, test results, readiness report). It informs and
-does not block, unless it runs with `--strict`.
+what the features a branch touches still lack (gates, test results, readiness report). It informs; it exits 1
+in strict mode when product code lacks a gate (below), and with `--strict` when anything is missing.
 
 ### Runs: every step to the next gate
 
@@ -137,6 +137,25 @@ the evidence, but it writes the row only when the named person has said, in this
 they approve. It never invents an approver.
 The guard hook shows the person each row before it is written, and refuses to let a sub-agent or a shell command write one. When a gate is approved, the owning role also moves the
 document's `Status:` line to `Validated on <date>`.
+
+### Strict mode
+
+`[gates] strict` in `aidlc/config.toml` is off by default. It decides two things:
+
+| | Off | On |
+|---|---|---|
+| A gate approved in advance ("do it all, don't ask me", recorded `by standing delegation`) | Counts, and is shown as read by nobody | Does not count: the next gate fails, code built on it is in no lane, and the guard refuses the row |
+| A branch with product code that lacks a gate | `aidlc_gate.py merge` lists what is missing | It exits 1, so the CI check fails |
+
+In strict mode a branch passes when each commit with product code is in a lane, and each task it names has G1, G2 for its unit and a
+G3 row that names the task (`T-003, PR #42`). The last row for each counts, so a rejection takes an approval back. A fix needs a G3 row that names its defect. With `[review] source = "pull_request"` the
+G3 row is not asked for: branch protection holds the review. Missing test results and reports are listed and stop nothing, and a
+branch with documents alone is never stopped. The doctor and the commit check refuse code in no lane.
+
+The strictest of the project's file, the personal file and the default branch counts, so a branch cannot turn it off for itself.
+Rows recorded in advance before it was turned on stay in the log, and the doctor lists them as warnings; a person who reads the
+evidence later adds a new row. `aidlc_config.py strict` says whether it is on, and where it was set.
+CI only reports: a person makes the check required in branch protection.
 
 ## 4. Artifact layout (the context store)
 
@@ -240,6 +259,7 @@ The framework is project-independent: copy `.claude/skills` and `.claude/agents`
 | `[[repositories]]` | name, role (code, specs, infra, docs), path, url, branch | architecture, task-breakdown (which repo a task touches) |
 | `[[services]]` | name, kind, path, port | architecture, test-execution, observability |
 | `[[environments]]` | name, domain, base_url, `deploy_command`, `ai_may_deploy` | deployment-plan, test-execution |
+| `[gates]` | `strict`: `true` accepts no approval in advance and no merge of product code that lacks a gate (section 3); default `false` | the guard, `aidlc_gate.py`, `aidlc_status.py`, `aidlc_doctor.py`, `lane_check.py`, the commit check, `ticket_check.py`, `change_check.py` |
 | `[review]` | `source`: `pull_request` (G3 reads the approval from GitHub) or `record` (the signed review record) | `aidlc_gate.py` G3, `pr_review_check.py` |
 | `[people]` | who to ask at each gate (hints only; R4 still applies) | orchestrator |
 
@@ -448,15 +468,16 @@ The framework is code and documents like any other, so it gets checks and a feed
 | `aidlc_doctor.py --scope specs` | Config valid; ADR numbers unique and indexed; feature index matches the folders; gate rows well formed with a named approver; no document says `Validated` without its gate (R4); no duplicate IDs; no reference to an ID that does not exist | Before every gate; in CI once the specs are clean |
 | `aidlc_doctor.py --sync-mirror` | Copies `skills_dir` and `agents_dir` into every `mirror_dirs` entry | After editing the framework |
 | `.claude/hooks/aidlc_guard.py` (a Claude Code hook; `[guard]` in `aidlc/config.toml`) | Holds R4, R6 and R9 before a tool runs: refuses pushes, tags and pull request merges or approvals; asks the person before a gate-log edit or a merge into the default branch; refuses both to sub-agents. It reads the command text, so it is not a sandbox: keep branch protection on | Every tool call |
-| `lane_check.py [--base main] [--head HEAD]` | Lists the commits with product code that are in no lane: no task or defect named, one that does not exist, a task already done or a defect already closed before the change. A plain `git revert` counts as in a lane. It fails when it has nothing to compare with (no base branch, a shallow clone). `aidlc_status.py` and the doctor print its summary; `[develop] lane` says whether the doctor warns or fails | Before a branch is offered for review, and at every `/aidlc` |
-| `.claude/hooks/aidlc_commit_msg.py` (a git hook, off until the installer is run with `upgrade --commit-hook`) | Asks what `lane_check.py` asks, at the commit. git runs it for every commit in the clone, so it also covers a session started in another folder, which loads neither this project's instructions nor its guard. It warns, or refuses with `[develop] lane = "fail"` | Every commit |
+| `lane_check.py [--base main] [--head HEAD]` | Lists the commits with product code that are in no lane: no task or defect named, one that does not exist, a task already done or a defect already closed before the change. A plain `git revert` counts as in a lane. It fails when it has nothing to compare with (no base branch, a shallow clone). `aidlc_status.py` and the doctor print its summary; `[develop] lane` says whether the doctor warns or fails; in strict mode it fails | Before a branch is offered for review, and at every `/aidlc` |
+| `.claude/hooks/aidlc_commit_msg.py` (a git hook, off until the installer is run with `upgrade --commit-hook`) | Asks what `lane_check.py` asks, at the commit. git runs it for every commit in the clone, so it also covers a session started in another folder, which loads neither this project's instructions nor its guard. It warns, or refuses with `[develop] lane = "fail"` or in strict mode | Every commit |
 | `aidlc_config.py new-feature` | Takes the next number free on every branch and in every worktree, so two sessions do not share one | At intake |
 | `test_lane_scripts.py` | Runs the lane, delegation, numbering, audit and mutation-runner checks | After an edit to those scripts |
+| `test_strict_scripts.py` | Runs the gates, the merge check and the lanes with strict mode off and on | After an edit to those scripts |
 | `test_field_scripts.py` | Runs the checks that a real project showed to be wrong: tables, red runs, specs after the build, empty features, forked sessions, the commit check | After an edit to those scripts |
 | `test_aidlc_scripts.py` | Runs the orchestrator scripts against a small generated feature | CI |
 | `aidlc_metrics.py` | Lifecycle metrics across features, including which were built before Spec Freeze | Retrospectives, status reports |
 | `aidlc_status.py --worktrees` | Every feature in every git worktree, and which wait for a person's decision | When several features are built side by side |
-| `aidlc_gate.py merge` | Gates and phase evidence missing from the features a branch touches | Before a pull request; CI prints it on each one |
+| `aidlc_gate.py merge` | Gates and phase evidence missing from the features a branch touches; in strict mode it fails when product code lacks a gate | Before a pull request; CI prints it on each one |
 | `aidlc-retrospective` | Turns a cycle's facts into owned actions; framework actions become PRs to the skills | After each release |
 | `audit.py collect` + `report` (`aidlc-audit`) | What each skill run cost and produced; findings against the `[audit]` limits | After each feature's retrospective, and every few weeks |
 | `audit.py review` (`aidlc-audit`) | The framework review: facts, findings, owned actions `AR-n` that change skills, checks or commands | With the report; actions land as PRs to `.claude/skills` |

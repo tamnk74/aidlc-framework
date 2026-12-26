@@ -11,6 +11,7 @@ Usage:
   aidlc_config.py init [--name NAME] [--specs-root aidlc/specs]   # scaffold config and specs folders
   aidlc_config.py new-feature SLUG [--title "Title"] [--lane fast]  # next numbered feature folder
   aidlc_config.py next                      # next free feature number, ADR number and service port
+  aidlc_config.py strict                    # is strict mode on, and where is it set?
 
 Features are built in parallel, so "free" means free everywhere this clone can see: this checkout, every
 other git worktree (uncommitted files too) and every local and fetched branch. Run `git fetch` first.
@@ -22,7 +23,7 @@ Lookup order (later wins): built-in defaults, `aidlc/config.toml`, `aidlc/config
 Config is TOML (Python 3.11+ standard library, no packages). Paths are relative to the repo root,
 the folder that holds `aidlc/` (found by walking up from the current directory).
 """
-import argparse, copy, json, os, re, subprocess, sys
+import argparse, copy, functools, json, os, re, subprocess, sys
 
 try:
     import tomllib
@@ -45,6 +46,7 @@ DEFAULTS = {
     },
     "knowledge": {"root": "aidlc/knowledge"},  # the knowledge hub (aidlc-knowledge-hub)
     "framework": {"skills_dir": ".claude/skills", "agents_dir": ".claude/agents", "mirror_dirs": []},
+    "gates": {"strict": False},      # true: no approval in advance, no merge that lacks a gate; read it with strict()
     "qa": {"min_pass_must": 100, "min_pass_all": 95, "max_open_critical": 0, "max_open_major": 0},
     "commands": {},
     # aidlc-audit: where the data lives and the limits its findings use (0 = no limit)
@@ -94,6 +96,40 @@ def load(start=None):
         cfg["specs"]["root"] = os.environ["AIDLC_SPECS_ROOT"]
     cfg["_repo_root"], cfg["_sources"] = root, sources
     return cfg
+
+
+def says_strict(cfg):
+    """Does this one configuration ask for strict mode? A value that is not true or false counts as yes: validate() names it."""
+    gates = cfg.get("gates")
+    return isinstance(gates, dict) and gates.get("strict") not in (None, False)
+
+
+@functools.lru_cache(maxsize=None)
+def strict_ref(root, refs):
+    """The first of these git refs whose aidlc/config.toml asks for strict mode, or ""."""
+    for ref in refs:
+        try:
+            if says_strict(tomllib.loads(git(root, "show", f"{ref}:./{CONFIG_REL.replace(os.sep, '/')}"))):
+                return ref
+        except ValueError:                       # a version nobody can read decides nothing
+            pass
+    return ""
+
+
+def strict(cfg=None, base=""):
+    """Where strict mode (`[gates] strict`) is switched on, or "" when it is off.
+
+    The strictest of these counts, so a change cannot loosen the rules it is judged by: this checkout's project file, the
+    personal file, the default branch here and on origin, and `base`, the branch a change will merge into."""
+    cfg = cfg or load()
+    root = cfg["_repo_root"]
+    for path in dict.fromkeys([os.path.join(root, CONFIG_REL), *cfg["_sources"]]):
+        if os.path.isfile(path):
+            with open(path, "rb") as f:
+                if says_strict(tomllib.load(f)):
+                    return os.path.relpath(path, root)
+    main = cfg["project"].get("default_branch") or "main"
+    return strict_ref(root, tuple(dict.fromkeys(r for r in (base, main, f"origin/{main}") if r)))
 
 
 def specs_root(cfg=None):
@@ -233,6 +269,10 @@ def validate(cfg):
     lane = (cfg.get("develop") or {}).get("lane")
     if lane not in (None, "warn", "fail"):
         problems.append(f"develop.lane '{lane}' must be warn or fail")
+    gates = cfg.get("gates")
+    if not isinstance(gates, dict) or not isinstance(gates.get("strict", False), bool):
+        problems.append("gates.strict must be true or false (without quotes); until it is, strict mode counts as on"
+                        if isinstance(gates, dict) else "[gates] must be a table with `strict = true` or `strict = false`")
     return problems
 
 
@@ -257,6 +297,10 @@ gate_log = "gates.md"
 skills_dir = ".claude/skills"
 agents_dir = ".claude/agents"
 mirror_dirs = []                 # extra copies of skills/agents kept in sync, e.g. [".aidlc"]
+
+# true: a gate approved in advance does not count, and a change that lacks a gate does not merge.
+[gates]
+strict = false
 
 # Exit criteria for release_gate.py (the test plan may set stricter numbers).
 [qa]
@@ -377,6 +421,7 @@ def main():
     g = sp.add_parser("get"); g.add_argument("key")
     sp.add_parser("validate")
     sp.add_parser("next")
+    sp.add_parser("strict")
     i = sp.add_parser("init"); i.add_argument("--name"); i.add_argument("--specs-root", default="aidlc/specs")
     n = sp.add_parser("new-feature"); n.add_argument("slug"); n.add_argument("--title"); n.add_argument("--lane", choices=["feature", "fast"], default="feature")
     a = ap.parse_args()
@@ -390,6 +435,9 @@ def main():
         print(f"feature       {nnn}  ({test_stack(nnn, cfg)})")
         print(f"ADR           {next_number(os.path.join(cfg['specs']['root'], cfg['specs']['adr_dir']), 4, cfg)}")
         print(f"service port  {next_service_port(cfg)}")
+    elif a.cmd == "strict":
+        where = strict(cfg)
+        print(f"on (set in {where})" if where else "off")
     elif a.cmd == "show":
         print(json.dumps(cfg, indent=2))
     elif a.cmd == "get":

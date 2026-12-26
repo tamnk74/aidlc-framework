@@ -39,7 +39,42 @@ with only what needs your attention. Each stays its own decision: you may approv
 decide several, but it has to name them. A fast-lane page shows as one decision, for G1 and G2 together.
 
 Before a merge, `aidlc_gate.py merge` lists what the features on the branch still lack. The CI workflow prints it on
-each pull request. It never blocks; add `--strict` to that step if your team wants it to.
+each pull request. By default it informs and blocks nothing.
+
+## Strict mode
+
+One setting in `aidlc/config.toml` decides how hard the gates hold. It is off by default.
+
+```toml
+[gates]
+strict = false
+```
+
+| | Off | On |
+|---|---|---|
+| Approving a gate in advance ("do it all, don't ask me") | Allowed. The row says `by standing delegation`, and every report shows that nobody read it | Not accepted. Claude stops at each gate and asks; the guard refuses such a row; one written earlier no longer counts |
+| Merging product code that lacks a gate | Allowed. The merge check lists what is missing | The merge check fails and names each missing gate |
+
+With strict mode on, product code passes the merge check when:
+
+- every commit names its work (`Task: NNN/T-nnn` or `Fixes: DEF-nnnn`), and that work was approved and still open;
+- the feature has G1, and G2 for the unit the task belongs to;
+- a G3 row names the task or the defect. With `source = "pull_request"` (below) no row is asked for: branch protection holds the review.
+
+Missing test results and reports are listed but stop nothing. A branch with documents alone is never stopped, so you can land a
+spec gate by gate. To fail on missing evidence too, add `--strict` to the CI step; that works in either mode.
+
+<Steps>
+
+1. Set `strict = true` on the default branch. From then on no branch can turn it off for itself: the strictest setting counts.
+2. On GitHub, make the `aidlc` check required in the branch protection of the default branch. Without that, CI turns red and the
+   merge button still works.
+3. Run `python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_doctor.py`. It lists gates approved in advance earlier, as
+   warnings. For a feature still in progress, read the evidence and approve again; the old row stays in the log.
+
+</Steps>
+
+`python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_config.py strict` prints whether it is on, and where it was set.
 
 ## G3 and the pull request
 

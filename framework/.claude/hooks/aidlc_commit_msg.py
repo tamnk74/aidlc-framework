@@ -6,7 +6,7 @@ from. That is where it differs from the guard and CLAUDE.md, which Claude Code l
 
 It reads the staged files and the message, and asks what lane_check.py asks of commits already made: is there product
 code, and does a `Task: NNN/T-nnn` or `Fixes: DEF-nnnn` line name approved, open work? Without one it prints why. The
-commit goes on, or is refused with `[develop] lane = "fail"` in aidlc/config.toml. Merge commits are left alone.
+commit goes on, or is refused with `[develop] lane = "fail"` or strict mode in aidlc/config.toml. Merge commits are left alone.
 
 `install.py install|upgrade --commit-hook` puts it in .git/hooks/commit-msg. Hooks are not cloned: each clone needs it
 once, and CI's doctor step stays the check that nobody can skip (`git commit --no-verify` skips this one).
@@ -29,15 +29,16 @@ def main(path):
     import aidlc_config, aidlc_develop as D
     with open(path, encoding="utf-8", errors="replace") as f:
         message = "\n".join(ln for ln in f.read().split("\n# ------------------------ >8")[0].splitlines() if not ln.startswith("#"))
+    os.chdir(top)                                       # the shared readers look for the configuration from here
     cfg = aidlc_config.load(top)
     why, tier = D.lane_of_staged(top, cfg, message)
     if not why:
         return 0
-    refuse = D.settings(cfg)["lane"] == "fail"
+    refuse = D.lane_blocks(cfg)
     print(f"AI-DLC: this commit has product code (Tier {tier}) in no lane: {why}.\n"
           "  Name approved, open work in the message (`Task: NNN/T-nnn` or `Fixes: DEF-nnnn`). There is none yet? Name the lane first:\n"
           "  /aidlc-fast for a small change, /aidlc-new for a feature, /aidlc-fix for a bug.\n"
-          + ("  Refused: [develop] lane = \"fail\"." if refuse else "  Committed all the same: [develop] lane = \"warn\"."), file=sys.stderr)
+          + (f"  Refused: {refuse}." if refuse else "  Committed all the same: [develop] lane = \"warn\"."), file=sys.stderr)
     return REFUSED if refuse else 0
 
 
