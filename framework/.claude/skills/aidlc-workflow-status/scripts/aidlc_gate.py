@@ -4,7 +4,8 @@
 Usage:
   aidlc_gate.py G2 --root aidlc/specs/NNN-slug [--scope "UOW-1"] [--base main] [--tests e2e services/orders]
                    [--allow-open-tasks] [--format md|json]
-  aidlc_gate.py merge [--base origin/main] [--strict]   # what the features this branch touches still lack
+  aidlc_gate.py merge [--base origin/main] [--strict]   # what the features this branch touches still lack: in strict mode a
+                                      # missing gate exits 1; --strict also fails on missing evidence, in either mode
   aidlc_gate.py all --root NNN        # every gate still open up to G4, in one page: only what needs attention
 
 G1 Requirements Signoff, G2 Spec Freeze, G3 Code Review, G4 Release Readiness, G5 Deployment Approval
@@ -13,6 +14,9 @@ conditions still open from earlier gates, who has to approve, and a gate row to 
 
 In the fast lane (a feature folder with change.md) one approval of the page covers G1 and G2: either pack checks the page and
 prints both rows.
+
+In strict mode (`[gates] strict` in aidlc/config.toml) an approval given in advance does not count: the gate after it fails
+until a named person approves.
 
 It never writes to gates.md. A PASS here is evidence; the approval is a named person saying so (R4).
 Exit 1 when a check fails, so CI or a hook can stop on it.
@@ -131,6 +135,13 @@ def g2(p, F, a):
     if os.path.isfile(J("construction", "diagrams.md")):
         p.run("Diagrams name only what exists or is new", "aidlc-diagrams", "diagram_check.py",
               [J("construction", "diagrams.md"), "--root", F])
+    if os.path.isfile(J("construction", "breakdown.md")):
+        p.run("Technical breakdown: owners, seams and steps hold together", "aidlc-technical-breakdown", "breakdown_check.py", ["--root", F])
+    if os.path.isfile(J("construction", "spikes.md")):
+        p.run("Spikes answered with evidence", "aidlc-spike", "spike_check.py", ["--root", F])
+        waiting = [r.get("id", "?") for r in S.table_rows(S.read(J("construction", "spikes.md")), r"^SPK-\d+$")
+                   if r.get("status", "").strip().lower() in ("planned", "running")]
+        p.ok("No spike still open", not waiting, f"{', '.join(waiting)}: answer or drop it, or leave what it blocks out of this freeze" if waiting else "", warn=True)
     adr = aidlc_config.adr_dir(F)
     proposed = [f[:4] for f in sorted(os.listdir(adr)) if f[:4].isdigit()
                 and re.search(r"(?mi)^Status:\s*proposed", S.read(os.path.join(adr, f)))] if os.path.isdir(adr) else []
@@ -349,13 +360,21 @@ def build(gate, F, a, rows):
     a._repo = getattr(a, "_repo", None) or aidlc_config.load().get("_repo_root", ".")
     fast = aidlc_develop.is_fast(F) and gate in ("G1", "G2")  # one page, one approval for both
     p, prior = Pack(), None if fast else PRIOR.get(gate)
+    early = [r for r in rows if r["decision"] == S.IN_ADVANCE]          # strict mode is on: they do not count
     if prior:
         got = approved(rows, prior)
         p.ok(f"{prior} {NAMES[prior]} approved", bool(got),
-             f"{got[-1].get('date', '')} by {got[-1].get('approver', '?')}" if got else f"no approved {prior} row in the gate log")
+             f"{got[-1].get('date', '')} by {got[-1].get('approver', '?')}" if got else
+             S.why_not(rows, prior) if any(r["gate"] == prior for r in early) else f"no approved {prior} row in the gate log")
+    if any(r["gate"] == gate for r in early):
+        p.add("Approved in advance", "MANUAL", f"{S.why_not(rows, gate)} below")
     unread = sorted({r["gate"] for r in S.unread(rows) if r["gate"] < gate})
-    if unread:
-        p.add("Earlier gates read by a person", "WARN", f"{', '.join(unread)} approved by delegation: no person read it. Whoever approves "
+    if early:
+        unread = [g for g in unread if g != prior]                      # that one has its own row
+        if unread:
+            p.add(READ, "FAIL", f"{', '.join(unread)} approved in advance, which strict mode does not accept: a named person decides on them first")
+    elif unread:
+        p.add(READ, "WARN", f"{', '.join(unread)} approved by delegation: no person read it. Whoever approves "
               f"{gate} is the first to see what they cover: show it to them")
     (fast_page if fast else {"G1": g1, "G2": g2, "G3": g3, "G4": g4, "G5": g5}[gate])(p, F, a)
     if gate in ("G1", "G2"):
@@ -365,6 +384,7 @@ def build(gate, F, a, rows):
     return p
 
 
+READ = "Earlier gates read by a person"
 ONE_PERSON = "one named person, for G1 and G2 together"
 
 
@@ -406,7 +426,8 @@ def every_open_gate(F, a, rows, people):
     for g in todo:
         p = build(g, F, a, rows)
         # An earlier gate on this same page is decided first: its missing row is not a second problem.
-        p.rows = [r for r in p.rows if not (PRIOR.get(g) in todo and r["check"].startswith(f"{PRIOR[g]} "))]
+        p.rows = [r for r in p.rows if not (PRIOR.get(g) in todo and r["check"].startswith(f"{PRIOR[g]} "))
+                  and not (r["check"] == READ and r["result"] == "FAIL")]
         n = {k: sum(r["result"] == k for r in p.rows) for k in ("PASS", "WARN", "FAIL", "MANUAL")}
         bad += n["FAIL"]
         one = page and g == "G2"
@@ -439,9 +460,52 @@ def changed_files(top, base):
     return sorted(set(diff.stdout.splitlines()) | {l[3:] for l in git("status", "--porcelain", "-uall").stdout.splitlines()})
 
 
+def last_word(rows, gate):
+    """Why `gate` does not hold in these rows, or "". The last decision counts: a rejection takes an earlier approval back."""
+    said = [r for r in rows if r["gate"] == gate and r["decision"] != S.IN_ADVANCE]
+    if said and not said[-1]["decision"].startswith("approved"):
+        return f"{said[-1]['decision'] or 'no decision'} on {said[-1].get('date', '?')} by {said[-1].get('approver', '?')}"
+    return S.why_not(rows, gate)
+
+
+def held_back(cfg, base, on_pr):
+    """What strict mode stops at the merge: product code on this branch that lacks a gate. [sentence]
+    Code in no lane has no gate at all. Code of a task needs G1, G2 for its unit and a G3 that names the task; a defect's fix
+    needs a G3 that names the defect. A branch with documents only is never stopped, so a spec can land gate by gate."""
+    repo, out = cfg["_repo_root"], []
+    problem = aidlc_develop.lane_range(repo, base)[1]
+    if problem:
+        return [f"the commits of this branch could not be read: {problem}"]
+    commits = aidlc_develop.lanes(repo, base, cfg)
+    loose = [c for c in commits if c["why"]]
+    if loose:
+        out.append(f"{len(loose)} commit(s) with product code are in no lane: `lane_check.py --base {base}` lists them")
+    features = aidlc_develop.by_number(aidlc_config.specs_root(cfg))
+    named = dict.fromkeys(x for c in commits if not c["why"] for x in c["names"])
+    for nnn, F in sorted(features.items()):
+        units = {t["id"]: S.ids("uow", t["unit"]) for t in S.tasks(F)}
+        if aidlc_develop.is_fast(F):
+            units = {aidlc_develop.FAST_TASK: []}
+        logged = [d["id"] for d in S.defects(F)]
+        tasks = [i for n, i in named if n == nnn and i in units]
+        fixes = [i for n, i in named if n in ("", nnn) and i in logged]
+        rows, name = S.gates(F, cfg["specs"]["gate_log"], base), os.path.basename(F)
+        if tasks and last_word(rows, "G1"):
+            out.append(f"{name}: G1 {NAMES['G1']}: {last_word(rows, 'G1')}")
+        for unit in dict.fromkeys(u for i in tasks for u in units[i] or [""]):
+            mine = [r for r in rows if not unit or unit in (S.ids("uow", r.get("scope", "")) or [unit])]
+            if last_word(mine, "G2"):
+                out.append(f"{name}: G2 {NAMES['G2']}{f' of {unit}' if unit else ''}: {last_word(mine, 'G2')}")
+        for i in [] if on_pr else tasks + fixes:
+            mine = [r for r in rows if re.search(rf"\b{i}\b", r.get("scope", ""))]
+            if last_word(mine, "G3"):
+                out.append(f"{name}: G3 {NAMES['G3']} of {i}: {last_word(mine, 'G3')} (the row names {i} in its scope)")
+    return out
+
+
 def before_merge(cfg, base, strict):
-    """What each feature this branch touches still lacks: gates and phase evidence. It informs; whether a missing
-    gate blocks a merge is for the people who approve gates, so it exits 1 only with --strict."""
+    """What each feature this branch touches still lacks: gates and phase evidence. It informs, except that a missing gate
+    exits 1 in strict mode (held_back()), and anything missing exits 1 with --strict."""
     files = changed_files(cfg["_repo_root"], base)
     if files is None:
         sys.exit(f"cannot compare with '{base}': fetch it first, or pass --base")
@@ -465,6 +529,7 @@ def before_merge(cfg, base, strict):
               + ("Set the status in construction/tasks.md: the checks below only judge finished work.\n" if planned else
                  "They have no task list (construction/tasks.md), so nothing below can say whether the work is finished.\n"))
     local = re.sub(r"^origin/", "", base)
+    where = aidlc_config.strict(cfg, base)
     unfiled = [r for r in aidlc_develop.lanes(cfg["_repo_root"], local, cfg) if r["why"]]
     if unfiled:
         missing += 1
@@ -475,11 +540,11 @@ def before_merge(cfg, base, strict):
         F = os.path.join(aidlc_config.specs_root(cfg), name)
         if not os.path.isdir(F):
             continue
-        rows, lacks = S.gates(F, cfg["specs"]["gate_log"]), []
+        rows, lacks = S.gates(F, cfg["specs"]["gate_log"], base), []
         fast = aidlc_develop.is_fast(F)
         built = done(name)
         if built:
-            lacks += [f"{g} {NAMES[g]} is not approved" for g in (("G1", "G2") if on_pr else ("G1", "G2", "G3")) if not approved(rows, g)]
+            lacks += [f"{g} {NAMES[g]} is {S.why_not(rows, g)}" for g in (("G1", "G2") if on_pr else ("G1", "G2", "G3")) if S.why_not(rows, g)]
         if built and not fast:  # the fast lane keeps its criteria and tests on its page; change_check.py judges them at G3
             cases, res = S.test_cases(F), S.results(F)
             not_run = [t["id"] for t in cases if t["id"] not in res]
@@ -498,8 +563,23 @@ def before_merge(cfg, base, strict):
         print("No feature and no code changes.")
     if on_pr and names:
         print("\nG3 is read from the approval on the pull request (pr_review_check.py), so no G3 row is asked for here.")
+    held = []
+    if where:
+        held = held_back(cfg, local, on_pr)
+        print(f"\n## Strict mode is on (set in {where})\n")
+        print("These stop the merge:\n\n" + "\n".join(f"- {x}" for x in held) if held else
+              "No gate is missing for the product code in this branch's commits." + (" Only this is judged; the rest above informs." if missing else ""))
+        if on_pr and code:
+            print("\nThe review itself (G3) is held by branch protection: require an approving review there. This check cannot see it.")
+        if uncommitted_code(cfg["_repo_root"]):
+            print("\nCode that is not committed yet was not judged.")
     print("\n(Evidence only. A person decides whether to merge.)")
-    return 1 if strict and missing else 0
+    return 1 if held or (strict and missing) else 0
+
+
+def uncommitted_code(top):
+    p = subprocess.run(["git", "-C", top, "status", "--porcelain", "-uall"], capture_output=True, text=True)
+    return any(aidlc_develop.is_code(l[3:]) and not NOT_CODE.search(l[3:]) for l in p.stdout.splitlines())
 
 
 def main():
@@ -508,7 +588,7 @@ def main():
     ap.add_argument("--root", help="feature folder, number (003) or name")
     ap.add_argument("--scope", default="", help="what is being approved, e.g. 'UOW-1' or 'T-012, PR #42'")
     ap.add_argument("--base", help="G3 and merge: git ref the change is compared with; G4/G5: the release base (default: last v* tag, else the default branch)")
-    ap.add_argument("--strict", action="store_true", help="merge: exit 1 when something is missing")
+    ap.add_argument("--strict", action="store_true", help="merge: exit 1 when anything is missing, evidence too, whether or not strict mode is on")
     ap.add_argument("--tests", nargs="*", default=[], help="G3: folder with the change's tests")
     ap.add_argument("--allow-open-tasks", action="store_true", help="G4/G5: releasing one unit while others are open")
     ap.add_argument("--format", default="md", choices=["md", "json"])
@@ -534,14 +614,17 @@ def main():
     crs = [r for r in S.change_requests(F) if r.get("status", "").lower().startswith("proposed")]
     who = [ONE_PERSON] if fast else approvers(a.gate, people)
     fails = [r for r in p.rows if r["result"] == "FAIL"]
+    where = aidlc_config.strict(cfg)
     name = os.path.basename(os.path.normpath(F))
     if a.format == "json":
         print(json.dumps({"gate": a.gate, "feature": name, "checks": p.rows, "open_questions": questions,
                           "open_conditions": conditions, "proposed_change_requests": crs, "approvers": who,
-                          "ready": not fails}, indent=2))
+                          "strict": bool(where), "ready": not fails}, indent=2))
         sys.exit(1 if fails else 0)
     print(f"# Gate pack: {a.gate} {NAMES[a.gate]} ({name})\n")
     print(f"Scope: {a.scope or 'the whole feature (say which unit if it is less)'}\n")
+    if where:
+        print(f"Strict mode is on (set in {where}): only a person's decision on this evidence counts, not one given in advance.\n")
     print("| Check | Result | Detail |\n|---|---|---|")
     for r in p.rows:
         print(f"| {r['check']} | {r['result']} | {r['detail']} |")

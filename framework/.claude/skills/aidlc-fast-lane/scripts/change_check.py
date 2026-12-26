@@ -40,7 +40,9 @@ def approval(F, gate_log):
     last = {g: [r for r in rows if r["gate"] == g][-1:] for g in ("G1", "G2")}
     for g, r in last.items():
         if not r or not r[0]["decision"].startswith("approved"):
-            return None, f"no approved {g} row in {gate_log}: one person approves the page for both, before any code (R1, R4)", None
+            early = r and r[0]["decision"] == S.IN_ADVANCE
+            return None, f"no approved {g} row in {gate_log}: " + ("it was given in advance, which strict mode does not accept (R4)" if early else
+                         "one person approves the page for both, before any code (R1, R4)"), None
         who = r[0].get("approver", "").strip()
         if not who or who.startswith("<") or D.is_ai(who):
             return None, f"{g} is approved by '{who}', not by a named person (R4)", None

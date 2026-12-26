@@ -129,8 +129,12 @@ def ideate(F, _lane):
         out.append(step("Critique of the rendered screens" + ("" if ui else " (only when there is a UI)"), os.path.isfile(J("design", "critique.md")),
                         "aidlc-design-critique", "Designer", "Fix what is measured or seen; leave opinions open for the G2 pack", "critique_check.py"))
     tier3 = [r["id"] for r in rows if yes(r.get("tier 3", ""))]
+    parts = S.read(J("construction", "breakdown.md"))
+    if parts:      # only a complex change has one
+        out.append(step("Technical breakdown: components, seams, spikes, steps", S.table_rows(parts, r"^STEP-\d+$"),
+                        "aidlc-technical-breakdown, aidlc-spike, aidlc-build-sequence", "Architect", "", "breakdown_check.py"))
     out.append(step("Domain model and contract, per unit", units and not lacks("domain-model.md") or not units, "aidlc-domain-api-design", "Architect",
-                    "Architecture document and diagrams only when the system's shape changes" + (f". To do: {', '.join(lacks('domain-model.md'))}" if units else ""),
+                    "Architecture document and diagrams only when the system's shape changes; a change too complex to slice into tasks gets aidlc-technical-breakdown first" + (f". To do: {', '.join(lacks('domain-model.md'))}" if units else ""),
                     "openapi_check.py"))
     if tier3 or os.path.isfile(J("construction", "threat-model.md")):
         out.append(step("Threat model", os.path.isfile(J("construction", "threat-model.md")), "aidlc-threat-model", "Architect",

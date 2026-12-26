@@ -8,9 +8,9 @@ Docs: https://tamnk74.github.io/aidlc-framework/
 
 This package installs the framework into any git project. It installs:
 
-- 69 skills,
+- 72 skills,
 - 13 agents,
-- 72 slash commands,
+- 74 slash commands,
 - standard-library Python checkers for each phase,
 - a guard hook that stops an agent from pushing, tagging, or writing an approval you did not confirm.
 
@@ -50,7 +50,7 @@ It then runs two checks: `aidlc_config.py validate` and the framework doctor. Bo
 | `--profile NAME` | Adds a profile's files over the core (see Profiles below); `install.py list` shows what is available |
 | `--name N` | The product name, if the folder name is not it |
 | `--no-guard` | Does not register the guard hook in `.claude/settings.json` |
-| `--commit-hook` | Adds a git `commit-msg` hook to this clone: it says so when a commit has product code in no lane (`[develop] lane = "fail"` makes it refuse). `upgrade --commit-hook` adds it later |
+| `--commit-hook` | Adds a git `commit-msg` hook to this clone: it says so when a commit has product code in no lane (`[develop] lane = "fail"` or strict mode makes it refuse). `upgrade --commit-hook` adds it later |
 | `--no-scaffold` | Installs the framework files only; writes no project files |
 | `--ref REF` | Downloads and installs that branch, tag or commit |
 | `--force` | Replaces your own files where they clash with ours (otherwise they are kept and listed as `CONFLICT`) |

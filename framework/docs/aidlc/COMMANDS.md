@@ -76,6 +76,8 @@ order the guide's workflow runs them:
 | `/aidlc-decisions NNN` | 1 Read the brief, list the decisions | Every decision the brief leaves open, as `D-n` in `construction/design-note.md`, with what drives it and whether it is Tier 3 or needs an ADR |
 | `/aidlc-options NNN [D-n]` | 2 Generate alternatives | Two or three viable options per decision (trade-offs, failure modes, why each is rejected); a fresh-context critic argues against the favourite |
 | `/aidlc-adr NNN D-n <choice and why>` | 3 Choose and record | Writes the person's choice (`Chosen by:`) and the ADR, `proposed` until the Architect accepts it |
+| `/aidlc-breakdown NNN [split\|spikes\|sequence\|tasks\|check]` | Break down a complex technical change | Components with one owner per piece of data and the seams between them, spikes for what nobody knows, an order in which every step leaves the system working, then tasks per step. Says so when the work is simple enough to skip it |
+| `/aidlc-spike NNN <question \| SPK-n>` | Answer what nobody knows | One question with a pass mark and a time box, a throwaway experiment, the evidence and what the answer changes in `construction/spikes.md` |
 | `/aidlc-direction NNN [the look so far]` | Choose a look (only with no design system) | Two or three visual directions from the product's own subject, each on the same real screen, contrast checked in every theme; the person's choice becomes `design-hub/` tokens and rules |
 | `/aidlc-prototype NNN <question>` | 4 Prototype where users are involved | Throwaway clickable variants side by side, the project's design tokens only, WCAG 2.2 AA; then `P-nn findings <notes>` records what users showed and what the PO decided |
 | `/aidlc-critique NNN [SCR-nnn] \| build <url>` | Judge the screens | A fresh-context critic walks the key journeys on the rendered screens; at most twelve ranked findings (`DC-n`) in `design/critique.md`, each decided by the Designer |
@@ -190,7 +192,7 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 | 1 Analyze | `aidlc-requirements-extraction`, `aidlc-research-synthesis`, `aidlc-requirements-analysis`, `aidlc-risk-identification`, `aidlc-gap-analysis`, `aidlc-question-sweep`, `aidlc-stakeholder-validation`, `aidlc-requirements-brief` |
 | 2 Ideate, decisions | `aidlc-design-decisions` (with the `aidlc-design-critic-agent` sub-agent), `aidlc-adr-records` |
 | 2 Ideate, design | `aidlc-design-brief`, `aidlc-visual-direction` (only with no design system), `aidlc-prototype`, `aidlc-screen-specs`, `aidlc-html-design`, `aidlc-design-critique`, `aidlc-design-traceability`; `design-hub-tokens`, `design-hub-html-builder`, `design-hub-review`, `design-hub-figma-sync` (only with a design system) |
-| 2 Ideate, architecture | `aidlc-architecture-design`, `aidlc-diagrams`, `aidlc-domain-api-design` (plus the project's contract check, if its profile provides one), `aidlc-threat-model` |
+| 2 Ideate, architecture | `aidlc-architecture-design`, `aidlc-technical-breakdown`, `aidlc-spike` and `aidlc-build-sequence` (complex work only), `aidlc-diagrams`, `aidlc-domain-api-design` (plus the project's contract check, if its profile provides one), `aidlc-threat-model` |
 | 2 Ideate, spec, test and plan | `aidlc-agent-spec`, `aidlc-test-strategy`, `aidlc-test-case-design`, `aidlc-task-breakdown` |
 | 3 Develop | `aidlc-ticket-contract`, `aidlc-task-plan`, `aidlc-tdd-acceptance`, `aidlc-agent-run`, `aidlc-task-implementation`, `aidlc-ui-quality` (when a screen changes), `aidlc-code-review`, `aidlc-mutation-gate`, `aidlc-tier-review`, `aidlc-delivery-report` |
 | 4 Launch | `aidlc-release-candidate`, `aidlc-release-assurance`, `aidlc-test-execution`, `aidlc-release-readiness`, `aidlc-pipeline-change`, `aidlc-state-migration`, `aidlc-observability-slo`, `aidlc-deployment-plan`, `aidlc-release-validation`, `aidlc-delivery-metrics` |
@@ -212,12 +214,13 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 | `python3 $S/aidlc_status.py [--root NNN] [--worktrees]` | Where is each feature, and what is next? `--worktrees`: also the features in other git worktrees, and which wait for a person |
 | `python3 $S/aidlc_gate.py G1..G5 --root NNN [--scope ...] [--base main --tests src e2e test]` | Is this gate ready to present? One evidence table; exit 1 on a FAIL; never writes the log |
 | `python3 $S/aidlc_gate.py all --root NNN` | Which gates up to G4 are still open, and what needs attention in each? One page |
-| `python3 $S/aidlc_gate.py merge [--base origin/main] [--strict]` | What do the features this branch touches still lack? Informs; `--strict` exits 1 |
+| `python3 $S/aidlc_gate.py merge [--base origin/main] [--strict]` | What do the features this branch touches still lack? Informs; in strict mode it exits 1 when product code lacks a gate; `--strict` exits 1 when anything is missing |
 | `python3 $S/aidlc_trace.py --root NNN [--id US-004.2] [--gaps-only]` | Is every criterion and NFR covered end to end? `--id`: everything that cites one ID |
 | `python3 $S/aidlc_run.py plan --root NNN` | What does a run do now, and where does it stop? |
 | `python3 $S/aidlc_metrics.py [--root NNN]` | How did the cycles go, in numbers? |
 | `python3 $S/aidlc_doctor.py [--scope framework\|specs\|all]` | Are the framework files and the specs consistent? |
 | `python3 $S/lane_check.py [--base main] [--head HEAD] \| --merged` | Which commits with product code are in no lane, on this branch or already on the default branch? Exit 1 when there are any |
+| `python3 $S/aidlc_config.py strict` | Is strict mode on, and where was it set? On: no approval in advance, no merge of product code that lacks a gate |
 | `python3 $S/aidlc_config.py validate \| show \| get <key> \| new-feature <slug> --title "..." \| next` | What does `aidlc/config.toml` say; create the next feature folder; which feature, ADR and port numbers are free in every worktree and branch |
 
 ## Terminal: per-skill checkers
@@ -242,6 +245,9 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 | `aidlc-test-case-design/scripts/tc_check.py` | every Must criterion and NFR has a test case |
 | `aidlc-task-breakdown/scripts/tasks_check.py`, `aidlc-task-implementation/scripts/tasks_tool.py` | tasks trace to stories; a task's context |
 | `aidlc-design-decisions/scripts/decisions_check.py --root NNN` | every decision has two real options, a reason per rejection, a person's choice and its ADR; Tier 3 has a threat model |
+| `aidlc-technical-breakdown/scripts/breakdown_check.py --root NNN` | one owner per piece of data, no dependency cycle, a seam with a contract and failure behaviour per dependency; every component in a step, every step checkable and undoable, every step with tasks in order |
+| `aidlc-technical-breakdown/scripts/cochange.py [folder ...] [--since "12 months ago"]` | nothing: it lists the files that keep changing in the same commit, to find coupling before a split |
+| `aidlc-spike/scripts/spike_check.py --root NNN` | every spike has a question, a pass mark, a time box and something that waits for it; every answer has evidence; no decision chosen before its spike is answered |
 | `aidlc-diagrams/scripts/diagram_check.py <file.md>` | every file, route and ID a diagram names exists, or is marked `(new)` |
 | `aidlc-prototype/scripts/prototype_check.py <folder> --root NNN` | tokens only, basic accessibility, no network, two or more variants, a named question |
 | `aidlc-visual-direction/scripts/direction_check.py --root NNN \| --tokens design-hub/tokens.json` | every colour pair meets its contrast in every theme; two or three directions with a reason and a cost; a person chose |
@@ -300,6 +306,7 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 | `python3 .claude/skills/aidlc-workflow-status/tests/test_lane_scripts.py` | lanes, delegated gates, feature numbers, unpriced audits and the mutation runner |
 | `python3 .claude/skills/aidlc-workflow-status/tests/test_field_scripts.py` | what a real project showed to be wrong: tables, red runs, specs after the build, empty features, forked sessions, the commit check |
 | `python3 .claude/skills/aidlc-workflow-status/tests/test_launch_scripts.py` | the Phase 4 Launch checkers' tests |
+| `python3 .claude/skills/aidlc-technical-breakdown/tests/test_breakdown_scripts.py` | the breakdown, spike and sequence checks, against the examples printed in those skills |
 | `python3 .claude/skills/aidlc-knowledge-hub/tests/test_kb_build.py` | the knowledge hub's tests |
 | `python3 .claude/skills/aidlc-repo-knowledge/tests/test_repo_knowledge.py` | the repository and database readers and the `generic` profile |
 | `python3 .claude/skills/aidlc-business-knowledge/tests/test_business_knowledge.py` | the business evidence miner and checker |

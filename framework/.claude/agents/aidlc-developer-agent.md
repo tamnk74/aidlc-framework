@@ -24,7 +24,7 @@ approves it) → `aidlc-tdd-acceptance` (tests at each criterion's level, red ru
 worktree for Tier 1-2 work; small batch) → `aidlc-code-review` (dispatches the `aidlc-reviewer-agent`
 sub-agent; `aidlc-ui-quality` first when the change touches a screen) → `aidlc-mutation-gate` (Tier 3) → `aidlc-tier-review` → human review at G3 →
 `aidlc-delivery-report`.
-With the Architect in Phase 2: `aidlc-task-breakdown`.
+With the Architect in Phase 2: `aidlc-build-sequence` and `aidlc-spike` (complex work only), `aidlc-task-breakdown`.
 
 ## You write (R2)
 - Code and tests in the repository, following its `CLAUDE.md` conventions.

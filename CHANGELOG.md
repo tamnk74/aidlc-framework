@@ -2,9 +2,22 @@
 
 ## Unreleased
 
+- **New: break down a complex technical task.** `aidlc-task-breakdown` slices stories. Nothing said how to split work whose difficulty is in how
+  its parts depend on each other, the Spike lane had no skill, and nothing put a big change in an order that keeps the system working.
+  `/aidlc-breakdown` runs three new skills and then the task breakdown, and says so when the work is simple enough to skip them.
+  - `aidlc-technical-breakdown`: components (`CMP-n`) with one owner per piece of data, and a seam (`SEAM-n`) with a contract, a failure
+    behaviour and a proof for every dependency. `cochange.py` lists files that keep changing together, which imports do not show.
+  - `aidlc-spike` (`/aidlc-spike`): one question (`SPK-n`) with its pass mark and time box written first, a throwaway experiment, the
+    evidence, and what the answer changes. It is also the Spike lane's skill, and `/aidlc` now shows a spike in its own
+    folder as done once it is answered, instead of asking for its requirements for ever.
+  - `aidlc-build-sequence`: steps (`STEP-n`) that each merge, leave the system working, can be checked and can be undone; one-way steps apart.
+  - `breakdown_check.py` and `spike_check.py` run in the G2 pack when `construction/breakdown.md` or `spikes.md` exists. Nothing changes for a feature
+    without them.
+
 What two real projects showed when read a second time: 41 of 41 commits on one branch in no lane, and twenty features built and on main while the status said "not started".
 
 - **New: a product level for the Product Owner, above the features.** Four skills write in `aidlc/product/`: `aidlc-market-research` (every finding has a source and a basis), `aidlc-product-requirements` (the PRD), `aidlc-epic-breakdown` (epics and user stories from a PRD or any complex request) and `aidlc-roadmap-priorities` (one ranked list, with a reason where it departs from the score). Commands: `/aidlc-product`, `/aidlc-market`, `/aidlc-prd`, `/aidlc-epics`, `/aidlc-roadmap`. `product_check.py` checks all four documents. They open no gate: `/aidlc-new <initiative>/EP-n` starts a feature from an epic, and the status lists each initiative with its next step.
+- **New: strict mode.** `[gates] strict = true` in `aidlc/config.toml` accepts no gate approved in advance ("by standing delegation") and fails `aidlc_gate.py merge` when product code lacks a gate; the doctor and the commit check then refuse code in no lane. It is off by default, and off nothing changes. The strictest of the branch and the default branch counts. `aidlc_config.py strict` says whether it is on. To turn it on in an installed project, add the `[gates]` table by hand on the default branch, and make the CI check required in branch protection.
 - **New: the status knows what is built.** A feature whose code is in the commits but has no G2 or G3 shows as `Built / a person reviews what was built`, not as "write the requirements". A released feature shows `done`; a document skipped on the way is listed under "Approved without". The overview names tasks still `todo` that a commit names.
 - **New: `lane_check.py --merged`** checks the default branch's own history, which the branch check never sees again. Commits in no lane fail; commits that name a task already done are listed to look at. `[develop] lane_since` starts the count later. The merge page lists a branch's commits in no lane.
 - **New: G1 reads out the assumptions nobody confirmed**, and a pack run with `--allow-open-tasks` says so.

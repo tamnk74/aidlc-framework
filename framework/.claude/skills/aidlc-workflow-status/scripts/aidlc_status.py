@@ -71,7 +71,8 @@ def overview(folders, fmt, title):
         nxt = data.get("next")
         cfg = aidlc_config.load(folder)
         code = [] if data.get("lane") == "fast" else aidlc_develop.built(folder, cfg)
-        if code and (not gates_done or gates_done[-1] == "G1") and nxt and nxt["phase"] in ("1 Analyze", "2 Ideate", "3 Develop"):
+        if code and (not gates_done or gates_done[-1] == "G1") and nxt and (
+                nxt["phase"] in ("1 Analyze", "2 Ideate", "3 Develop") or nxt["state"] == S.IN_ADVANCE):
             nxt = built_step(len(code))
         rows.append({"drift": data.get("task_drift", []), "feature": name, "worktree": tree, "built_early": aidlc_develop.built_early(folder, cfg), "last_gate": gates_done[-1] if gates_done else "none",
                      "next": f"{nxt['phase']} / {nxt['step']} ({nxt['state']})" if nxt else "done",
@@ -161,7 +162,7 @@ def tasks_progress(p):
 
 def gates(path):
     """Latest decision per gate, plus all rows (for G3 counting and conditions)."""
-    rows = list(table_rows(read(path), r"^G[1-5]\b"))
+    rows = S.gates(os.path.dirname(path) or ".", os.path.basename(path))
     latest = {}
     for r in rows:
         latest[r.get("gate", "")[:2]] = r
@@ -173,15 +174,17 @@ def fast_status(R, fmt, latest, gate_rows):
     ok = lambda g: latest.get(g, {}).get("decision", "").lower().startswith("approved")
     num = os.path.basename(os.path.normpath(R))[:3]
     ev = lambda k: exists(os.path.join(R, "construction", "evidence", f"T-001-{k}.json"))
-    said = lambda g: f"{latest[g].get('decision', '')} by {latest[g].get('approver', '?')} on {latest[g].get('date', '?')}" if g in latest else "not recorded in gates.md"
+    said = lambda g: "not recorded in gates.md" if g not in latest else S.why_not(gate_rows, g) if latest[g]["decision"] == S.IN_ADVANCE else \
+        f"{latest[g].get('decision', '')} by {latest[g].get('approver', '?')} on {latest[g].get('date', '?')}"
     both = ok("G1") and ok("G2")
     S_ = lambda phase, name, state, detail, skill, role, who="": {"phase": phase, "step": name, "state": state, "detail": detail, "skill": skill,
                                                                  "role": role, "approver": who, "optional": False, "covered_by": None}
     built = ev("green")
     steps = [S_("Fast lane", "Change page", "validated" if both else "draft", "change.md", "aidlc-fast-lane", "Developer", "one named person")]
-    steps += [S_("Gate", f"{g} {GATE_NAMES[g]}", "validated" if ok(g) else "missing", said(g), "aidlc-workflow-status (gate)", "human", "one named person, for both") for g in ("G1", "G2")]
+    how = lambda g: "validated" if ok(g) else S.IN_ADVANCE if latest.get(g, {}).get("decision") == S.IN_ADVANCE else "missing"
+    steps += [S_("Gate", f"{g} {GATE_NAMES[g]}", how(g), said(g), "aidlc-workflow-status (gate)", "human", "one named person, for both") for g in ("G1", "G2")]
     steps.append(S_("3 Develop", "Tests, code, pre-review", "validated" if built else ("draft" if ev("red") else "missing"), "green run recorded" if built else "", "aidlc-fast-lane", "Developer"))
-    steps.append(S_("Gate", f"G3 {GATE_NAMES['G3']}", "validated" if ok("G3") else "missing", said("G3"), "aidlc-workflow-status (gate)", "human", APPROVERS["G3"]))
+    steps.append(S_("Gate", f"G3 {GATE_NAMES['G3']}", how("G3"), said("G3"), "aidlc-workflow-status (gate)", "human", APPROVERS["G3"]))
     nxt = next((s for s in steps if s["state"] != "validated"), None)
     if fmt == "json":
         print(json.dumps({"steps": steps, "stale": [], "task_drift": [], "next": nxt, "lane": "fast"}, indent=2))
@@ -197,6 +200,26 @@ def fast_status(R, fmt, latest, gate_rows):
     else:
         print(f"Next step: {nxt['step']} ({nxt['state']}). Type /aidlc-fast {num}.")
     print("(Script results are evidence; only rows in gates.md are approvals.)")
+
+
+def spike_status(R, fmt):
+    """The Spike lane: a folder with spikes and no requirements. It ends with the answers: nothing ships, so it has no gate."""
+    rows = table_rows(read(os.path.join(R, "construction", "spikes.md")), r"^SPK-\d+$")
+    over = lambda r: r.get("status", "").strip().lower() in ("answered", "inconclusive", "dropped")
+    steps = [{"phase": "Spike", "step": r.get("id", "?"), "state": "validated" if over(r) else "draft", "detail": f"{r.get('status', '?')}: {r.get('question', '')}",
+              "skill": "aidlc-spike", "role": r.get("owner", ""), "approver": "", "optional": False, "covered_by": None} for r in rows]
+    nxt = next((s for s in steps if s["state"] != "validated"), None)
+    if not rows:
+        nxt = {"phase": "Spike", "step": "Write the question", "state": "missing"}
+    if fmt == "json":
+        print(json.dumps({"steps": steps, "stale": [], "task_drift": [], "next": nxt, "lane": "spike"}, indent=2))
+        return
+    num = os.path.basename(os.path.normpath(R))[:3]
+    print(f"# AI-DLC status ({R}), Spike lane\n\n| Spike | Status and question | Owner | Result |\n|---|---|---|---|")
+    for r in rows:
+        print(f"| {r.get('id', '')} | {r.get('status', '')}: {r.get('question', '')} | {r.get('owner', '')} | {r.get('result', '')} |")
+    print(f"\nNext step: {nxt['step']} ({nxt['state']}). Type /aidlc-spike {num}." if nxt else
+          f"\nDone: every question has its answer. An answer that lasts becomes an ADR. To build on it, type /aidlc-analyze {num}: requirements make it a feature.")
 
 
 def main():
@@ -242,8 +265,10 @@ def main():
     def gate(g, optional=False, detail=""):
         r = latest.get(g)
         dec = (r or {}).get("decision", "").lower()
-        state = "validated" if dec.startswith("approved") else ("draft" if r else "missing")
+        state = "validated" if dec.startswith("approved") else S.IN_ADVANCE if dec == S.IN_ADVANCE else ("draft" if r else "missing")
         d = f"{dec} by {r.get('approver', '?')} on {r.get('date', '?')}" if r else "not recorded in gates.md"
+        if dec == S.IN_ADVANCE:
+            d = S.why_not(gate_rows, g) or d
         if dec == "approved-with-conditions" and r.get("notes"):
             d += f" (conditions: {r['notes']})"
         step(f"Gate", f"{g} {GATE_NAMES[g]}", state, detail or d, "aidlc-workflow-status (gate)", "human",
@@ -251,6 +276,9 @@ def main():
 
     if aidlc_develop.is_fast(R):
         fast_status(R, a.format, latest, gate_rows)
+        return
+    if exists(J("construction", "spikes.md")) and not exists(J("inception", "requirements.md")):
+        spike_status(R, a.format)
         return
 
     # ---- Phase 1 Analyze
@@ -439,10 +467,14 @@ def main():
         if not any(s["state"] == "missing" and not s["optional"] for s in steps[:at] if s["phase"] != "Gate") \
                 and not (nxt["covered_by"] == "G4" and nxt["step"].startswith("Test execution")):
             nxt = steps[at]
+    # Strict mode: a gate approved in advance is what people decide next, not the documents that were skipped before it
+    held = next((s for s in steps if s["state"] == S.IN_ADVANCE), None)
+    if held and nxt and steps.index(nxt) < steps.index(held):
+        nxt = held
     cfg = aidlc_config.load()
     early = "" if a.in_overview else aidlc_develop.built_early(R, cfg)
     code = [] if a.in_overview else aidlc_develop.built(R, cfg)
-    if code and not approved & {"G2", "G3", "G4", "G5"} and nxt and nxt["phase"] in ("1 Analyze", "2 Ideate", "3 Develop"):
+    if code and not approved & {"G2", "G3", "G4", "G5"} and nxt and (nxt["phase"] in ("1 Analyze", "2 Ideate", "3 Develop") or nxt is held):
         nxt = built_step(len(code))
 
     if a.format == "json":

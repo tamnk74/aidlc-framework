@@ -28,6 +28,9 @@ Rules, gates and IDs are in `framework.md`. Paths are relative to the feature fo
 | 2 Ideate · design | Designer | aidlc-design-traceability | stories, specs, html | design/traceability.md (Result: PASS/FAIL) |
 | 2 Ideate · design | Designer | design-hub-figma-sync (optional) | tokens, html | Figma file, design/figma-map.json |
 | 2 Ideate · architecture | Architect | aidlc-architecture-design | inception, design | construction/architecture.md |
+| 2 Ideate · architecture | Architect | aidlc-technical-breakdown (only for work too complex to slice) | design note, architecture, the code, git history | construction/breakdown.md (CMP-n, SEAM-n, the cuts not made) |
+| 2 Ideate · architecture; Spike lane | Architect or Developer | aidlc-spike (when nobody knows) | the unknowns of breakdown.md, D-n, A-n, NFRs | construction/spikes.md (SPK-n, pass mark, evidence, answer) |
+| 2 Ideate · architecture | Architect + Developer | aidlc-build-sequence (after a breakdown) | breakdown.md, spikes.md | the Steps of construction/breakdown.md (STEP-n) |
 | 2 Ideate · architecture | Architect | aidlc-adr-records | design-note.md choices | system/adr/ (global) |
 | 2 Ideate · architecture | Architect | aidlc-diagrams | the code, knowledge hub, design note, contracts | construction/diagrams.md |
 | 2 Ideate · architecture | Architect | aidlc-domain-api-design (+ the project's contract check, if any) | stories, design note, screens, the project's route and error definitions | construction/<unit>/ domain-model, api, openapi (project safety fields) |
@@ -104,6 +107,8 @@ above as the owning role and stops at every gate.
 | `/aidlc-options <NNN> [D-n]` | Phase 2: options per decision, then the critic argues against the favourite |
 | `/aidlc-adr <NNN> <D-n> <choice>` | Phase 2: record the person's choice, adr-records |
 | `/aidlc-diagram <NNN\|system> <kind> [subject]` | Phase 2: diagrams (context, container, sequence, dataflow, state, er) |
+| `/aidlc-breakdown <NNN> [split\|spikes\|sequence\|tasks\|check]` | Phase 2: technical-breakdown → spike → build-sequence → task-breakdown, for a complex technical change |
+| `/aidlc-spike <NNN> <question \| SPK-n>` | Phase 2 or the Spike lane: one question, one time-boxed experiment |
 | `/aidlc-direction <NNN> [the look so far]` | Phase 2: visual-direction, two or three looks on a real screen; a person chooses |
 | `/aidlc-prototype <NNN> <question>` | Phase 2: prototype variants; then findings and the PO's decision |
 | `/aidlc-critique <NNN> [SCR-nnn]` | Phase 2 (and 4, on the build): design-critique, the critic in screens mode; the Designer decides on each DC-n |

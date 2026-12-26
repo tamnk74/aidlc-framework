@@ -383,6 +383,19 @@ class Installer(unittest.TestCase):
         return subprocess.run(["git", "-C", root, "-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-qm", msg],
                               cwd=self.tmp, capture_output=True, text=True, env=env)
 
+    def test_a_new_project_starts_with_strict_mode_off_and_the_commit_check_follows_it(self):
+        self.inst("install", self.proj, "--commit-hook")
+        where = lambda: run([sys.executable, os.path.join(self.proj, ".claude/skills/aidlc-workflow-status/scripts/aidlc_config.py"), "strict"],
+                            self.proj).stdout.strip()
+        self.assertEqual(where(), "off")
+        self.assertEqual(self.commit().returncode, 0)
+        self.write("aidlc/config.toml", self.read("aidlc/config.toml").replace("strict = false", "strict = true"))
+        self.assertEqual(where(), "on (set in aidlc/config.toml)")
+        r = self.commit()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("Refused: strict mode is on", r.stderr)
+        self.assertEqual(self.commit("docs: only words\n\nTask: 001/T-404").returncode, 1, "a task that does not exist is no lane")
+
     def test_the_commit_check_never_blocks_without_python(self):
         self.inst("install", self.proj, "--commit-hook")
         self.write("aidlc/config.toml", self.read("aidlc/config.toml").replace('lane = "warn"', 'lane = "fail"'))

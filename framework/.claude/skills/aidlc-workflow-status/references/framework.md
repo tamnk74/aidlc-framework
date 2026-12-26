@@ -27,7 +27,7 @@ against the spec, not the other way round.
 | # | Phase (guide name) | Aim | Roles | Skills, in order | Exit gate |
 |---|---|---|---|---|---|
 | 1 | **Analyze** (Intend) | Turn an intent into validated requirements, stories and units of work | Analyst, Product Owner | 1 gather and 2 extract: `aidlc-requirements-extraction` (sources classified before a tool reads them, every statement quoted) → `aidlc-research-synthesis` (two or more sources, or outside research) → `aidlc-requirements-analysis` (questions, draft) → `aidlc-risk-identification` (risks, dependencies, blockers) → `aidlc-gap-analysis` with `aidlc-question-sweep` (gaps, questions before design, assumptions) → 3 and 4: `aidlc-stakeholder-validation` (strike the unsupported, read-backs, conflicts decided as DEC-n) → stories and units → 5: `aidlc-requirements-brief` (the document the PO signs) | G1 |
-| 2 | **Ideate** (Structure) | Write the rest of the spec: screens, architecture, contracts, test cases, plan | Designer, Architect, QA, Developer | Decisions first: `aidlc-design-decisions` (D-n, options, a fresh-context critic, the person's choice) → `aidlc-adr-records`<br>Design track (UI only): `aidlc-design-brief` → `aidlc-visual-direction` (only with no design system yet; a person chooses the look) → `aidlc-prototype` (throwaway, when real users must try it) → `design-hub-tokens` → `aidlc-screen-specs` → `aidlc-html-design` (uses `design-hub-html-builder`) → `design-hub-review` → `aidlc-design-critique` (is it good to use? a fresh-context critic, the Designer decides) → `aidlc-design-traceability` → `design-hub-figma-sync` (optional)<br>Architecture track: `aidlc-architecture-design` (when the system's shape changes) → `aidlc-diagrams` → `aidlc-domain-api-design` (per unit; plus the project's contract check, if its profile provides one) → `aidlc-threat-model` (when the feature adds attack surface)<br>Test track: `aidlc-test-strategy` → `aidlc-test-case-design`<br>Then, per unit: `aidlc-agent-spec`; last: `aidlc-task-breakdown` | G2 |
+| 2 | **Ideate** (Structure) | Write the rest of the spec: screens, architecture, contracts, test cases, plan | Designer, Architect, QA, Developer | Decisions first: `aidlc-design-decisions` (D-n, options, a fresh-context critic, the person's choice) → `aidlc-adr-records`<br>Design track (UI only): `aidlc-design-brief` → `aidlc-visual-direction` (only with no design system yet; a person chooses the look) → `aidlc-prototype` (throwaway, when real users must try it) → `design-hub-tokens` → `aidlc-screen-specs` → `aidlc-html-design` (uses `design-hub-html-builder`) → `design-hub-review` → `aidlc-design-critique` (is it good to use? a fresh-context critic, the Designer decides) → `aidlc-design-traceability` → `design-hub-figma-sync` (optional)<br>Architecture track: `aidlc-architecture-design` (when the system's shape changes) → `aidlc-technical-breakdown` → `aidlc-spike` → `aidlc-build-sequence` (all three only for work too complex to slice into tasks) → `aidlc-diagrams` → `aidlc-domain-api-design` (per unit; plus the project's contract check, if its profile provides one) → `aidlc-threat-model` (when the feature adds attack surface)<br>Test track: `aidlc-test-strategy` → `aidlc-test-case-design`<br>Then, per unit: `aidlc-agent-spec`; last: `aidlc-task-breakdown` | G2 |
 | 3 | **Develop** | Build each ticket test-first against the frozen spec, in small reviewed batches | Developer (+ coder, reviewer) | Slice: `aidlc-ticket-contract` (criteria with test levels, data, tier, flag, rollback)<br>Per ticket: `aidlc-task-plan` (a person approves before code) → `aidlc-tdd-acceptance` (red run recorded) → `aidlc-agent-run` (attended, or the `aidlc-coder-agent` in a worktree for Tier 1-2) with `aidlc-task-implementation` → `aidlc-code-review` (AI pre-review; `aidlc-ui-quality` when a screen changes) → `aidlc-mutation-gate` (Tier 3) → `aidlc-tier-review` → G3 → `aidlc-delivery-report` | G3 per change; phase ends when all tasks are done |
 | 4 | **Launch** | Prove the integrated build meets the spec, then ship it safely and undoably | QA, Designer, Operations (+ release critic) | `aidlc-release-candidate` (manifest, entry criteria, release notes, flags) → `aidlc-release-assurance` (full suite on the RC, mutation re-check, the fresh-context critic; gaps become tests) → `aidlc-test-execution` (+ `aidlc-design-traceability` verify mode) → `aidlc-release-readiness` → G4<br>`aidlc-pipeline-change` (when CI or the container changes) → `aidlc-state-migration` (data steps) → `aidlc-observability-slo` (long-running operations only) → `aidlc-incident-response` (runbooks) → `aidlc-deployment-plan` (rings, signals, rehearsed rollback) → `aidlc-release-validation` (preview ring) → G5 → main ring validated → `aidlc-delivery-metrics` | G4, G5 |
 | 5 | **Curate** (Evolve) | Run it, learn from it, feed the next cycle | Operations, Product Owner (+ triage agent) | `aidlc-log-analysis` (signals against the baseline) → `aidlc-incident-response` (triage read-only by `aidlc-triage-agent`, a person mitigates, root cause accepted by a person, the fix through the normal pipeline, post-incident review with the AI checklist) → `aidlc-learn-loop` (findings become learned review rules `LR-n` with eval fixtures, skills with evals, instruction lines; recurrence measured) → `aidlc-instruction-review` (scheduled; stale rules removed) → `aidlc-living-docs` (README, runbook, docs checked by a person) → `aidlc-tech-debt` → `aidlc-delivery-metrics` (dashboard: change failure, bug escape, cycle time and its incident-fix tail) → `aidlc-observability-slo` (SLO review, long-running operations only), `aidlc-retrospective`, `aidlc-ops-feedback-loop` → backlog items with evidence → new intent → Phase 1 | Next cycle's G1 |
@@ -64,12 +64,17 @@ when they exist, and the test track reads both. `aidlc-agent-spec` assembles one
 contract and test cases exist, and `aidlc-task-breakdown` runs last, because a plan needs the specs.
 `/aidlc-ideate-check` runs every Ideate checker and the critic in validate mode before G2.
 
+**Work too complex to slice into tasks** is broken down first (`/aidlc-breakdown`): several components or repositories, data that moves
+while the system is in use, a step nobody can undo, several people at once, or a part nobody knows how to build. `aidlc-technical-breakdown`
+finds the components and the seams between them, `aidlc-spike` answers what nobody knows, and `aidlc-build-sequence` puts them in steps that
+each leave the system working. Then `aidlc-task-breakdown` plans one step at a time. Ordinary stories skip all three.
+
 ## 3. Gates (human-in-the-loop checkpoints)
 
 | Gate | Guide checkpoint | When | Evidence the AI prepares | Approvers |
 |---|---|---|---|---|
 | **G1 Requirements Signoff** | Requirements Signoff | End of Analyze | `requirements.md`, `user-stories.md`, `units-of-work.md`, traceability check in `units-of-work.md`, open questions closed or accepted, `risk_check.py` and `gap_check.py` clean (and `source_check.py` when there are sources), `requirements-brief.md` with `brief_check.py` clean (validation decisions recorded; the PO's signature is the G1 row) | Product Owner (+ Analyst) |
-| **G2 Spec Freeze** | Architecture Approval | End of Ideate | `architecture.md` or `design-note.md` Validated; `decisions_check.py` clean (every D-n chosen by a person); key ADRs accepted; `openapi_check.py` (and the project's contract check, if it has one) clean per unit; `spec_check.py` clean per unit; `diagram_check.py`, `prototype_check.py`, `direction_check.py` and `critique_check.py` clean when those exist; `design_trace.py` Result: PASS (UI only); `tc_check.py` clean; `tasks_check.py` clean; `threat_check.py` PASS when the feature has a threat model | Architect, Product Owner, QA lead, Design lead (UI only) |
+| **G2 Spec Freeze** | Architecture Approval | End of Ideate | `architecture.md` or `design-note.md` Validated; `decisions_check.py` clean (every D-n chosen by a person); `breakdown_check.py` and `spike_check.py` clean when those exist; key ADRs accepted; `openapi_check.py` (and the project's contract check, if it has one) clean per unit; `spec_check.py` clean per unit; `diagram_check.py`, `prototype_check.py`, `direction_check.py` and `critique_check.py` clean when those exist; `design_trace.py` Result: PASS (UI only); `tc_check.py` clean; `tasks_check.py` clean; `threat_check.py` PASS when the feature has a threat model | Architect, Product Owner, QA lead, Design lead (UI only) |
 | **G3 Code Review** | Code Review | Every change, before merge | `ticket_check.py`, `plan_check.py --require-approved` (plan approved before the first code commit, diff inside it), `test_first.py check` (each criterion tested at its level, red before green), `batch_check.py` (size cap, task and model trailers), `tier_check.py --review` (record at the change's tier), `mutation_check.py --verify` (Tier 3), `aidlc-code-review` report, `aidlc-reviewer-agent` findings, `pr_review_check.py` (the approval read from the GitHub pull request, when `[review] source = "pull_request"`), `diff_guard.py`, `ui_check.py` (a change to a screen; a warning, for the reviewer to weigh), `ac_test_coverage.py` exit 0, CI green | A human developer who did not write the change |
 | **G4 Release Readiness** | (Launch: test report) | End of testing | `release_manifest.py check` (merged, reviewed at tier, flags and rollbacks), `assurance_check.py` (full suite green on this RC, no new mutation survivor, gaps closed), `release-readiness.md` with `Recommendation:`, `release_gate.py` output, design review verdict | Product Owner, QA lead |
 | **G5 Deployment Approval** | Deployment Approval | Before production | `deployment-plan.md` Validated, `predeploy_check.py` READY, `pipeline_check.py` (least privilege; changes read by a person), `migration_check.py`, `rollback_rehearse.py --verify` (rollback rehearsed on this RC), preview ring validated (`smoke.py`), runbooks, observability plan, no High threat still open | Release approver (DevOps lead) |
@@ -87,8 +92,8 @@ python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_gate.py G2 --root aid
 It exits 1 on a FAIL and never writes to the gate log. A full table of PASS is evidence, not an approval (R4).
 
 `aidlc_gate.py all --root NNN` puts every gate still open up to G4 on one page. `aidlc_gate.py merge` lists
-what the features a branch touches still lack (gates, test results, readiness report). It informs and
-does not block, unless it runs with `--strict`.
+what the features a branch touches still lack (gates, test results, readiness report). It informs; it exits 1
+in strict mode when product code lacks a gate (below), and with `--strict` when anything is missing.
 
 ### Runs: every step to the next gate
 
@@ -143,6 +148,25 @@ they approve. It never invents an approver.
 The guard hook shows the person each row before it is written, and refuses to let a sub-agent or a shell command write one. When a gate is approved, the owning role also moves the
 document's `Status:` line to `Validated on <date>`.
 
+### Strict mode
+
+`[gates] strict` in `aidlc/config.toml` is off by default. It decides two things:
+
+| | Off | On |
+|---|---|---|
+| A gate approved in advance ("do it all, don't ask me", recorded `by standing delegation`) | Counts, and is shown as read by nobody | Does not count: the next gate fails, code built on it is in no lane, and the guard refuses the row |
+| A branch with product code that lacks a gate | `aidlc_gate.py merge` lists what is missing | It exits 1, so the CI check fails |
+
+In strict mode a branch passes when each commit with product code is in a lane, and each task it names has G1, G2 for its unit and a
+G3 row that names the task (`T-003, PR #42`). The last row for each counts, so a rejection takes an approval back. A fix needs a G3 row that names its defect. With `[review] source = "pull_request"` the
+G3 row is not asked for: branch protection holds the review. Missing test results and reports are listed and stop nothing, and a
+branch with documents alone is never stopped. The doctor and the commit check refuse code in no lane.
+
+The strictest of the project's file, the personal file and the default branch counts, so a branch cannot turn it off for itself.
+Rows recorded in advance before it was turned on stay in the log, and the doctor lists them as warnings; a person who reads the
+evidence later adds a new row. `aidlc_config.py strict` says whether it is on, and where it was set.
+CI only reports: a person makes the check required in branch protection.
+
 ## 4. Artifact layout (the context store)
 
 Paths in the skills and this file show the default `specs.root = aidlc/specs`. The project can move it,
@@ -179,6 +203,8 @@ aidlc/specs/
     construction/                  # Phase 2 Ideate (architecture, plan) + Phase 3 Develop
       design-note.md               # D-n decisions, options, critic, who chose  owner: Architect
       architecture.md              # this feature's changes to the system      owner: Architect
+      breakdown.md                 # complex work only: CMP-n components, SEAM-n seams, STEP-n steps  owner: Architect
+      spikes.md                    # SPK-n questions, pass marks, evidence, answers  owner: Architect
       diagrams.md                  # Mermaid views, new elements traced to D-n / US  owner: Architect
       <unit>/domain-model.md  <unit>/api.md  <unit>/openapi.yaml  owner: Architect
       <unit>/spec.md               # agent-executable spec: files, interfaces, criteria, out of scope  owner: Architect
@@ -251,6 +277,7 @@ The framework is project-independent: copy `.claude/skills` and `.claude/agents`
 | `[[repositories]]` | name, role (code, specs, infra, docs), path, url, branch | architecture, task-breakdown (which repo a task touches) |
 | `[[services]]` | name, kind, path, port | architecture, test-execution, observability |
 | `[[environments]]` | name, domain, base_url, `deploy_command`, `ai_may_deploy` | deployment-plan, test-execution |
+| `[gates]` | `strict`: `true` accepts no approval in advance and no merge of product code that lacks a gate (section 3); default `false` | the guard, `aidlc_gate.py`, `aidlc_status.py`, `aidlc_doctor.py`, `lane_check.py`, the commit check, `ticket_check.py`, `change_check.py` |
 | `[review]` | `source`: `pull_request` (G3 reads the approval from GitHub) or `record` (the signed review record) | `aidlc_gate.py` G3, `pr_review_check.py` |
 | `[people]` | who to ask at each gate (hints only; R4 still applies) | orchestrator |
 
@@ -289,6 +316,9 @@ IDs are local to a feature folder, except ADRs (global). Outside the folder, pre
 | `SCR-nnn` | Screen | screen-specs | `SCR-007` |
 | `VD-x` | Visual direction, one of two or three | visual-direction | `VD-B` |
 | `DC-n` | Design critique finding | design-critique | `DC-3` |
+| `CMP-n`, `SEAM-n` | Component of a complex change; where two of them meet | technical-breakdown | `CMP-2` |
+| `SPK-n` | Spike: a technical question answered by trying | spike | `SPK-1` |
+| `STEP-n` | Step that leaves the system working | build-sequence | `STEP-3` |
 | `ADR-nnnn` | Architecture decision | adr-records | `ADR-0003` |
 | `operationId` + `x-story` | API operation | domain-api-design | `createOrder` |
 | `TC-nnn` | Test case | test-case-design | `TC-018` |
@@ -317,6 +347,8 @@ The chain, and the check that proves each link:
 | SCR → seen; DC → evidence, decision | `aidlc-design-critique/scripts/critique_check.py` | Designer |
 | US → API operation (`x-story`) | `aidlc-domain-api-design/scripts/openapi_check.py` | Architect |
 | US.n, NFR → TC | `aidlc-test-case-design/scripts/tc_check.py` | QA |
+| CMP → FR / NFR / US, data owner, SEAM; STEP → CMP, T | `aidlc-technical-breakdown/scripts/breakdown_check.py` | Architect |
+| SPK → evidence, answer, what it blocks | `aidlc-spike/scripts/spike_check.py` | Architect |
 | US, NFR → T | `aidlc-task-breakdown/scripts/tasks_check.py` | Developer / Architect |
 | US.n → automated test in code | `aidlc-tdd-acceptance/scripts/ac_test_coverage.py` | Developer |
 | US.n → ticket → plan → test at its level | `aidlc-ticket-contract/scripts/ticket_check.py --all`, `aidlc-task-plan/scripts/plan_check.py`, `aidlc-tdd-acceptance/scripts/test_first.py check` | Developer |
@@ -353,7 +385,7 @@ the work was done.
 |---|---|---|---|---|
 | Analyst / Product Owner | `aidlc-po-agent` | `aidlc-market-research`, `aidlc-product-requirements`, `aidlc-epic-breakdown`, `aidlc-roadmap-priorities`, `aidlc-requirements-extraction`, `aidlc-research-synthesis`, `aidlc-requirements-analysis`, `aidlc-risk-identification`, `aidlc-gap-analysis`, `aidlc-question-sweep`, `aidlc-stakeholder-validation`, `aidlc-requirements-brief`, `aidlc-change-request`, `aidlc-ops-feedback-loop` (priorities), `aidlc-tech-debt` (which debt enters the backlog) | `aidlc/product/`, `inception/`, `docs/aidlc/improvement-backlog.md` | G1, G2, G4 |
 | Designer | `aidlc-designer-agent` | `aidlc-design-brief`, `aidlc-visual-direction`, `aidlc-prototype`, `aidlc-screen-specs`, `aidlc-html-design`, `aidlc-design-critique`, `aidlc-design-traceability`, `design-hub-tokens`, `design-hub-html-builder`, `design-hub-review`, `design-hub-figma-sync` | `design/`, `design-hub/`, `qa/design-review.md` | G2 (UI) |
-| Architect | `aidlc-architect-agent` | `aidlc-design-decisions`, `aidlc-architecture-design`, `aidlc-diagrams`, `aidlc-adr-records`, `aidlc-domain-api-design` (+ the project's contract check, if any), `aidlc-threat-model`, `aidlc-agent-spec`, `aidlc-task-breakdown` | `construction/design-note.md`, `architecture.md`, `diagrams.md`, `threat-model.md`, `adr/`, `<unit>/` | G2 |
+| Architect | `aidlc-architect-agent` | `aidlc-design-decisions`, `aidlc-architecture-design`, `aidlc-technical-breakdown`, `aidlc-spike`, `aidlc-build-sequence`, `aidlc-diagrams`, `aidlc-adr-records`, `aidlc-domain-api-design` (+ the project's contract check, if any), `aidlc-threat-model`, `aidlc-agent-spec`, `aidlc-task-breakdown` | `construction/design-note.md`, `architecture.md`, `breakdown.md`, `spikes.md`, `diagrams.md`, `threat-model.md`, `adr/`, `<unit>/` | G2 |
 | Developer | `aidlc-developer-agent` | `aidlc-fast-lane`, `aidlc-ticket-contract`, `aidlc-task-plan`, `aidlc-tdd-acceptance`, `aidlc-agent-run`, `aidlc-task-implementation`, `aidlc-ui-quality`, `aidlc-code-review`, `aidlc-mutation-gate`, `aidlc-tier-review`, `aidlc-delivery-report` | code, tests, `construction/tasks.md`, `tickets/`, `plans/` | G3 (as reviewer of others' code) |
 | QA | `aidlc-qa-agent` | `aidlc-test-strategy`, `aidlc-test-case-design`, `aidlc-release-assurance`, `aidlc-test-execution`, `aidlc-release-validation`, `aidlc-release-readiness` | `qa/` (except design-review), `operations/release/` assurance, gaps and validation | G2, G4 |
 | Operations (DevOps / SRE) | `aidlc-ops-agent` | `aidlc-release-candidate`, `aidlc-pipeline-change`, `aidlc-state-migration`, `aidlc-deployment-plan`, `aidlc-release-validation`, `aidlc-delivery-metrics`, `aidlc-observability-slo`, `aidlc-adopt`, `aidlc-log-analysis`, `aidlc-incident-response`, `aidlc-learn-loop`, `aidlc-instruction-review`, `aidlc-living-docs`, `aidlc-tech-debt`, `aidlc-retrospective`, `aidlc-ops-feedback-loop`, `aidlc-audit` | `operations/`, `aidlc/curate/`, `aidlc/audit/` | G5 (prepares; a person approves) |
@@ -432,7 +464,7 @@ The guide says the framework is composable. Pick the lane at intake and say whic
 | **Feature** | New capability, several stories | All five phases |
 | **Small change** (fast lane) | One story, at most five criteria, Tier 1-2 files only, no new component, dependency, contract or migration; `git revert` undoes it | `aidlc-fast-lane` (`/aidlc-fast`): one page, `change.md` → one approval for G1 and G2 → tests first, code, pre-review → G3 → the merge the owner asks for |
 | **Bug fix** | A `DEF-nnnn` or incident action | Reproduce as a failing test tagged with the AC or DEF ID → fix → G3 → QA re-runs the TC and closes the defect |
-| **Spike** | A question the spec can't answer yet | Time-boxed task, output is an ADR or an answered question, no production code |
+| **Spike** | A question the spec can't answer yet | `aidlc-spike` (`/aidlc-spike`): pass mark and time box first, then a throwaway experiment; output is an ADR or an answered question with its evidence, no production code |
 | **Change request** | A frozen criterion, NFR, contract or screen must change | `aidlc-change-request`: impact → PO decision (plus Architect for contracts) → each owner edits → checks re-run → Develop → QA verifies |
 | **Security fix** | A vulnerability report or a security incident | Bug-fix lane, plus a threat row (`TM-nnn`) and a security test case; details stay out of public text until fixed |
 
@@ -466,16 +498,17 @@ The framework is code and documents like any other, so it gets checks and a feed
 | `aidlc_doctor.py --scope specs` | Config valid; ADR numbers unique and indexed; feature index matches the folders; gate rows well formed with a named approver; no document says `Validated` without its gate (R4); no duplicate IDs; no reference to an ID that does not exist | Before every gate; in CI once the specs are clean |
 | `aidlc_doctor.py --sync-mirror` | Copies `skills_dir` and `agents_dir` into every `mirror_dirs` entry | After editing the framework |
 | `.claude/hooks/aidlc_guard.py` (a Claude Code hook; `[guard]` in `aidlc/config.toml`) | Holds R4, R6 and R9 before a tool runs: refuses pushes, tags and pull request merges or approvals; asks the person before a gate-log edit or a merge into the default branch; refuses both to sub-agents. It reads the command text, so it is not a sandbox: keep branch protection on | Every tool call |
-| `lane_check.py [--base main] [--head HEAD]` | Lists the commits with product code that are in no lane: no task or defect named, one that does not exist, a task already done or a defect already closed before the change. A plain `git revert` counts as in a lane. It fails when it has nothing to compare with (no base branch, a shallow clone). `aidlc_status.py` and the doctor print its summary; `[develop] lane` says whether the doctor warns or fails | Before a branch is offered for review, and at every `/aidlc` |
-| `.claude/hooks/aidlc_commit_msg.py` (a git hook, off until the installer is run with `upgrade --commit-hook`) | Asks what `lane_check.py` asks, at the commit. git runs it for every commit in the clone, so it also covers a session started in another folder, which loads neither this project's instructions nor its guard. It warns, or refuses with `[develop] lane = "fail"` | Every commit |
+| `lane_check.py [--base main] [--head HEAD]` | Lists the commits with product code that are in no lane: no task or defect named, one that does not exist, a task already done or a defect already closed before the change. A plain `git revert` counts as in a lane. It fails when it has nothing to compare with (no base branch, a shallow clone). `aidlc_status.py` and the doctor print its summary; `[develop] lane` says whether the doctor warns or fails; in strict mode it fails | Before a branch is offered for review, and at every `/aidlc` |
+| `.claude/hooks/aidlc_commit_msg.py` (a git hook, off until the installer is run with `upgrade --commit-hook`) | Asks what `lane_check.py` asks, at the commit. git runs it for every commit in the clone, so it also covers a session started in another folder, which loads neither this project's instructions nor its guard. It warns, or refuses with `[develop] lane = "fail"` or in strict mode | Every commit |
 | `aidlc_config.py new-feature` | Takes the next number free on every branch and in every worktree, so two sessions do not share one | At intake |
 | `test_lane_scripts.py` | Runs the lane, delegation, numbering, audit and mutation-runner checks | After an edit to those scripts |
+| `test_strict_scripts.py` | Runs the gates, the merge check and the lanes with strict mode off and on | After an edit to those scripts |
 | `test_field_scripts.py` | Runs the checks that a real project showed to be wrong: tables, red runs, specs after the build, empty features, forked sessions, the commit check | After an edit to those scripts |
 | `test_product_scripts.py` | Runs the product-level checker on a clean sample and on one broken variant per rule | After an edit to it |
 | `test_aidlc_scripts.py` | Runs the orchestrator scripts against a small generated feature | CI |
 | `aidlc_metrics.py` | Lifecycle metrics across features, including which were built before Spec Freeze | Retrospectives, status reports |
 | `aidlc_status.py --worktrees` | Every feature in every git worktree, and which wait for a person's decision | When several features are built side by side |
-| `aidlc_gate.py merge` | Gates and phase evidence missing from the features a branch touches | Before a pull request; CI prints it on each one |
+| `aidlc_gate.py merge` | Gates and phase evidence missing from the features a branch touches; in strict mode it fails when product code lacks a gate | Before a pull request; CI prints it on each one |
 | `aidlc-retrospective` | Turns a cycle's facts into owned actions; framework actions become PRs to the skills | After each release |
 | `audit.py collect` + `report` (`aidlc-audit`) | What each skill run cost and produced; findings against the `[audit]` limits | After each feature's retrospective, and every few weeks |
 | `audit.py review` (`aidlc-audit`) | The framework review: facts, findings, owned actions `AR-n` that change skills, checks or commands | With the report; actions land as PRs to `.claude/skills` |

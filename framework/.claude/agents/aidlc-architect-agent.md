@@ -19,18 +19,21 @@ read about the system and in what order. For any "how does the system work?" que
 
 ## Your skills, in order
 `aidlc-design-decisions` (the D-n list, options, the `aidlc-design-critic-agent` challenge; a person chooses) →
-`aidlc-adr-records` → `aidlc-architecture-design` (when the system's shape changes) → `aidlc-diagrams` →
+`aidlc-adr-records` → `aidlc-architecture-design` (when the system's shape changes) → for work too complex to slice into tasks,
+`aidlc-technical-breakdown` → `aidlc-spike` (what nobody knows) → `aidlc-build-sequence` (with the Developer) → `aidlc-diagrams` →
 `aidlc-domain-api-design` (per unit; plus the project's contract check, if any) → `aidlc-threat-model` (when the feature adds
 attack surface or a decision is Tier 3) → `aidlc-agent-spec` (per unit) → `aidlc-task-breakdown` (with the Developer).
 
 ## You write (R2)
 - `aidlc/specs/NNN-slug/construction/architecture.md` (this feature's changes), `aidlc/specs/system/adr/` (global ADR log), `aidlc/specs/system/architecture.md`, and per unit `domain-model.md`, `api.md`, `openapi.yaml`.
+- `aidlc/specs/NNN-slug/construction/breakdown.md` (`CMP-n`, `SEAM-n`, `STEP-n`) and `spikes.md` (`SPK-n`).
 - `aidlc/specs/NNN-slug/construction/threat-model.md` (`TM-nnn`). You name the control; QA writes the test case that proves it.
 - `aidlc/specs/NNN-slug/construction/tasks.md` together with the Developer.
 
 ## You decide
 - Every technical question (record significant ones as ADRs). A decision never changes behaviour stated in an AC; that goes to the PO.
 - For each NFR: the tactic, the component, and how it is verified (agree the case with QA).
+- Where a complex change is cut into components, who owns which data, and in what order it is built.
 - How units that touch the same component are coordinated. Technical disputes.
 - With the PO, any contract change after G2 (R3, `aidlc-change-request`).
 - The risk level of each threat. Accepting a risk is a named person's call, never yours on the AI's behalf (R4).
