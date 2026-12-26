@@ -27,9 +27,12 @@ Pick only what the intent leaves open. Rewrite each question in the user's domai
 - What are the important failure/exception cases (payment fails, data missing, duplicate entry)?
 - Which actions need approval, audit trail, notifications, or undo?
 - Are there roles/permissions or multi-tenancy?
+- When something this reads is refused, down or answers only in part, what should the user see? (Never an empty or
+  healthy result: ask what "not checked" looks like, and what a script's exit code says.)
 
 ## 4. Data and integrations
 - What data is created, stored, or imported? Any sensitive categories (PII, payment, health)?
+- Can what it shows, saves or sends carry a credential someone typed into a file, log line or command?
 - Which external systems must it integrate with (auth/SSO, payments, email, ERP)? Do they have APIs?
 - Data volume now and in a year? Any migration from existing data?
 

@@ -54,20 +54,28 @@ def cells(line):
     return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", body)]
 
 
+RULE_ROW = re.compile(r"^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$")
+
+
 def table_rows(text, first_col_re):
-    """Markdown table rows whose first cell matches, as dicts keyed by the lower-cased header."""
-    header, out = None, []
-    for ln in text.splitlines():
-        s = ln.strip()
+    """Markdown table rows whose first cell matches, as dicts keyed by the lower-cased header. The header is the row above
+    the `|---|` line, so a row that does not match is skipped and never taken for the header of the rows below it. Inside a
+    table, a row of dashes is a row with nothing in it; a second header needs a full `---` and must not be a row we look for."""
+    header, ruled, out = None, False, []
+    lines = [ln.strip() for ln in text.splitlines()]
+    for s, below in zip(lines, lines[1:] + [""]):
         if not s.startswith("|"):
-            header = None if not s else header
-            continue
-        c = cells(s)
-        if re.match(first_col_re, c[0]):
+            header, ruled = (header, ruled) if s else (None, False)
+        elif RULE_ROW.match(s):
+            ruled = bool(header)
+        elif below.startswith("|") and RULE_ROW.match(below) and (not ruled or "---" in below and (
+                not re.match(first_col_re, cells(s)[0]) or cells(s)[0].lower() == header[0])):
+            header, ruled = [x.lower() for x in cells(s)], False
+        elif re.match(first_col_re, cells(s)[0]):
             if header:
-                out.append(dict(zip(header, c)))
-        elif not set(c[0]) <= set("-: "):
-            header = [x.lower() for x in c]
+                out.append(dict(zip(header, cells(s))))
+        elif not ruled:      # a table written without its `|---|` line
+            header = [x.lower() for x in cells(s)]
     return out
 
 
@@ -85,33 +93,67 @@ def has_status_line(path):
 
 def stories(feature):
     """{US-001: {title, priority, traces: [FR/NFR ids], acs: {US-001.1: text}}}"""
+    return stories_in(os.path.join(feature, "inception", "user-stories.md"))
+
+
+def stories_in(path):
+    """stories() of one user-stories.md. Every checker reads stories through here: a shape one of them could not read
+    counted as "no criteria", and then its coverage check passed on nothing."""
     out = {}
-    text = read(os.path.join(feature, "inception", "user-stories.md"))
-    for part in re.split(r"(?m)^##\s+(?=US-\d+)", text)[1:]:
+    for part in re.split(r"(?m)^##\s+(?=US-\d+)", read(path))[1:]:
         head = part.splitlines()[0]
         sid = re.match(r"US-\d+", head).group(0)
         pr = re.search(r"\*\*Priority:\*\*\s*(\w+)", part)
         tr = re.search(r"\*\*Traces to:\*\*\s*(.+)", part)
-        acs, on = {}, False
+        acs, given, on, heading, notes = {}, {}, False, False, False
         for line in part.splitlines():
-            if re.search(r"acceptance criteria", line, re.I):
-                on = True
+            # What a story says under Notes is about its criteria, and is not one of them.
+            if re.match(r"(?i)(?:(?:#{3,}\s*|\*\*)notes?\b|notes?\s*:)", line):
+                on, notes = False, True
                 continue
+            if notes and not re.match(r"(?i)(?:#{3,}\s*|\*\*)?acceptance criteria", line):
+                continue
+            # A list item that starts with its own id is a criterion, with or without the heading. The first reading of
+            # an id stands: a later line that starts with it only mentions it.
+            m = re.match(rf"^\s*(?:\d+\.|[-*])\s+(?:\*\*)?({sid}\.\d+):?(?:\*\*)?:?\s+(.+)", line)
+            if m:
+                acs.setdefault(m.group(1), m.group(2).strip())
+                continue
+            if re.search(r"acceptance criteria", line, re.I):
+                on, heading, notes = True, True, False
+                continue
+            m = re.match(r"^\s*(\d+)\.\s+(.+)", line)
+            if m and re.match(r"(?:\*\*)?Given\b", m.group(2)):
+                given.setdefault(f"{sid}.{m.group(1)}", m.group(2).strip())
             if on:
-                m = re.match(r"^\s*(\d+)\.\s+(.+)", line)
                 if m:
-                    acs[f"{sid}.{m.group(1)}"] = m.group(2).strip()
+                    acs.setdefault(f"{sid}.{m.group(1)}", m.group(2).strip())
                 elif line.startswith("**") and acs:
                     on = False
+        if not heading or not acs:      # written without the heading: its Given/When/Then items are criteria too
+            for ac, text in given.items():
+                acs.setdefault(ac, text)
+            acs = dict(sorted(acs.items(), key=lambda kv: int(kv[0].rsplit(".", 1)[1])))
         out[sid] = {"title": head[len(sid):].lstrip(": ").strip(), "priority": pr.group(1) if pr else "?",
                     "traces": ids("fr", tr.group(1)) + ids("nfr", tr.group(1)) if tr else [], "acs": acs}
     return out
 
 
+def is_must(story):
+    """Must, or no priority written: what nobody ranked is not optional."""
+    return story["priority"] == "?" or story["priority"].lower().startswith("must")
+
+
 def requirements(feature):
-    """{FR-001: {text, priority}, NFR-001: {...}} from the requirement tables."""
-    out = {}
-    for r in table_rows(read(os.path.join(feature, "inception", "requirements.md")), r"^N?FR-\d+$"):
+    """{FR-001: {text, priority}, NFR-001: {...}} from the requirement tables, or from a list (`- FR-001 ...`) under a
+    heading that says Requirements, Functional or Non-functional."""
+    out, text = {}, read(os.path.join(feature, "inception", "requirements.md"))
+    for part in re.split(r"(?m)^## ", text)[1:]:
+        if re.search(r"(?i)requirement|functional", part.splitlines()[0]):
+            for m in re.finditer(r"(?m)^[-*]\s+(?:\*\*)?(N?FR-\d+):?(?:\*\*)?:?\s+(.+(?:\n[ \t]+\S.*)*)", part):
+                pr = re.search(r"\b(Must|Should|Could|Won't)\b", m.group(2))
+                out.setdefault(m.group(1), {"text": " ".join(m.group(2).split()), "priority": pr.group(1) if pr else "?"})
+    for r in table_rows(text, r"^N?FR-\d+$"):
         vals = list(r.values())
         pr = next((v for v in vals if v in ("Must", "Should", "Could", "Won't")), "?")
         out[vals[0]] = {"text": max(vals[1:], key=len) if len(vals) > 1 else "", "priority": pr}
@@ -131,6 +173,16 @@ def open_questions(feature):
     rows = table_rows(section(read(os.path.join(feature, "inception", "requirements.md")), "open questions"),
                       r"^(OQ|Q)-?[\d.]+")
     return [r for r in rows if not re.search(r"(?i)\b(resolved|answered|closed|accepted|deferred)\b", " ".join(r.values()))]
+
+
+def unvalidated(feature):
+    """Ids of the assumptions (A-n, in a table or a list) that say nowhere that a person confirmed them."""
+    part = section(read(os.path.join(feature, "inception", "requirements.md")), "assumptions")
+    rows = {r_id: r.get("validated", "") for r in table_rows(part, r"^A-\d+$") for r_id in [next(iter(r.values()))]}
+    for m in re.finditer(r"(?m)^[-*]\s+(?:\*\*)?(A-\d+)\b(.*(?:\n[ \t]+\S.*)*)", part):
+        rows.setdefault(m.group(1), (re.search(r"(?i)[^.;(]*\b(?:validated|confirmed)\b[^.;)]*", m.group(2)) or [""])[0])
+    return [i for i, said in rows.items() if not re.search(r"(?i)\b(yes|validated|confirmed|accepted)\b", said)
+            or re.search(r"(?i)\b(not|un)\s*-?(validated|confirmed|accepted)\b", said)]
 
 
 def _inception_rows(feature, name, first_col_re, title=None):
@@ -273,15 +325,23 @@ def not_applicable(feature):
     return out
 
 
+def test_case_rows(path):
+    """The test case table(s) of a test-cases.md as written, one dict per TC row, keyed by the lower-cased header."""
+    return table_rows(read(path), r"^TC-\d+")
+
+
+def covered(row):
+    """The AC and NFR ids a test case row says it proves, in its Covers or Proves column."""
+    cov = row.get("covers") or row.get("proves") or ""
+    return ids("ac", cov) + ids("nfr", cov)
+
+
 def test_cases(feature):
     """[{id, covers: [AC and NFR ids], priority, type, level, auto, title}]"""
-    out = []
-    for r in table_rows(read(os.path.join(feature, "qa", "test-cases.md")), r"^TC-\d+$"):
-        cov = r.get("covers", "")
-        out.append({"id": r.get("id", ""), "covers": ids("ac", cov) + ids("nfr", cov), "title": r.get("title", ""),
-                    "priority": r.get("priority", "?"), "type": r.get("type", ""), "level": r.get("level", ""),
-                    "auto": r.get("auto", "")})
-    return out
+    return [{"id": r.get("id", ""), "covers": covered(r), "title": r.get("title") or r.get("case", ""),
+             "priority": r.get("priority", "?"), "type": r.get("type", ""), "level": r.get("level", ""),
+             "auto": r.get("auto", "")}
+            for r in test_case_rows(os.path.join(feature, "qa", "test-cases.md"))]
 
 
 def results(feature):
@@ -404,6 +464,24 @@ def worktrees(root):
         if path and os.path.isdir(path.group(1)):
             out[path.group(1)] = branch.group(1) if branch else ""
     return out or {root: ""}
+
+
+def delegated(row):
+    """An approval given in advance ("by standing delegation"): it counts, but nobody read what it approves. Read from the
+    approver cell; in the notes only the plain words "no person read" count, since notes delegate other things too."""
+    return row.get("decision", "").startswith("approved") and bool(
+        re.search(r"(?i)\bby (a )?(standing )?delegation\b|\bstanding (delegation|approval)\b|\bby proxy\b", row.get("approver", ""))
+        or re.search(r"(?i)\bno(body| person| one) (has )?read\b", row.get("notes", "")))
+
+
+def unread(rows):
+    """The delegated approvals no person has approved since: a later row for the same gate, with the same scope or for the
+    whole feature, clears one."""
+    def clears(late, row):
+        scope = late.get("scope", "").strip().lower()
+        return late["gate"] == row["gate"] and late["decision"].startswith("approved") and not delegated(late) and \
+            (scope == row.get("scope", "").strip().lower() or scope in ("all", "whole feature"))
+    return [r for i, r in enumerate(rows) if delegated(r) and not any(clears(x, r) for x in rows[i + 1:])]
 
 
 def change_requests(feature):

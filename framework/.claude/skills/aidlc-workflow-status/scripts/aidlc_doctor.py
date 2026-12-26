@@ -11,7 +11,8 @@ numbers cited exist, every `/aidlc...` command the docs tell a person to type is
 present, every script compiles.
 Specs checks: config, ADR numbering and index, the feature index, gate log rows, `Validated`
 documents without an approved gate (R4), duplicate IDs, references to IDs that do not exist,
-change requests and defects in a known state.
+change requests and defects in a known state; gates approved by delegation, tasks done with no G3, and product
+code on this branch that is in no lane (a warning; `[develop] lane = "fail"` makes it an error).
 
 ERROR means a rule of the framework is broken or a link points nowhere. WARN is worth a look.
 Exit 1 on any ERROR. The doctor only reports: it never edits a spec, a status or the gate log.
@@ -233,6 +234,8 @@ def check_feature(F, cfg, rep):
             E(f"{where}: approver '{who}' is not a named person (R4)")
         if r["decision"] == "approved-with-conditions" and not r.get("notes", "").strip():
             W(f"{where}: approved with conditions, but Notes lists none")
+        if r in S.unread(rows):
+            W(f"{where}: approved by delegation: no person read it")
         if not r.get("evidence", "").strip():
             W(f"{where}: no evidence recorded")
         if r["decision"].startswith("approved"):
@@ -243,6 +246,7 @@ def check_feature(F, cfg, rep):
         elif later in ok and ok[later] < ok[earlier]:
             E(f"{later} ({ok[later]}) is dated before {earlier} ({ok[earlier]})")
     # Status lines against the gate log (R4)
+    behind = {}
     for parts, gate in GATED:
         p, label = J(*parts), "/".join(parts)
         if not os.path.isfile(p):
@@ -252,7 +256,23 @@ def check_feature(F, cfg, rep):
         elif S.doc_state(p) == "validated" and gate not in ok:
             E(f"{label} says Validated, but the gate log has no approved {gate} (R4)")
         elif S.doc_state(p) == "draft" and gate in ok and parts[-1] != "tasks.md":
-            W(f"{label} is still Draft although {gate} was approved on {ok[gate]}; its owner sets Validated")
+            behind.setdefault(gate, []).append(label)
+    for gate, labels in sorted(behind.items()):      # one line a gate: a page of these hides the warning that matters
+        W(f"{gate} was approved on {ok[gate]}, but {len(labels)} document(s) still say Draft; their owners set Validated: {', '.join(labels)}")
+    # A document the readers cannot parse counts as empty everywhere else, so a coverage check would pass on it
+    blind = [sid for sid, story in S.stories(F).items() if not story["acs"]]
+    if blind:
+        W(f"no acceptance criterion can be read in {', '.join(blind)} (a numbered list under **Acceptance criteria**, or items starting {blind[0]}.1)")
+    listed = len(set(re.findall(r"(?m)^\|\s*(TC-\d+)", S.read(J("qa", "test-cases.md")))))
+    cases = S.test_cases(F)
+    if listed and not any(t["id"] for t in cases):
+        W("qa/test-cases.md lists test cases, but none can be read: the table needs an ID column (see the test case template)")
+    silent = [t["id"] for t in cases if t["id"] and not t["covers"]]
+    if silent:
+        W(f"qa/test-cases.md: {len(silent)} test case(s) name no criterion or NFR in a Covers or Proves column: {', '.join(silent[:8])}")
+    said = set(re.findall(r"\bN?FR-\d+", S.read(J("inception", "requirements.md"))))
+    if said and not S.requirements(F):
+        W(f"inception/requirements.md names {len(said)} FR and NFR ids, but none can be read: a table, or `- FR-001 ...` under a Requirements or Functional heading")
     # IDs: duplicates and references to nothing
     st, req, un = S.stories(F), S.requirements(F), S.units(F)
     acs = {ac for d in st.values() for ac in d["acs"]}
@@ -282,6 +302,13 @@ def check_feature(F, cfg, rep):
     t_ids = [t["id"] for t in tasks]
     for d in sorted({t for t in t_ids if t_ids.count(t) > 1}):
         E(f"task {d} is defined twice")
+    n_done = sum(t["status"] == "done" for t in tasks)
+    if n_done and not any(r["gate"] == "G3" and r["decision"].startswith("approved") for r in rows):
+        W(f"{n_done} task(s) are done, but no approved G3 is recorded: nobody is on record as having reviewed the code (R6)")
+    code = aidlc_develop.built(F, cfg)
+    if code and not n_done and not {r["gate"] for r in rows if r["decision"].startswith("approved")} & {"G2", "G3"}:
+        W(f"its code is in {len(code)} commit(s) ({', '.join(c['sha'] for c in code[:3])}), but no G2 or G3 is approved and no task is done: "
+          "`aidlc_gate.py all` puts the open gates on one page")
     for t in tasks:
         for ref in t["stories"] + t["nfrs"]:
             if ref not in st and ref not in req:
@@ -360,6 +387,9 @@ def main():
         check_system(cfg, rep)
         check_parallel(cfg, rep)
         feats = [S.resolve_feature(a.root, root)] if a.root else S.feature_folders(root)
+        unfiled = aidlc_develop.lane_summary(cfg)
+        if unfiled:
+            (rep.error if aidlc_develop.settings(cfg)["lane"] == "fail" else rep.warn)("lane", unfiled)
         for F in feats:
             if not F:
                 sys.exit(f"no feature folder matches '{a.root}'")

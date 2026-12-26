@@ -481,6 +481,8 @@ class Doctor(Fixture):
         self.assertEqual(code, 1)
         self.assertIn("TC-002 covers US-009.4, which does not exist", out)
 
+    @unittest.skipUnless(os.path.isfile(os.path.join(SKILLS, "aidlc-code-review", "references", "learned-rules.md")),
+                         "the framework's own source: the installer writes learned-rules.md, and test_install.py runs this there")
     def test_installed_framework_is_consistent(self):
         code, out = self.ws("aidlc_doctor.py", "--scope", "framework")
         self.assertEqual(code, 0, out)
@@ -770,7 +772,7 @@ class Audit(Fixture):
         self.assertEqual((run["feature"], run["phase"], run["cost_usd"]), ("001", "No skill", ""))
         self.assertAlmostEqual(float(run["cost_est_usd"]), 0.5, places=1)  # m1's rate from the session that has a cost record
         code, out = self.audit("report")
-        self.assertIn("on spec folders without a skill: $0.00", out)  # recorded cost only; the estimate is in Total
+        self.assertIn("on spec folders without a skill: unpriced", out)  # unknown is never $0.00; the estimate is in Total
         self.assertIn("~$", out)
         self.assertNotIn("skills not loaded", out)  # 001 also has a run of an Ideate skill
 

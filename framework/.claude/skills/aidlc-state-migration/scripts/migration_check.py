@@ -47,7 +47,7 @@ def main():
     fails, warns = [], []
     tids = []
     for c in L.range_commits(repo, base, a.rc) if D.is_git(repo) else []:
-        tids += [t for t in c["tasks"] if t not in tids]
+        tids += [t for t in dict.fromkeys(L.own_tasks(c, F)) if t not in tids]
     rows = S.table_rows(S.read(L.release_dir(F, "migrations.md")), r"^MIG-\d+$")
     by_ticket = {}
     for r in rows:

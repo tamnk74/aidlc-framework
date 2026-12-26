@@ -201,6 +201,7 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 | `python3 $S/aidlc_run.py plan --root NNN` | What does a run do now, and where does it stop? |
 | `python3 $S/aidlc_metrics.py [--root NNN]` | How did the cycles go, in numbers? |
 | `python3 $S/aidlc_doctor.py [--scope framework\|specs\|all]` | Are the framework files and the specs consistent? |
+| `python3 $S/lane_check.py [--base main] [--head HEAD] \| --merged` | Which commits with product code are in no lane, on this branch or already on the default branch? Exit 1 when there are any |
 | `python3 $S/aidlc_config.py validate \| show \| get <key> \| new-feature <slug> --title "..." \| next` | What does `aidlc/config.toml` say; create the next feature folder; which feature, ADR and port numbers are free in every worktree and branch |
 
 ## Terminal: per-skill checkers
@@ -216,10 +217,10 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 | `aidlc-ticket-contract/scripts/ticket_check.py --root NNN --ticket T-nnn [--entry] \| --all` | criteria copied word for word with a test level; data classes; tier not below its files; flag and rollback; no criterion left out of every ticket |
 | `aidlc-task-plan/scripts/plan_check.py --root NNN --ticket T-nnn [--require-approved] [--base main]` | every criterion in the test surface at its level; tiers; a person approved before the first code commit; the diff stays inside the plan |
 | `aidlc-tdd-acceptance/scripts/test_first.py record-red\|record-green\|check --root NNN --ticket T-nnn` | the tests failed before the code (recorded), then passed; each criterion has a test at its level |
-| `aidlc-agent-run/scripts/batch_check.py --root NNN --ticket T-nnn --base main` | off main; under the size cap; every commit names its ticket and model |
+| `aidlc-agent-run/scripts/batch_check.py --root NNN --ticket T-nnn --base main` | off main; under the size cap; every commit names its model and a ticket that exists and was still open when the change began |
 | `aidlc-tier-review/scripts/tier_check.py [--root NNN --ticket T-nnn --review] --base main` | the change's tier per file; the review record ticks the checklist to that tier, signed by a person who did not write it |
 | `aidlc-tier-review/scripts/pr_review_check.py [--pr 42] [--base main]` | the approval on the GitHub pull request: by a person with write access who did not write the change, on the code as it is now (`[review] source = "pull_request"`) |
-| `aidlc-mutation-gate/scripts/mutation_check.py --root NNN --ticket T-nnn --base main [--verify] \| --files <f>` | the tests of each critical (Tier 3) module touched kill enough mutants; run in a temporary copy |
+| `aidlc-mutation-gate/scripts/mutation_check.py --root NNN --ticket T-nnn --base main [--verify] \| --files <f> [--tests <t>]` | the tests of each critical (Tier 3) module touched kill enough mutants; run in a temporary copy; a test file that cannot be run fails the check |
 | `aidlc-ui-quality/scripts/ui_check.py [--base main] [file or folder ...]` | UI code: missing alt, labels, names and `lang`, removed focus, blocked zoom or paste; warns on motion, click handlers on plain elements, colours that are no token |
 | `aidlc-code-review/scripts/diff_guard.py` | the diff: secrets, debug leftovers, untraced TODOs, missing tests |
 | `aidlc-test-case-design/scripts/tc_check.py` | every Must criterion and NFR has a test case |
@@ -280,6 +281,8 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 | `python3 .claude/skills/aidlc-workflow-status/tests/test_aidlc_scripts.py` | the orchestrator scripts' own tests |
 | `python3 .claude/skills/aidlc-workflow-status/tests/test_ideate_scripts.py` | the Phase 2 Ideate checkers' tests (needs PyYAML) |
 | `python3 .claude/skills/aidlc-workflow-status/tests/test_develop_scripts.py` | the Phase 3 Develop checkers' tests |
+| `python3 .claude/skills/aidlc-workflow-status/tests/test_lane_scripts.py` | lanes, delegated gates, feature numbers, unpriced audits and the mutation runner |
+| `python3 .claude/skills/aidlc-workflow-status/tests/test_field_scripts.py` | what a real project showed to be wrong: tables, red runs, specs after the build, empty features, forked sessions, the commit check |
 | `python3 .claude/skills/aidlc-workflow-status/tests/test_launch_scripts.py` | the Phase 4 Launch checkers' tests |
 | `python3 .claude/skills/aidlc-knowledge-hub/tests/test_kb_build.py` | the knowledge hub's tests |
 | `python3 .claude/skills/aidlc-repo-knowledge/tests/test_repo_knowledge.py` | the repository and database readers and the `generic` profile |

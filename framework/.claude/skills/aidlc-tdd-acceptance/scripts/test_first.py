@@ -12,7 +12,7 @@ record-green keeps T-nnn-green.json only when the same kind of command PASSES.
 check FAIL: no ticket; a criterion with no test that names its ID in a file of its level ([develop.levels]
       in aidlc/config.toml; default unit src/**/*.test.ts, int test/*.int.test.ts, contract route tests,
       e2e e2e/features/*.feature); no red record; a red record that exited 0.
-check WARN: the red output names none of the ticket's criterion IDs; no green record, or a green record
+check WARN: the red run stopped before the tests ran (a missing module), or its output names none of the ticket's criterion IDs; no green record, or a green record
       older than the red one; a skipped or focused test (.skip, .only, @skip) in a file that names a criterion.
 Exit 1 on any FAIL. Never edit an assertion to go green (R8).
 """
@@ -22,6 +22,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import aidlc_config, aidlc_specs as S, aidlc_develop as D  # shared readers
 
 SKIP = re.compile(r"\b(it|test|describe|Scenario)\.(skip|only|todo)\b|@skip\b|\bxit\(|\bfit\(")
+# The run stopped before any test did: a module that is not there yet makes every test file red, whatever it asserts.
+NOT_LOADED = re.compile(r"(?i)cannot find module|failed to resolve|ModuleNotFoundError|ImportError|No module named|cannot find symbol|"
+                        r"cannot find package|unresolved import|undefined: \w+|was not able to start|error TS\d+")
 SKIP_DIRS = {"node_modules", ".git", "dist", "coverage", ".astro", "runbook", "aidlc"}
 
 
@@ -35,6 +38,12 @@ def walk(repo):
 def tagged(cid, text):
     alt = cid.replace("-", "_").replace(".", "_")
     return re.search(rf"(?<![\w.]){re.escape(cid)}(?![\d])|{re.escape(alt)}(?!\d)", text) is not None
+
+
+def results_only(output):
+    """The output without the source lines a runner prints around an error: a test name in one of those did not run."""
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", output)
+    return "\n".join(ln for ln in plain.splitlines() if not re.match(r"\s*>?\s*\d+\s*[|│]", ln))
 
 
 def record(a, F, want_fail):
@@ -58,7 +67,8 @@ def record(a, F, want_fail):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         json.dump({"ticket": a.ticket, "kind": kind, "command": " ".join(cmd), "exit": p.returncode,
-                   "at": started, "tail": tail}, f, indent=2)
+                   "at": started, "names": sorted(set(re.findall(r"US-\d+\.\d+", results_only(out).replace("_", ".")
+                                                                 .replace("US.", "US-")))), "tail": tail}, f, indent=2)
     print(tail)
     print(f"Result: PASS: {kind} run recorded in {os.path.relpath(path)}")
 
@@ -101,8 +111,11 @@ def check(a, F, repo, cfg):
         fails.append(f"no red run recorded: run the new tests before the code with `test_first.py record-red --ticket {a.ticket} -- <cmd>`")
     elif r.get("exit") == 0:
         fails.append("the recorded red run exited 0")
-    elif not any(tagged(cid, r.get("tail", "")) for cid in t["criteria"]):
-        warns.append("the red run's output names none of the ticket's criteria; put the ID in each test name")
+    elif not any(cid in r.get("names", []) or tagged(cid, results_only(r.get("tail", ""))) for cid in t["criteria"]):
+        stop = NOT_LOADED.search(r.get("tail", ""))
+        warns.append(f"the red run stopped before the tests ran ('{stop.group(0)}'): any test would be red, so it proves nothing about these. "
+                     "Add an empty stub of the new module and record the run again, so each test fails on what it asserts" if stop else
+                     "the red run's output names none of the ticket's criteria; put the ID in each test name")
     if not g:
         warns.append(f"no green run recorded (`test_first.py record-green --ticket {a.ticket} -- <cmd>`)")
     elif r and g.get("at", "") < r.get("at", ""):

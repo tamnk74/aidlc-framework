@@ -9,6 +9,7 @@ Caps come from [develop] max_code_lines / max_diff_lines in aidlc/config.toml; a
 
 FAIL: on the default branch; non-test code over the cap; everything over the total cap; a commit
       without a `Task: NNN/T-nnn` trailer (or `Fixes: DEF-nnnn` in the bug-fix lane);
+      a commit whose code is filed under a task that does not exist or was already done at the base;
       with --ticket, a commit that names another task.
 WARN: a commit that states no model (`Co-Authored-By: Claude <model>` or `Model:` trailer: say "none"
       when a person wrote it); uncommitted changes; the plan says unattended but this is not a worktree.
@@ -57,6 +58,14 @@ def main():
         fails.append(f"{n_all} changed lines in all, over the total cap of {total_cap}")
     cs = D.commits(repo, base)
     num = os.path.basename(S.resolve_feature(a.root, aidlc_config.specs_root(cfg)) or "")[:3] if a.root else ""
+    for r in D.lanes(repo, base, cfg):
+        if re.search("already done|is not a task|there is no feature", r["why"]):
+            fails.append(f"commit {r['sha']} '{r['subject'][:50]}' is filed under the wrong task: {r['why']} (R12)")
+    ours = re.compile(rf"(?im)^Tasks?:.*(?<![\w-]){re.escape(a.ticket)}\b") if a.ticket else None
+    foreign = [c for c in cs if ours and not ours.search(c["subject"] + "\n" + c["body"])]
+    if foreign and len(foreign) < len(cs) and cs[0] in foreign:
+        warns.append(f"{len(foreign)} of {len(cs)} commits do not name {a.ticket}. When this branch is built on another that is not merged yet, "
+                     "compare with that one: --base <its branch>")
     for c in cs:
         msg = c["subject"] + "\n" + c["body"]
         if not TASK.search(msg):

@@ -4,7 +4,7 @@ description: install.py install, its options, what it detects, and which files b
 ---
 
 ```sh
-python3 ~/aidlc-framework/install.py install <project> [--profile NAME] [--name N] [--ci] [--no-scaffold] [--no-guard] [--force]
+python3 ~/aidlc-framework/install.py install <project> [--profile NAME] [--name N] [--ci] [--no-scaffold] [--no-guard] [--commit-hook] [--force]
 ```
 
 `install` refuses to run twice on the same project (it finds the manifest): use [`upgrade`](/aidlc-framework/install/upgrade/),
@@ -16,6 +16,7 @@ or `--force`.
 | `--profile NAME` | Lays a profile's files over the core; see [Profiles](/aidlc-framework/install/profiles/). `install.py list` shows what is available |
 | `--name N` | The product name, if the folder name is not it |
 | `--no-guard` | Does not register the [guard](/aidlc-framework/operate/guard/) in `.claude/settings.json` |
+| `--commit-hook` | Adds the [commit check](/aidlc-framework/operate/guard/#the-commit-check) to this clone |
 | `--no-scaffold` | Installs the framework files only and writes no project files |
 | `--ref REF` | Downloads that branch, tag or commit from GitHub and installs it; see [Install from GitHub](/aidlc-framework/install/from-github/) |
 | `--force` | Replaces your own files where they clash with the framework's; otherwise they are kept and listed as `CONFLICT` |

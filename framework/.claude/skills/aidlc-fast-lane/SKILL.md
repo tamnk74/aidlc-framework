@@ -18,7 +18,7 @@ Anything else is the feature lane. When the code shows that one of these is not 
 
 ## Before the code
 
-1. Read the code it touches first; most questions are answered there. Create the folder: `aidlc_config.py new-feature "<slug>" --title "<Title>" --lane fast`. It writes `change.md` from `references/change-template.md`.
+1. Read the code it touches first; most questions are answered there, and sometimes the change is there already: then say so and stop. Create the folder: `aidlc_config.py new-feature "<slug>" --title "<Title>" --lane fast`. It writes `change.md` from `references/change-template.md`.
 2. Fill the page. What the intent leaves open gets the safest default, as a line under Assumptions. Ask first only when a wrong guess would make the page useless, at most three questions, in one message.
 3. `python3 .claude/skills/aidlc-fast-lane/scripts/change_check.py --root NNN`. Fix the FAILs. A FAIL about the lane's limits: say so and offer the feature lane.
 4. **Stop.** Show the page itself, its assumptions first, and ask one person to approve it for G1 and G2. On their words (R4), run `aidlc_gate.py G2 --root NNN` and add **both** rows it prints with one Edit: they hold the page's fingerprint, so a later change to the page voids the approval.

@@ -2,7 +2,7 @@
 """Evaluate AI-DLC release readiness (QA exit criteria) from the artifacts.
 
 Usage:
-  release_gate.py --root aidlc/specs/NNN-slug [--min-pass-must 100] [--min-pass-all 95]
+  release_gate.py --root NNN [--min-pass-must 100] [--min-pass-all 95]
       [--max-open-critical 0] [--max-open-major 0] [--allow-open-tasks]
 
 Reads qa/test-cases.md, qa/results.csv (latest row per TC wins), qa/defects/DEF-*.md,
@@ -14,53 +14,14 @@ Exit 1 when the proposal is NO-GO.
 import argparse, csv, glob, os, re, sys
 import sys as _sys
 _sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "aidlc-workflow-status", "scripts"))
-import aidlc_config  # project config: aidlc/config.toml
+import aidlc_config, aidlc_specs as S  # project config (aidlc/config.toml) and the shared readers
 
 OPEN = ("open", "in-progress", "fixed", "reopened")
 
 
-def rows(path, first):
-    header, out = None, []
-    if not os.path.exists(path):
-        return out
-    for ln in open(path, encoding="utf-8"):
-        s = ln.strip()
-        if not s.startswith("|"):
-            continue
-        c = [x.strip() for x in s.strip("|").split("|")]
-        if re.match(first, c[0]):
-            if header:
-                out.append(dict(zip(header, c)))
-        elif not set(c[0]) <= set("-: "):
-            header = [x.lower() for x in c]
-    return out
-
-
-def stories(path):
-    out = {}
-    if not os.path.exists(path):
-        return out
-    for p in re.split(r"(?m)^##\s+(?=US-\d+)", open(path, encoding="utf-8").read())[1:]:
-        sid = re.match(r"US-\d+", p).group(0)
-        pr = re.search(r"\*\*Priority:\*\*\s*(\w+)", p)
-        acs, on = [], False
-        for line in p.splitlines():
-            if re.search(r"acceptance criteria", line, re.I):
-                on = True
-                continue
-            if on:
-                m = re.match(r"^\s*(\d+)\.\s+(.+)", line)
-                if m:
-                    acs.append(f"{sid}.{m.group(1)}")
-                elif line.startswith("**") and acs:
-                    on = False
-        out[sid] = {"priority": pr.group(1) if pr else "?", "acs": acs}
-    return out
-
-
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--root", required=True, help="feature spec folder, e.g. aidlc/specs/001-order-cancellation")
+    ap.add_argument("--root", required=True, help="feature number or folder")
     QA = aidlc_config.load()["qa"]  # defaults from aidlc/config.toml [qa]
     ap.add_argument("--min-pass-must", type=float, default=QA["min_pass_must"])
     ap.add_argument("--min-pass-all", type=float, default=QA["min_pass_all"])
@@ -68,10 +29,13 @@ def main():
     ap.add_argument("--max-open-major", type=int, default=QA["max_open_major"])
     ap.add_argument("--allow-open-tasks", action="store_true")
     a = ap.parse_args()
-    J = lambda *p: os.path.join(a.root, *p)
+    F = S.resolve_feature(a.root, aidlc_config.specs_root())
+    if not F:
+        sys.exit(f"no feature matches {a.root!r}")      # an unknown folder would read as an empty feature
+    J = lambda *p: os.path.join(F, *p)
     res = []  # (level, check, detail)  level: PASS, RISK (acceptable with sign-off), FAIL
 
-    cases = {r["id"]: r for r in rows(J("qa", "test-cases.md"), r"^TC-\d+")}
+    cases = {t["id"]: t for t in S.test_cases(F)}
     latest = {}
     if os.path.exists(J("qa", "results.csv")):
         for r in csv.DictReader(open(J("qa", "results.csv"), encoding="utf-8")):
@@ -94,16 +58,17 @@ def main():
         if not_run:
             res.append(("FAIL", "Must cases not run", ", ".join(not_run[:20])))
 
-    S = stories(J("inception", "user-stories.md"))
-    must_acs = [ac for s in S.values() if s["priority"].lower().startswith("must") for ac in s["acs"]]
+    must_acs = [ac for s in S.stories(F).values() if S.is_must(s) for ac in s["acs"]]
     proven = set()
     for k, v in cases.items():
         if ok(k):
-            proven |= set(re.findall(r"US-\d+\.\d+", v.get("covers", "")))
+            proven |= set(v["covers"])
     gap = [ac for ac in must_acs if ac not in proven]
     if must_acs:
         res.append(("PASS" if not gap else "FAIL", "Every Must AC proven by a passing case",
                     f"{len(must_acs) - len(gap)}/{len(must_acs)}" + (f"; missing {', '.join(gap[:15])}" if gap else "")))
+    elif not os.path.isfile(J("change.md")):      # a fast-lane page keeps its criteria on the page
+        res.append(("FAIL", "Every Must AC proven by a passing case", "no Must criterion can be read in inception/user-stories.md"))
 
     op = {"critical": [], "major": [], "minor": [], "trivial": []}
     for f in glob.glob(J("qa", "defects", "DEF-*.md")):
@@ -119,11 +84,11 @@ def main():
     if op["minor"] or op["trivial"]:
         res.append(("RISK", "Open Minor/Trivial (known issues)", ", ".join(op["minor"] + op["trivial"])))
 
-    tasks = rows(J("construction", "tasks.md"), r"^T-\w+")
+    tasks = S.table_rows(S.read(J("construction", "tasks.md")), r"^T-\w+")
     if tasks:
         openx = [t["id"] for t in tasks if t.get("status", "todo").lower().replace(" ", "-") != "done"]
         res.append(("PASS" if not openx else ("RISK" if a.allow_open_tasks else "FAIL"), "All tasks done",
-                    f"{len(openx)} open: {', '.join(openx[:10])}" if openx else f"{len(tasks)} tasks"))
+                    f"{len(openx)} open: {', '.join(openx[:10])}" + (" (let through by --allow-open-tasks)" if a.allow_open_tasks else "") if openx else f"{len(tasks)} tasks"))
 
     dr = J("qa", "design-review.md")
     if os.path.exists(dr):

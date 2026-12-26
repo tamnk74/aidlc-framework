@@ -13,7 +13,7 @@ FAIL: no ticket file or no Status line; a required section (Acceptance criteria,
       `[develop] allowed_cloud_writes` of aidlc/config.toml (default: none, so every cloud-write needs the
       owner's decision first); a declared tier lower than the
       highest tier of its files; no `Flag:` line, or `none` without a reason; a `change` file that does
-      not exist, a `create` file that already does.
+      not exist, a `create` file that already does (unless this feature's own commit added it since the unit's G2).
       --all: a criterion of a task's stories that no ticket covers.
       --entry (Develop entry criteria): G2 not approved for the ticket's unit; Status is not Ready;
       no spec for the unit.
@@ -100,7 +100,9 @@ def check_one(F, tid, repo, entry, fails, warns, cfg=None):
         exists = os.path.exists(os.path.join(repo, f))
         if action == "change" and not exists:
             fails.append(f"{tid}: {f} is marked change, but it does not exist")
-        elif action == "create" and exists:
+        elif action == "create" and exists and (built := D.built_since_g2(repo, F, t["unit"], f)) is None:
+            warns.append(f"{tid}: {f} is marked create and it exists; git cannot tell since when (a shallow clone, or the file is ignored)")
+        elif action == "create" and exists and not built:
             fails.append(f"{tid}: {f} is marked create, but it already exists")
         if spec and f not in spec:
             warns.append(f"{tid}: {f} is not in {t['unit']}'s spec; update the spec or drop it")

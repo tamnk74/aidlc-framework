@@ -15,27 +15,7 @@ Writes a matrix ending with "Result: PASS" or "Result: FAIL". Exit 1 on FAIL.
 import argparse, datetime, glob, os, re, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "aidlc-workflow-status", "scripts"))
-import aidlc_specs  # shared readers
-
-
-def stories(path):
-    out = {}
-    for p in re.split(r"(?m)^##\s+(?=US-\d+)", open(path, encoding="utf-8").read())[1:]:
-        sid = re.match(r"US-\d+", p).group(0)
-        pr = re.search(r"\*\*Priority:\*\*\s*(\w+)", p)
-        acs, on = [], False
-        for line in p.splitlines():
-            if re.search(r"acceptance criteria", line, re.I):
-                on = True
-                continue
-            if on:
-                m = re.match(r"^\s*(\d+)\.\s+(.+)", line)
-                if m:
-                    acs.append(f"{sid}.{m.group(1)}")
-                elif line.startswith("**") and acs:
-                    on = False
-        out[sid] = {"priority": pr.group(1) if pr else "?", "acs": acs}
-    return out
+import aidlc_specs as S  # shared readers
 
 
 def unit_stories(path, units):
@@ -58,12 +38,12 @@ def main():
     ap.add_argument("--all-priorities", action="store_true")
     ap.add_argument("--out")
     a = ap.parse_args()
-    aidlc_specs.root_defaults(ap, a, {"stories": ("inception/user-stories.md", True), "design": ("design", True),
+    S.root_defaults(ap, a, {"stories": ("inception/user-stories.md", True), "design": ("design", True),
                                       "units": ("inception/units-of-work.md", False)})
 
-    S = stories(a.stories)
-    known_acs = {ac for s in S.values() for ac in s["acs"]}
-    scope = {sid for sid, s in S.items() if a.all_priorities or s["priority"].lower().startswith("must")}
+    stories = S.stories_in(a.stories)
+    known_acs = {ac for s in stories.values() for ac in s["acs"]}
+    scope = {sid for sid, s in stories.items() if a.all_priorities or S.is_must(s)}
     if a.unit:
         if not a.units:
             sys.exit("--unit needs --units <units-of-work.md>")
@@ -102,9 +82,9 @@ def main():
 
     rows, fails = [], []
     for sid in sorted(scope, key=lambda x: int(x[3:])):
-        for ac in S[sid]["acs"]:
+        for ac in stories[sid]["acs"]:
             if sid in no_ui:
-                rows.append((ac, S[sid]["priority"], "no UI", "-", "N/A"))
+                rows.append((ac, stories[sid]["priority"], "no UI", "-", "N/A"))
                 continue
             scrs = sorted(spec_acs.get(ac, []))
             built = sorted(html_acs.get(ac, []))
@@ -117,7 +97,7 @@ def main():
                 res = "PASS"
             if res != "PASS":
                 fails.append(f"{ac} {res[6:]}")
-            rows.append((ac, S[sid]["priority"], ", ".join(scrs) or "-", ", ".join(built) or "-", res))
+            rows.append((ac, stories[sid]["priority"], ", ".join(scrs) or "-", ", ".join(built) or "-", res))
 
     unknown = sorted((set(spec_acs) | set(html_acs)) - known_acs)
     for ac in unknown:

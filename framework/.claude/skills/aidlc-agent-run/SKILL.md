@@ -24,7 +24,7 @@ The unattended agent never runs against real infrastructure, never starts or sto
 2. **Pick the lane** from the table and write it in the plan's `Agent and lane` (model id, worktree or branch, task source), if it is not there yet.
 3. **Run it.**
    - *Attended*: on the feature branch, follow `aidlc-task-implementation` with `aidlc-tdd-acceptance`: the tests first and a recorded red run (`test_first.py record-red`), then the code until green.
-   - *Unattended*: dispatch the `aidlc-coder-agent` sub-agent with `isolation: "worktree"` and a brief that holds the ticket path, the plan path, the base branch and the size cap, and nothing from the conversation it does not need. It works test-first in its worktree, commits with the trailers below, and returns its branch, the diff stat and the check results. Read its diff in full before anything else: you are accountable for code you did not type.
+   - *Unattended*: dispatch the `aidlc-coder-agent` sub-agent with `isolation: "worktree"` and a brief that holds the ticket path, the plan path, the base branch and the size cap, and nothing from the conversation it does not need. A worktree can start from an older commit than the base's tip: the brief tells the agent to compare `git rev-parse HEAD` with the base's tip first and, if they differ, to stop and say so. It works test-first in its worktree, commits with the trailers below, and returns its branch, the diff stat and the check results. Read its diff in full before anything else: you are accountable for code you did not type.
 4. **Commit** in small steps, each ending with the trailers:
    ```
    Task: NNN/T-003
@@ -36,10 +36,14 @@ The unattended agent never runs against real infrastructure, never starts or sto
    python3 .claude/skills/aidlc-agent-run/scripts/batch_check.py --root NNN --ticket T-003 --base main
    ```
    Over the cap (`[develop] max_code_lines`, default 400 lines of non-test code) means the ticket was too big: split it (`aidlc-ticket-contract`), do not raise the cap for one change.
+   It also fails when the commits name a task that does not exist, or one that was already done when the change began: new work needs a
+   task of its own.
 6. **Stop after two failed repair attempts** at the same check and report the failure log to the person.
 
 ## Rules
 
 - One ticket per branch or worktree. The worktree is discarded after merge.
+- Several agents building several features: each diff gets the fresh-context review (`aidlc-reviewer-agent`) and passes the baseline check **before** it is stacked onto the others. A review left to the end finds the same mistake copied across features, and every fix then has to be carried through the stack.
+- One agent at a time uses a shared test environment (a test cluster, database or port); the others run unit tests only.
 - The size cap counts code, not records: `aidlc/` files, lockfiles and snapshots do not count.
 - Never weaken, skip or delete a test to go green (R8). Never edit outside the plan's files without asking.
