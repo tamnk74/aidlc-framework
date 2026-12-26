@@ -106,6 +106,7 @@ def check_framework(cfg, rep):
     docs.update({os.path.join(agents_dir, a + ".md"): a for a in agents})
     docs[os.path.join(here, "..", "references", "framework.md")] = "framework.md"
     docs[os.path.join(here, "..", "references", "skill-map.md")] = "skill-map.md"
+    docs.update({os.path.join(here, "..", "references", n): n for n in ("theory.md", "policy.md", "rules.md")})
     docs.update({os.path.join(commands_dir, c + ".md"): f"/{c}" for c in commands})  # skills a command runs must exist
     rules = {int(n) for n in re.findall(r"(?m)^- \*\*R(\d+)\b", fw_text)}
     scripts = {os.path.basename(p) for p in tree(skills_dir).values() if p.endswith(".py")}
@@ -127,6 +128,14 @@ def check_framework(cfg, rep):
             for m in re.findall(r"R1-R(\d+)", text):
                 if int(m) != max(rules):
                     rep.warn("reference", f"{label} says rules R1-R{m}; the framework defines R1-R{max(rules)}")
+    # rules.md explains the rules one by one, and quotes each as framework.md words it
+    detail = S.read(os.path.join(here, "..", "references", "rules.md"))
+    for n, title, wording in re.findall(r"(?m)^- \*\*R(\d+) ([^*]+?)\.\*\* (.+)$", fw_text) if detail else ():
+        said = re.search(rf"(?m)^## R{n} {re.escape(title)}\n\n> (.+)$", detail)
+        if not said:
+            rep.error("reference", f"rules.md has no section `## R{n} {title}` that starts with the rule's wording")
+        elif said.group(1).strip() != wording.strip():
+            rep.error("reference", f"rules.md quotes R{n} differently from framework.md section 7: change both together")
     # 4. slash commands a person is told to type
     typed = dict(docs)
     typed.update({os.path.join(root, *p): "/".join(p) for p in (("docs", "aidlc", "COMMANDS.md"), ("docs", "aidlc", "README.md"),

@@ -17,6 +17,7 @@ export default defineConfig({
       sidebar: [
         { label: 'Install', items: ['install', 'install/from-github', 'install/install', 'install/upgrade', 'install/adopt', 'install/profiles'] },
         { label: 'Start here', items: ['start/visual-map', 'start/how-it-works', 'start/first-feature', 'start/runs', 'start/daily'] },
+        { label: 'The framework', items: ['framework/theory', 'framework/policy', 'reference/rules'] },
         {
           label: 'Phases',
           items: ['phases/analyze', 'phases/ideate', 'phases/develop', 'phases/launch', 'phases/curate'],
@@ -28,7 +29,7 @@ export default defineConfig({
         },
         { label: 'Lanes', items: ['lanes/small-change', 'lanes/bug-fix', 'lanes/change-request', 'lanes/spike-and-security'] },
         { label: 'Operate', items: ['operate/checks', 'operate/incidents', 'operate/guard', 'operate/troubleshooting', 'operate/maintain'] },
-        { label: 'Reference', items: ['reference/commands', 'reference/skills', 'reference/checkers', 'reference/rules'] },
+        { label: 'Reference', items: ['reference/commands', 'reference/skills', 'reference/checkers'] },
       ],
     }),
   ],

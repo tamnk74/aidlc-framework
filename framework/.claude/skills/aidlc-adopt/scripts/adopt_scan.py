@@ -14,6 +14,7 @@ Items:
   people        [people] are named, not the placeholder "Owner"
   review        [review] source says where G3 reads the human approval
   strict mode   [gates] strict says whether a gate may be approved in advance and a change may merge without one
+  policy        docs/aidlc/policy.md: which of the project's own decisions about AI still rest on the framework's defaults
   safety rules  the project's instruction file has at least one rule under Forbidden and under Mandated
                 (a heading with only a comment under it is still to do)
   risk tiers    docs/aidlc/risk-tiers.md has rows beyond the generated ones
@@ -81,6 +82,11 @@ def items(cfg, root):
                 "On GitHub, make the AI-DLC check required in branch protection" if on else
                 "off: a gate may be approved in advance and a change may merge without one; both are reported. "
                 "[gates] strict = true, on the default branch, allows neither"))
+    rows = S.table_rows(S.read(os.path.join(root, "docs", "aidlc", "policy.md")), r"^\d+$")
+    left = [r.get("decision", "?") for r in rows if not r.get("decided by, on", "").strip()]
+    out.append(("policy", "check", "no docs/aidlc/policy.md, so the framework's defaults hold: write it from section 13 of its policy.md" if not rows else
+                f"{len(left)} of {len(rows)} decisions rest on the framework's default: {'; '.join(left)}" if left else
+                f"all {len(rows)} decisions in docs/aidlc/policy.md name who made them: confirm they are current"))
     text = "\n".join(S.read(p) for p in instruction_files(root))
     has_rules = has_rule(text, "forbidden|never") and has_rule(text, "mandated|always")
     out.append(("safety rules", "check" if has_rules else "todo",

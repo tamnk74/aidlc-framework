@@ -4,7 +4,8 @@
 This project uses the spec-driven AI-DLC framework. The rulebook is
 `.claude/skills/aidlc-workflow-status/references/framework.md`: five phases (Analyze, Ideate, Develop, Launch, Curate),
 gates G1-G5 approved by people, rules R1-R12, one ID thread from intent to production. Every command is in
-`docs/aidlc/COMMANDS.md`. Configuration is `aidlc/config.toml`; specs live in `aidlc/specs/NNN-slug/`.
+`docs/aidlc/COMMANDS.md`. Configuration is `aidlc/config.toml`; specs live in `aidlc/specs/NNN-slug/`. What an agent may do, and
+with which data, is in `.claude/skills/aidlc-workflow-status/references/policy.md`.
 
 - `/aidlc [NNN]` where things stand · `/aidlc-new <intent>` start (it picks the lane) · `/aidlc-run NNN` every
   step to the next gate, one round of questions at a time · `/aidlc-next NNN` the next

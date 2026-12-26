@@ -19,6 +19,9 @@ each tool call and holds the rules that matter most: people approve (R4), no sel
 A refusal holds in every permission mode. Where it would ask, it refuses instead for a sub-agent, and in the
 `bypassPermissions` and `dontAsk` modes, where a prompt may not reach you.
 
+Not everything is held this strongly. [Rules R1-R12](/aidlc-framework/reference/rules/) says for each rule whether it is blocked, checked, read
+or only asked for.
+
 ## When it asks
 
 Read the row or the command, and allow it only if it is what you said. For a gate, your click is the confirmation: check
@@ -73,5 +76,7 @@ the line to add. To turn the check off, delete `.git/hooks/commit-msg`.
 
 - **It is not a sandbox.** It reads the text of a command. A script that pushes, or a file name hidden in a variable, gets past it.
   Turn on branch protection with a required review: that is the control nobody can talk around.
+- **It does not know your deployment commands.** Pushes, tags and releases are refused; `terraform apply` is not recognised. Keep production
+  credentials out of the agent's environment.
 - **It covers Claude Code only.** Your own terminal, CI and other tools are not checked.
 - **It does not check `Approved by:` and `Reviewed by:` lines** in plans and review records. Read those yourself at the gate.

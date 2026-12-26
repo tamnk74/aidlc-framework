@@ -18,7 +18,7 @@ What is installed:
   framework files   .claude/skills/{aidlc,design-hub}-*, .claude/agents/aidlc-*, .claude/commands/aidlc-*,
                     .claude/hooks/aidlc_{guard,commit_msg}.py, docs/aidlc/{COMMANDS,README}.md. Recorded, with a checksum each, in aidlc/.framework-manifest.json.
   project files     written once, from this project's own facts, and never touched again: aidlc/config.toml,
-                    aidlc/specs/, docs/aidlc/{risk-tiers,improvement-backlog,...}.md, the knowledge hub, the
+                    aidlc/specs/, docs/aidlc/{risk-tiers,policy,...}.md, the knowledge hub, the
                     learned-rules library, and a managed block in .claude/CLAUDE.md.
   one hook entry    in .claude/settings.json, which loads the guard (your other settings are kept).
   one git hook      only with --commit-hook: .git/hooks/commit-msg, which says so when a commit has product code in no lane.
@@ -295,6 +295,7 @@ def scaffold(target, a, notes):
     files = {
         "aidlc/config.toml": template("config.toml") + profile_config(a.profile),
         "docs/aidlc/risk-tiers.md": template("risk-tiers.md"),
+        "docs/aidlc/policy.md": template("policy.md"),
         "docs/aidlc/improvement-backlog.md": template("improvement-backlog.md"),
         "docs/aidlc/instruction-reviews.md": template("instruction-reviews.md"),
         "docs/aidlc/architecture-review-log.md": template("architecture-review-log.md"),

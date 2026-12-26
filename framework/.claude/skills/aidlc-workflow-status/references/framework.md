@@ -6,6 +6,9 @@ It adds one thing on top: **spec-driven development**. The spec (requirements, a
 contracts, screens, test cases) is written, checked and frozen before code, and code is checked
 against the spec, not the other way round.
 
+Three pages beside this one go deeper: [theory.md](theory.md) says why the framework works this way, [policy.md](policy.md) who may do
+what and with which data, and [rules.md](rules.md) explains R1-R12 one by one.
+
 ## 1. Principles
 
 1. **Spec first, code second.** No production code without a task that traces to a validated story.
@@ -278,6 +281,7 @@ The framework is project-independent: copy `.claude/skills` and `.claude/agents`
 | `[[services]]` | name, kind, path, port | architecture, test-execution, observability |
 | `[[environments]]` | name, domain, base_url, `deploy_command`, `ai_may_deploy` | deployment-plan, test-execution |
 | `[gates]` | `strict`: `true` accepts no approval in advance and no merge of product code that lacks a gate (section 3); default `false` | the guard, `aidlc_gate.py`, `aidlc_status.py`, `aidlc_doctor.py`, `lane_check.py`, the commit check, `ticket_check.py`, `change_check.py` |
+| `docs/aidlc/policy.md` (a file, not a section) | what the project decides about its use of AI: owner, approved tools, data, exceptions ([policy.md](policy.md), section 13) | `adopt_scan.py`, people |
 | `[review]` | `source`: `pull_request` (G3 reads the approval from GitHub) or `record` (the signed review record) | `aidlc_gate.py` G3, `pr_review_check.py` |
 | `[people]` | who to ask at each gate (hints only; R4 still applies) | orchestrator |
 
@@ -401,7 +405,8 @@ the work was done.
 
 ## 7. Rules
 
-Persona files and skills cite these by number.
+Persona files and skills cite these by number. [rules.md](rules.md) gives the reason for each, how it is held and its exceptions; it quotes
+the wording below, so change both together.
 
 - **R1 Spec first.** No production code without a task tracing to a story that passed G1, and a unit that passed G2.
 - **R2 One owner per artifact.** Only the owning role (section 6) edits an artifact. Others raise a question to the owner, in the artifact's "Open questions" section or in the conversation.

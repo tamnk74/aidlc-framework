@@ -7,6 +7,9 @@ frozen before code, and code is checked against the spec.
 
 - The rulebook: [`.claude/skills/aidlc-workflow-status/references/framework.md`](../../.claude/skills/aidlc-workflow-status/references/framework.md)
   (phases, gates, artifact layout, IDs, roles, rules R1-R12, pillars, lanes).
+- Why it works this way: [`theory.md`](../../.claude/skills/aidlc-workflow-status/references/theory.md). Who may do what, and with which data:
+  [`policy.md`](../../.claude/skills/aidlc-workflow-status/references/policy.md), with this project's own decisions in `docs/aidlc/policy.md`.
+  Each rule explained: [`rules.md`](../../.claude/skills/aidlc-workflow-status/references/rules.md).
 - Every command: [COMMANDS.md](COMMANDS.md).
 - The project's rules every session loads: [`.claude/CLAUDE.md`](../../.claude/CLAUDE.md).
 
