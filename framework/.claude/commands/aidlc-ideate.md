@@ -12,9 +12,10 @@ note with the rejected alternatives, an ADR per significant decision, the API an
    its role, one skill per turn, and ask before starting the next:
    - **decisions** (Architect), first: `aidlc-design-decisions`, i.e. `/aidlc-decisions` → `/aidlc-options` → the
      person chooses → `/aidlc-adr` (uses `aidlc-adr-records`)
-   - **design** (Designer; only when the feature has a UI): `aidlc-design-brief` → `aidlc-prototype` (when the
+   - **design** (Designer; only when the feature has a UI): `aidlc-design-brief` → `aidlc-visual-direction` (only
+     when there is no design system; `/aidlc-direction`) → `aidlc-prototype` (when the
      question needs real users; `/aidlc-prototype`) → `aidlc-screen-specs` → `aidlc-html-design` →
-     `aidlc-design-traceability`. If the project has no `design-hub/`, the `design-hub-*` skills are skipped unless one is created.
+     `aidlc-design-critique` (`/aidlc-critique`) → `aidlc-design-traceability`. If the project has no `design-hub/`, the other `design-hub-*` skills are skipped unless one is created.
    - **architecture** (Architect): `aidlc-architecture-design` (only for a feature that changes the system's shape;
      otherwise the design note is enough) → `aidlc-diagrams` (`/aidlc-diagram`) → `aidlc-domain-api-design` per unit
      (`/aidlc-contract`, plus the project's contract check if it has one) → `aidlc-threat-model` when the feature adds attack

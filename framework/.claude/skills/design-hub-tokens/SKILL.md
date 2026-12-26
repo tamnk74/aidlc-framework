@@ -22,7 +22,7 @@ design-hub/
 
 ## Workflow
 
-1. **Collect the sources.** Use what the user shared (files in the repo or attached, pasted text, URLs via web fetch, screenshots). If they have shared nothing yet, say what you need (colors, type scale, spacing/grid, radii, elevation, motion, breakpoints, component rules, a11y requirements) and offer `assets/starter-tokens.json` as a clearly labeled placeholder to be replaced. Never present starter values as their Design Hub.
+1. **Collect the sources.** Use what the user shared (files in the repo or attached, pasted text, URLs via web fetch, screenshots). If they have shared nothing yet, say what you need (colors, type scale, spacing/grid, radii, elevation, motion, breakpoints, component rules, a11y requirements) If they have no design system at all, run `aidlc-visual-direction`, which derives one from the product and lets them choose. `assets/starter-tokens.json` is only a clearly labeled placeholder for a throwaway. Never present starter values as their Design Hub.
 2. **Extract faithfully.** Record each value exactly as the source states it. When the source gives a name and a purpose, keep both. Separate **primitive** tokens (`color.blue.600`) from **semantic** tokens (`color.action.primary` -> `{color.blue.600}`); components and pages should consume semantic tokens only. If the source only has primitives, propose semantic names and mark them as proposals.
 3. **Flag, don't fix.** Contradictions, missing states (hover/disabled/focus), contrast failures between declared pairs, and values off the stated grid go into a "Gaps and conflicts" list for the user. Do not silently correct their system.
 4. **Write `tokens.json`** (format below), then generate outputs:
@@ -30,6 +30,10 @@ design-hub/
    python3 .claude/skills/design-hub-tokens/scripts/tokens_build.py design-hub/tokens.json --out design-hub
    ```
    It writes `tokens.css` and `figma-variables.json` and prints warnings for unresolved aliases and invalid values.
+   Then check the contrast of the pairs that meet on screen, in every theme (list them under `$pairs`; format in `aidlc-visual-direction/references/direction-template.md`):
+   ```bash
+   python3 .claude/skills/aidlc-visual-direction/scripts/direction_check.py --tokens design-hub/tokens.json
+   ```
 5. **Write `rules.md`**: short, imperative, grouped (Color, Type, Spacing & layout, Components, Motion, Accessibility, Content). Quote the Design Hub's own rules; add only clearly labeled inferences. This file is what the review skill grades against.
 6. **Report**: what was captured, the gaps and conflicts, what you need the user to confirm.
 

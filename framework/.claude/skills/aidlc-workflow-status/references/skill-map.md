@@ -14,11 +14,13 @@ Rules, gates and IDs are in `framework.md`. Paths are relative to the feature fo
 | 1 Analyze | Analyst; PO signs | aidlc-requirements-brief | inception/, validation.md | inception/requirements-brief.md; signed at G1, hand-off to Ideate |
 | 2 Ideate · decisions | Architect (+ design critic sub-agent) | aidlc-design-decisions | inception/, system/adr/, CLAUDE.md safety rules | construction/design-note.md (D-n, options, critic, choice) |
 | 2 Ideate · design | Designer | aidlc-design-brief | inception/ | design/design-brief.md |
+| 2 Ideate · design | Designer; a person chooses | aidlc-visual-direction (only with no design system) | brief, stories | design/visual-direction.md (VD-x), design/directions/ (tokens, specimens); the choice becomes design-hub/ |
 | 2 Ideate · design | Designer + PO | aidlc-prototype (when real users must try it) | brief, stories, the project's design tokens | design/prototypes/P-nn-*/ (variants, F-n findings, PO decision) |
 | 2 Ideate · design | Designer | design-hub-tokens | design system docs | design-hub/ token files (JSON and CSS), rules.md |
 | 2 Ideate · design | Designer | aidlc-screen-specs | brief, stories | design/flows.md, design/screens/ |
 | 2 Ideate · design | Designer | aidlc-html-design (uses design-hub-html-builder) | specs, tokens | design/html/ |
 | 2 Ideate · design | Designer | design-hub-review | html, design-hub rules | review report |
+| 2 Ideate · design | Designer (+ design critic sub-agent) | aidlc-design-critique | the rendered screens, flows, design rules | design/critique.md (DC-n, decisions), design/critique/ (pictures); qa/design-critique.md in Launch |
 | 2 Ideate · design | Designer | aidlc-design-traceability | stories, specs, html | design/traceability.md (Result: PASS/FAIL) |
 | 2 Ideate · design | Designer | design-hub-figma-sync (optional) | tokens, html | Figma file, design/figma-map.json |
 | 2 Ideate · architecture | Architect | aidlc-architecture-design | inception, design | construction/architecture.md |
@@ -36,6 +38,7 @@ Rules, gates and IDs are in `framework.md`. Paths are relative to the feature fo
 | 3 Develop | Developer | aidlc-tdd-acceptance | acceptance criteria, plan's test surface | tests tagged US-xxx.n; evidence/T-nnn-red.json, -green.json |
 | 3 Develop · build | Developer (+ coder sub-agent in a worktree) | aidlc-agent-run | approved plan | commits with Task and model trailers, under the size cap |
 | 3 Develop | Developer | aidlc-task-implementation | task, contracts, screens | code, task status |
+| 3 Develop | Developer | aidlc-ui-quality (when a screen changes) | the changed UI code, the running app | the `## UI` part of the review report |
 | 3 Develop | Developer (+ reviewer sub-agent) | aidlc-code-review | diff, spec | review report (the AI pre-review); input to G3 |
 | 3 Develop · review | Developer + a human reviewer | aidlc-tier-review | diff, risk tiers, checklist | construction/reviews/T-nnn.md; input to G3 |
 | 3 Develop · Tier 3 | Developer | aidlc-mutation-gate | critical modules the change touches | evidence/T-nnn-mutation.json (score, survivors) |
@@ -92,7 +95,9 @@ above as the owning role and stops at every gate.
 | `/aidlc-options <NNN> [D-n]` | Phase 2: options per decision, then the critic argues against the favourite |
 | `/aidlc-adr <NNN> <D-n> <choice>` | Phase 2: record the person's choice, adr-records |
 | `/aidlc-diagram <NNN\|system> <kind> [subject]` | Phase 2: diagrams (context, container, sequence, dataflow, state, er) |
+| `/aidlc-direction <NNN> [the look so far]` | Phase 2: visual-direction, two or three looks on a real screen; a person chooses |
 | `/aidlc-prototype <NNN> <question>` | Phase 2: prototype variants; then findings and the PO's decision |
+| `/aidlc-critique <NNN> [SCR-nnn]` | Phase 2 (and 4, on the build): design-critique, the critic in screens mode; the Designer decides on each DC-n |
 | `/aidlc-contract <NNN> [UOW-n]` | Phase 2: domain-api-design + the project's contract check, if any |
 | `/aidlc-spec <NNN> <UOW-n>` | Phase 2: agent-spec |
 | `/aidlc-ideate-check <NNN>` | Phase 2: every Ideate checker + the critic in validate mode, before G2 |
@@ -102,6 +107,7 @@ above as the owning role and stops at every gate.
 | `/aidlc-tests <NNN> <T-nnn>` | Phase 3: tdd-acceptance at each criterion's level; red run recorded |
 | `/aidlc-build <NNN> <T-nnn> [--unattended]` | Phase 3: agent-run, attended or coder sub-agent in a worktree; batch check |
 | `/aidlc-review <NNN> <T-nnn>` | Phase 3: tier-review with the code-review pre-review; mutation on Tier 3 |
+| `/aidlc-ui-review [<NNN> <T-nnn>\|<files>]` | Phase 3: ui-quality on the changed screens |
 | `/aidlc-mutate <NNN> <T-nnn>` | Phase 3: mutation-gate on the critical modules touched |
 | `/aidlc-refactor <target> [goal]` | Phase 3: behaviour-preserving refactor, green before and after |
 | `/aidlc-debug <error>` | Phase 3: root cause from the error and code flow, a failing test, then `/aidlc-fix` |

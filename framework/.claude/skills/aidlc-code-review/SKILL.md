@@ -29,7 +29,7 @@ A review in AI-DLC answers two questions: is the code good, and is it what was a
    - NFR tactics present (timeouts, indexes, caching, rate limits, accessibility, logging without PII)
    - security: input validation, authorization on every operation, injection, secrets, error leakage
    - maintainability: naming, size, duplication, dead code, test quality
-   - UI: design tokens, every state in the screen spec, focus and labels
+   - UI: design tokens, every state in the screen spec, focus and labels. When the change touches a screen, run `aidlc-ui-quality`; its `## UI` section goes in this report
 5. **Get fresh eyes.** Dispatch the `aidlc-reviewer-agent` sub-agent (Agent tool) with the base branch and the task ID. It reads the spec and the diff with no knowledge of how the code was written and ends with `blockers=<n> should_fix=<n>`. Merge its findings into yours, marking which came from it.
 6. **Write the report**, ordered by severity: **Blocker** (wrong behavior vs criteria, security issue, contract break, secret), **Major** (missing test or state, ADR deviation, NFR gap), **Minor** (style, naming, small cleanups). Each finding gives file and line, what rule or artifact it violates (cite the AC, operation, ADR or checklist item), and a concrete fix. Group repeats into one finding with a count. Open with a verdict: ready, ready after fixes, or not ready.
 7. **Offer to fix**, and after fixing re-run the guard, tests and coverage check and report the before/after.

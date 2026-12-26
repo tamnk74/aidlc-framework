@@ -28,18 +28,21 @@ one spec per unit and the task list.
    a reason for every rejection. A fresh-context critic then argues against the favourite.
 3. **Choose and record** – you choose. `/aidlc-adr 003 D-1 B, because ...` writes your choice and the ADR as
    `proposed`; it becomes `accepted` when you say so.
-4. **Prototype, for a UI** – `/aidlc-prototype 003 <question>`. Throwaway variants side by side, using
+4. **Choose a look, for a UI with no design system** – `/aidlc-direction 003`. Two or three directions on the same real
+   screen; you choose one and it becomes the design tokens.
+5. **Prototype, for a UI** – `/aidlc-prototype 003 <question>`. Throwaway variants side by side, using
    the project's design tokens only, accessible to WCAG 2.2 AA. You run the keyboard and screen-reader pass and the
-   sessions; the PO decides which findings change the design. Then the screen specs.
-5. **Diagrams** – `/aidlc-diagram 003 sequence <request>`, drawn from the real code; new elements marked.
-6. **Contract** – `/aidlc-contract 003 UOW-1`. `openapi.yaml` where every operation carries its kind, request schema,
+   sessions; the PO decides which findings change the design. Then the screen specs and
+   HTML designs, and `/aidlc-critique 003`: a fresh-context critic on the rendered screens, you decide on each finding.
+6. **Diagrams** – `/aidlc-diagram 003 sequence <request>`, drawn from the real code; new elements marked.
+7. **Contract** – `/aidlc-contract 003 UOW-1`. `openapi.yaml` where every operation carries its kind, request schema,
    response, error codes, the project's safety behaviour and an example. A profile can add its own contract
    check (`[contract] checks`). Review it before any code.
-7. **Test track** – the test plan, then test cases for every criterion and NFR, reviewed by an independent QA agent.
-8. **Spec per unit** – `/aidlc-spec 003 UOW-1`. Goal, files, interfaces, criteria with test cases, safety rules,
+8. **Test track** – the test plan, then test cases for every criterion and NFR, reviewed by an independent QA agent.
+9. **Spec per unit** – `/aidlc-spec 003 UOW-1`. Goal, files, interfaces, criteria with test cases, safety rules,
    out of scope, done-when. It is ready only with `Open questions: None.`
-9. **Plan** – `/aidlc-ideate 003 plan` slices the specs into tasks.
-10. **Validate** – `/aidlc-ideate-check 003`. Every checker, the end-to-end trace, and the critic looking for
+10. **Plan** – `/aidlc-ideate 003 plan` slices the specs into tasks.
+11. **Validate** – `/aidlc-ideate-check 003`. Every checker, the end-to-end trace, and the critic looking for
    requirements not met, contradicted, invented or assumed.
 
 </Steps>
@@ -64,6 +67,8 @@ After G2 the spec is frozen. A change to a criterion, contract or screen goes th
 | `openapi_check.py` | An operation missing its kind, schema, error codes or example, or an unknown error code | Fix the contract; reuse an error code the project already has |
 | `spec_check.py` | A file marked `change` that does not exist; open questions | Mark it `create`; answer the question with its owner |
 | `prototype_check.py` | A raw colour, a missing label | Use a `var(--token)`; label the control |
+| `direction_check.py` | A colour pair under its contrast in one theme | Change the token, not the pair list |
+| `critique_check.py` | A blocker or major still open | The Designer decides: fix, accept or reject, with a reason |
 | `diagram_check.py` | A route that does not exist yet | Mark it `(new)` with a `%% D-n` trace |
 
 ## Commands and skills

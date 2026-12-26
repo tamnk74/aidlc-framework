@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **New: three skills for product design.** Until now the design track checked that a design was complete and on-system, not that it was good.
+  - `aidlc-visual-direction` (`/aidlc-direction`), for a project with no design system: two or three looks derived from the product's subject, each on the same real screen; `direction_check.py` checks the contrast of every colour pair in every theme; a person chooses, and the choice becomes `design-hub/`. `--tokens` runs the colour check on any token file.
+  - `aidlc-design-critique` (`/aidlc-critique`): `aidlc-design-critic-agent` has a third mode, `screens`. It walks the key journeys on the rendered screens and ranks at most twelve findings (`DC-n`), marked measured, seen or opinion; the Designer decides on each. G2 warns when a UI has no critique and fails on a serious finding left open.
+  - `aidlc-ui-quality` (`/aidlc-ui-review`): `ui_check.py` reports missing names, labels, focus and more by file and line, only on lines the change added; then the running app by keyboard, widths and zoom. G3 shows its findings as a warning when a change touches a UI file.
+  - Screen specs now say what each action shows at once, on success, on failure, and how to undo it (`interaction-patterns.md`).
 - **New: install without a clone.** `install.py` works on its own: it downloads the package from GitHub (with `gh`, a token, or no sign-in for a public repository), runs that version's installer and cleans up. `--ref` chooses a branch, tag or commit; `status` says where the installed version came from. It now stops before writing anything when Python is older than 3.11.
 - **New: the fast lane.** `/aidlc-fast` takes one small, Tier 1-2 change from intent to G3 on a single page, `change.md`: one approval covers G1 and G2, then tests, code and pre-review run without a stop. The approval carries the page's fingerprint, so an edit voids it, and G3 fails when the diff leaves the page or touches Tier 3. It replaces the old small-change lane, which skipped G2 and then failed G3 for the lack of it. A one-story change on Tier 3 files is a feature.
 - **Fixed: tests are found in more stacks by default.** `[develop.levels]` now knows the usual Python, Go, Rust, JVM and JavaScript test files, so `test_first.py` works there without configuration.

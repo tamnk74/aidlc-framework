@@ -151,6 +151,12 @@ def g2(p, F, a):
         t = S.read(J("design", "traceability.md"))
         p.ok("Design traceability", "Result: PASS" in t, "design/traceability.md " + ("Result: PASS" if "Result: PASS" in t
              else "missing or FAIL; run design_trace.py"))
+        if os.path.isfile(J("design", "visual-direction.md")):
+            p.run("Visual direction chosen by a person, contrast checked", "aidlc-visual-direction", "direction_check.py", ["--root", F])
+        if os.path.isfile(J("design", "critique.md")):
+            p.run("Design critique: nothing serious left undecided", "aidlc-design-critique", "critique_check.py", ["--root", F])
+        else:
+            p.add("Design critique: nothing serious left undecided", "WARN", "no design/critique.md; run aidlc-design-critique (/aidlc-critique)")
     else:
         p.add("Design traceability", "N/A", "no design/ folder: no UI in this feature")
     for d in sorted(glob.glob(J("design", "prototypes", "P-*"))):
@@ -210,6 +216,9 @@ def g3(p, F, a):
         p.add("Ticket, plan, tests first, batch, tier, mutation", "WARN",
               "name the ticket in --scope (e.g. 'T-003, PR #42') to run the Phase 3 checks")
     p.run("Diff guard (secrets, debug code, conflict markers)", "aidlc-code-review", "diff_guard.py", args)
+    ui_base = a.base or aidlc_config.load().get("project", {}).get("default_branch", "main")
+    if any(f.lower().endswith(aidlc_develop.UI_FILES) for f in aidlc_develop.changed(a._repo, ui_base)):
+        p.run("UI code: names, labels, focus, motion", "aidlc-ui-quality", "ui_check.py", ["--base", ui_base], warn=True)
     if fast:
         pass                                          # test_first.py has matched each criterion to its tests
     elif a.tests:

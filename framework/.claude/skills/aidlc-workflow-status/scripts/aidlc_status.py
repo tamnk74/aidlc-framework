@@ -231,6 +231,9 @@ def main():
     P = "2 Ideate"
     has_ui = exists(J("design"))
     step(P, "Design brief", doc_state(J("design", "design-brief.md")), "", "aidlc-design-brief", "Designer", "Design lead", not has_ui)
+    vd = J("design", "visual-direction.md")
+    vds = "missing" if not exists(vd) else ("validated" if re.search(r"(?mi)^Status:\s*(decided|validated)", read(vd)) else "draft")
+    step(P, "Visual direction (no design system yet)", vds, "", "aidlc-visual-direction", "Designer", "Design lead", True)
     scr = glob.glob(J("design", "screens", "**", "SCR-*.md"), recursive=True)
     step(P, "Flows and screen specs", "missing" if not scr else doc_state(J("design", "flows.md")), f"{len(scr)} screen specs",
          "aidlc-screen-specs", "Designer", "Design lead", not has_ui)
@@ -239,6 +242,11 @@ def main():
     trs = "validated" if re.search(r"Result:\s*PASS", tr) else ("draft" if tr else "missing")
     step(P, "HTML designs", "missing" if not html else ("validated" if trs == "validated" else "draft"),
          f"{len(html)} screens", "aidlc-html-design", "Designer", "Design lead", not has_ui)
+    crit = J("design", "critique.md")
+    crows = S.table_rows(read(crit), r"^DC-\d+$")
+    undecided = sum(1 for r in crows if r.get("decision", "").strip().lower() in ("", "open", "fix"))
+    step(P, "Design critique", "missing" if not exists(crit) else ("draft" if undecided else "validated"),
+         f"{len(crows)} findings, {undecided} undecided" if exists(crit) else "", "aidlc-design-critique", "Designer", "Design lead", True)
     step(P, "Design traceability", trs, "Result: PASS" if trs == "validated" else ("Result: FAIL" if tr else "not run"),
          "aidlc-design-traceability", "Designer", "Design lead", not has_ui)
     arch = J("construction", "architecture.md")

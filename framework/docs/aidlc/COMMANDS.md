@@ -61,7 +61,9 @@ order the guide's workflow runs them:
 | `/aidlc-decisions NNN` | 1 Read the brief, list the decisions | Every decision the brief leaves open, as `D-n` in `construction/design-note.md`, with what drives it and whether it is Tier 3 or needs an ADR |
 | `/aidlc-options NNN [D-n]` | 2 Generate alternatives | Two or three viable options per decision (trade-offs, failure modes, why each is rejected); a fresh-context critic argues against the favourite |
 | `/aidlc-adr NNN D-n <choice and why>` | 3 Choose and record | Writes the person's choice (`Chosen by:`) and the ADR, `proposed` until the Architect accepts it |
+| `/aidlc-direction NNN [the look so far]` | Choose a look (only with no design system) | Two or three visual directions from the product's own subject, each on the same real screen, contrast checked in every theme; the person's choice becomes `design-hub/` tokens and rules |
 | `/aidlc-prototype NNN <question>` | 4 Prototype where users are involved | Throwaway clickable variants side by side, the project's design tokens only, WCAG 2.2 AA; then `P-nn findings <notes>` records what users showed and what the PO decided |
+| `/aidlc-critique NNN [SCR-nnn] \| build <url>` | Judge the screens | A fresh-context critic walks the key journeys on the rendered screens; at most twelve ranked findings (`DC-n`) in `design/critique.md`, each decided by the Designer |
 | `/aidlc-diagram NNN\|system <kind> [subject]` | Architecture diagrams | Context, container, sequence, dataflow, state or ER in Mermaid, drawn from the code; new elements marked and traced |
 | `/aidlc-contract NNN [UOW-n]` | 5 Draft the contract | Domain model and `openapi.yaml` with the fields the project's contract rules require (operation kind, request schema, error codes, safety fields, examples), for a human review before code |
 | `/aidlc-spec NNN UOW-n` | 6 Write the spec | Goal, files, interfaces, criteria with test cases, safety rules, out of scope, done-when: buildable without a conversation |
@@ -81,6 +83,7 @@ risk-tiered review, and tests of every criterion. In the order the guide's workf
 | `/aidlc-plan NNN T-nnn` | 3 Plan first, then approve | The agent reads the repo and writes `construction/plans/T-nnn.md` (files with tiers, interfaces, migrations, test surface, blast radius, rollback, agent and lane), then **stops for a person's approval** |
 | `/aidlc-tests NNN T-nnn` | 4 Tests from the criteria | Unit, int, contract or e2e tests per criterion, named with its ID; the failing run is recorded before any implementation |
 | `/aidlc-build NNN T-nnn [--unattended]` | 2 Pick the agent and lane, 5 Implement in a small batch | Attended in the conversation, or the `aidlc-coder-agent` in its own worktree for Tier 1-2 work; until green; commits name the ticket and the model; under the size cap |
+| `/aidlc-ui-review [NNN T-nnn \| files]` | Before the review, when a screen changes | A script on the changed lines, then the running app by keyboard, at three widths and zoomed; what could not be tried is `not measured` |
 | `/aidlc-review NNN T-nnn` | 6 Review at the tier | The change's tier from its paths, the AI pre-review, the mutation gate on Tier 3, and the review record a person who did not write it fills in |
 | `/aidlc-mutate NNN T-nnn` or `<file>` | Exit criterion: mutation gate | Breaks a critical module's logic on purpose, in a temporary copy, and checks the tests notice |
 | `/aidlc-develop-check NNN T-nnn` | Entry and exit criteria | Every Develop checker, then the G3 evidence pack |
@@ -170,10 +173,10 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 |---|---|
 | 1 Analyze | `aidlc-requirements-extraction`, `aidlc-research-synthesis`, `aidlc-requirements-analysis`, `aidlc-risk-identification`, `aidlc-gap-analysis`, `aidlc-question-sweep`, `aidlc-stakeholder-validation`, `aidlc-requirements-brief` |
 | 2 Ideate, decisions | `aidlc-design-decisions` (with the `aidlc-design-critic-agent` sub-agent), `aidlc-adr-records` |
-| 2 Ideate, design | `aidlc-design-brief`, `aidlc-prototype`, `aidlc-screen-specs`, `aidlc-html-design`, `aidlc-design-traceability`; `design-hub-tokens`, `design-hub-html-builder`, `design-hub-review`, `design-hub-figma-sync` (only with a design system) |
+| 2 Ideate, design | `aidlc-design-brief`, `aidlc-visual-direction` (only with no design system), `aidlc-prototype`, `aidlc-screen-specs`, `aidlc-html-design`, `aidlc-design-critique`, `aidlc-design-traceability`; `design-hub-tokens`, `design-hub-html-builder`, `design-hub-review`, `design-hub-figma-sync` (only with a design system) |
 | 2 Ideate, architecture | `aidlc-architecture-design`, `aidlc-diagrams`, `aidlc-domain-api-design` (plus the project's contract check, if its profile provides one), `aidlc-threat-model` |
 | 2 Ideate, spec, test and plan | `aidlc-agent-spec`, `aidlc-test-strategy`, `aidlc-test-case-design`, `aidlc-task-breakdown` |
-| 3 Develop | `aidlc-ticket-contract`, `aidlc-task-plan`, `aidlc-tdd-acceptance`, `aidlc-agent-run`, `aidlc-task-implementation`, `aidlc-code-review`, `aidlc-mutation-gate`, `aidlc-tier-review`, `aidlc-delivery-report` |
+| 3 Develop | `aidlc-ticket-contract`, `aidlc-task-plan`, `aidlc-tdd-acceptance`, `aidlc-agent-run`, `aidlc-task-implementation`, `aidlc-ui-quality` (when a screen changes), `aidlc-code-review`, `aidlc-mutation-gate`, `aidlc-tier-review`, `aidlc-delivery-report` |
 | 4 Launch | `aidlc-release-candidate`, `aidlc-release-assurance`, `aidlc-test-execution`, `aidlc-release-readiness`, `aidlc-pipeline-change`, `aidlc-state-migration`, `aidlc-observability-slo`, `aidlc-deployment-plan`, `aidlc-release-validation`, `aidlc-delivery-metrics` |
 | 5 Curate | `aidlc-log-analysis`, `aidlc-incident-response` (with the `aidlc-triage-agent` sub-agent), `aidlc-learn-loop`, `aidlc-instruction-review`, `aidlc-living-docs`, `aidlc-tech-debt`, `aidlc-delivery-metrics`, `aidlc-observability-slo`, `aidlc-retrospective`, `aidlc-ops-feedback-loop` |
 | Any time | `aidlc-fast-lane` (small changes), `aidlc-adopt` (after install), `aidlc-workflow-status` (orchestrator), `aidlc-change-request`, `aidlc-knowledge-hub`, `aidlc-repo-knowledge`, `aidlc-business-knowledge`, `aidlc-audit` |
@@ -215,12 +218,15 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 | `aidlc-tier-review/scripts/tier_check.py [--root NNN --ticket T-nnn --review] --base main` | the change's tier per file; the review record ticks the checklist to that tier, signed by a person who did not write it |
 | `aidlc-tier-review/scripts/pr_review_check.py [--pr 42] [--base main]` | the approval on the GitHub pull request: by a person with write access who did not write the change, on the code as it is now (`[review] source = "pull_request"`) |
 | `aidlc-mutation-gate/scripts/mutation_check.py --root NNN --ticket T-nnn --base main [--verify] \| --files <f>` | the tests of each critical (Tier 3) module touched kill enough mutants; run in a temporary copy |
+| `aidlc-ui-quality/scripts/ui_check.py [--base main] [file or folder ...]` | UI code: missing alt, labels, names and `lang`, removed focus, blocked zoom or paste; warns on motion, click handlers on plain elements, colours that are no token |
 | `aidlc-code-review/scripts/diff_guard.py` | the diff: secrets, debug leftovers, untraced TODOs, missing tests |
 | `aidlc-test-case-design/scripts/tc_check.py` | every Must criterion and NFR has a test case |
 | `aidlc-task-breakdown/scripts/tasks_check.py`, `aidlc-task-implementation/scripts/tasks_tool.py` | tasks trace to stories; a task's context |
 | `aidlc-design-decisions/scripts/decisions_check.py --root NNN` | every decision has two real options, a reason per rejection, a person's choice and its ADR; Tier 3 has a threat model |
 | `aidlc-diagrams/scripts/diagram_check.py <file.md>` | every file, route and ID a diagram names exists, or is marked `(new)` |
 | `aidlc-prototype/scripts/prototype_check.py <folder> --root NNN` | tokens only, basic accessibility, no network, two or more variants, a named question |
+| `aidlc-visual-direction/scripts/direction_check.py --root NNN \| --tokens design-hub/tokens.json` | every colour pair meets its contrast in every theme; two or three directions with a reason and a cost; a person chose |
+| `aidlc-design-critique/scripts/critique_check.py --root NNN [--file qa/design-critique.md]` | every screen seen, every finding evidenced, no blocker or major left undecided |
 | `aidlc-domain-api-design/scripts/openapi_check.py` | every API operation names its story (`x-story`) |
 | `aidlc-agent-spec/scripts/spec_check.py --root NNN --unit UOW-n` | the spec is buildable: files exist or are new with tests, every criterion, chosen decisions, no open questions |
 | `aidlc-threat-model/scripts/threat_check.py` | every threat has a mitigation proven by a test case or task |

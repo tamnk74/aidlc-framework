@@ -28,7 +28,7 @@ Run feature `$ARGUMENTS` to its next gate. The rules are in framework section 3,
    for the person to type. A run never records a gate, a decision or a `Validated` status.
 
 Stop at once, outside a round, only for: data classed `restricted`; an option that breaks a Forbidden or Mandated rule; a change
-to what G1 already signed (R3); the same check failing after two repairs; a prototype real users must try; anything that acts
+to what G1 already signed (R3); the same check failing after two repairs; a prototype real users must try; a visual direction to choose; anything that acts
 outside this repository. Say what it is and log it as round `extra`.
 
 The files are the memory: in a long run the person can `/clear` and type `/aidlc-run <NNN>` again; it goes on where it was.

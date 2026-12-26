@@ -20,7 +20,7 @@
 - [ ] Performance: no N+1 queries, pagination on lists, indexes for new queries, timeouts on external calls
 - [ ] Reliability: retries with backoff and idempotency where specified
 - [ ] Observability: structured logs, metrics/trace points, no PII or secrets logged
-- [ ] Accessibility (UI): labels, roles, focus, contrast, keyboard
+- [ ] Accessibility (UI): `ui_check.py` clean on the change; keyboard, widths and zoom tried in the running app, or marked not measured
 
 **Security**
 - [ ] Input validated at the boundary; output encoded
