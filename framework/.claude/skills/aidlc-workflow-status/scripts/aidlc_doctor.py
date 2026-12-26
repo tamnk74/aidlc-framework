@@ -11,7 +11,8 @@ numbers cited exist, every `/aidlc...` command the docs tell a person to type is
 present, every script compiles.
 Specs checks: config, ADR numbering and index, the feature index, gate log rows, `Validated`
 documents without an approved gate (R4), duplicate IDs, references to IDs that do not exist,
-change requests and defects in a known state.
+change requests and defects in a known state; gates approved by delegation, tasks done with no G3, and product
+code on this branch that is in no lane (a warning; `[develop] lane = "fail"` makes it an error).
 
 ERROR means a rule of the framework is broken or a link points nowhere. WARN is worth a look.
 Exit 1 on any ERROR. The doctor only reports: it never edits a spec, a status or the gate log.
@@ -212,6 +213,8 @@ def check_feature(F, cfg, rep):
             E(f"{where}: approver '{who}' is not a named person (R4)")
         if r["decision"] == "approved-with-conditions" and not r.get("notes", "").strip():
             W(f"{where}: approved with conditions, but Notes lists none")
+        if r in S.unread(rows):
+            W(f"{where}: approved by delegation: no person read it")
         if not r.get("evidence", "").strip():
             W(f"{where}: no evidence recorded")
         if r["decision"].startswith("approved"):
@@ -261,6 +264,9 @@ def check_feature(F, cfg, rep):
     t_ids = [t["id"] for t in tasks]
     for d in sorted({t for t in t_ids if t_ids.count(t) > 1}):
         E(f"task {d} is defined twice")
+    n_done = sum(t["status"] == "done" for t in tasks)
+    if n_done and not any(r["gate"] == "G3" and r["decision"].startswith("approved") for r in rows):
+        W(f"{n_done} task(s) are done, but no approved G3 is recorded: nobody is on record as having reviewed the code (R6)")
     for t in tasks:
         for ref in t["stories"] + t["nfrs"]:
             if ref not in st and ref not in req:
@@ -338,6 +344,9 @@ def main():
         root = aidlc_config.specs_root(cfg)
         check_system(cfg, rep)
         feats = [S.resolve_feature(a.root, root)] if a.root else S.feature_folders(root)
+        unfiled = aidlc_develop.lane_summary(cfg)
+        if unfiled:
+            (rep.error if aidlc_develop.settings(cfg)["lane"] == "fail" else rep.warn)("lane", unfiled)
         for F in feats:
             if not F:
                 sys.exit(f"no feature folder matches '{a.root}'")

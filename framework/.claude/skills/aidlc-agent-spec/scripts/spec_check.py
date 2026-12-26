@@ -5,18 +5,18 @@ Usage: spec_check.py --root aidlc/specs/NNN-slug --unit UOW-1 [--file constructi
 
 FAIL: no Status line; a required section (Goal, Context, Files, Interfaces, Acceptance criteria,
       Safety rules, Out of scope, Done when, Open questions) missing or empty; a `change` file that does
-      not exist or a `create` file that already does; a new src/server/**/x.ts without x.test.ts in the
+      not exist or a `create` file that already does (unless this feature's own commit added it since the unit's G2); a new src/server/**/x.ts without x.test.ts in the
       table; a criterion of the unit's stories not in the spec; an operationId the unit's openapi.yaml
       does not have; a D-n that is not `chosen` in the design note; open questions other than `None.`;
       no command (in backticks) under Done when.
-WARN: a criterion with no TC-nnn; a contract operation the spec never mentions; a TC that is not in
+WARN: a `create` file that exists, when git cannot tell since when; a criterion with no TC-nnn; a contract operation the spec never mentions; a TC that is not in
       qa/test-cases.md; a file that matches a Tier 3 glob in docs/aidlc/risk-tiers.md.
 Exit 1 on any FAIL. The result is evidence for Gate G2, not an approval.
 """
 import argparse, fnmatch, os, re, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "aidlc-workflow-status", "scripts"))
-import aidlc_config, aidlc_specs as S  # shared readers
+import aidlc_config, aidlc_specs as S, aidlc_develop as D  # shared readers
 
 SECTIONS = ("Goal", "Context", "Files", "Interfaces", "Acceptance criteria", "Safety rules", "Out of scope",
             "Done when", "Open questions")
@@ -36,6 +36,22 @@ def tier3_globs(repo):
         if len(vals) > 1 and vals[1].strip() == "3":
             out.append(vals[0].strip("` "))
     return out
+
+
+def built_since_g2(repo, F, unit, path):
+    """Is this file, marked `create`, the approved spec being built? True, False (it was there, or is not this feature's),
+    or None when git cannot tell. True: this feature's own commit added it since the unit's G2, or nobody committed it yet."""
+    g2 = [r for r in S.gates(F) if r["gate"] == "G2" and r["decision"].startswith("approved")
+          and unit in (S.ids("uow", r.get("scope", "")) or [unit])]
+    if not g2 or not D.is_git(repo):
+        return False
+    added = D.git(repo, "log", "-1", "--no-renames", "--diff-filter=A", "--format=%as%x1f%B", "--", path).strip()
+    if D.git(repo, "rev-parse", "--is-shallow-repository").strip() == "true" or (not added and D.git(repo, "check-ignore", path).strip()):
+        return None
+    if not added:
+        return True
+    date, message = added.split("\x1f", 1)
+    return date >= g2[0].get("date", "") and bool(re.search(rf"(?im)^Tasks?:.*\b{os.path.basename(os.path.normpath(F))[:3]}/T-\d+", message))
 
 
 def main():
@@ -66,7 +82,7 @@ def main():
             fails.append(f"`## {s}` is empty")
         body[s] = b or ""
     # Files
-    files = S.table_rows(body["Files"], r"^`?[\w./-]+\.\w+`?$")
+    files = S.table_rows(body["Files"], D.FILE_CELL)
     listed = {r.get("file", "").strip("` "): r.get("action", "").strip().lower() for r in files}
     if body["Files"] and not files:
         fails.append("the Files table has no rows (| `path` | create or change | what |)")
@@ -74,7 +90,9 @@ def main():
         exists = os.path.exists(os.path.join(repo, f))
         if action == "change" and not exists:
             fails.append(f"{f}: marked change, but it does not exist (mark it create)")
-        elif action == "create" and exists:
+        elif action == "create" and exists and (built := built_since_g2(repo, F, a.unit, f)) is None:
+            warns.append(f"{f}: marked create and it exists; git cannot tell since when (a shallow clone, or the file is ignored)")
+        elif action == "create" and exists and not built:
             fails.append(f"{f}: marked create, but it already exists (mark it change, and read it)")
         elif action not in ("create", "change", "delete"):
             fails.append(f"{f}: action '{action}' is not create, change or delete")

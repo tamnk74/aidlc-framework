@@ -147,6 +147,7 @@ above as the owning role and stops at every gate.
 | `aidlc_trace.py --root NNN` | Is every criterion and NFR covered end to end? `--id` gives the impact of one ID |
 | `aidlc_metrics.py` | How did the cycles go, in numbers? |
 | `aidlc_doctor.py` | Are the framework files and the specs consistent? `--sync-mirror` updates the copies |
+| `lane_check.py --base main` | Which commits with product code are in no lane? |
 | `aidlc_config.py` | What does the project configuration say? Also `new-feature`, `init` |
 
 **Human gates** (who approves): G1 Requirements Signoff (PO), G2 Spec Freeze (Architect, PO, QA lead,

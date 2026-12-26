@@ -40,6 +40,9 @@ def overview(root, fmt):
     print(f"# AI-DLC features ({root})\n\n| Feature | Furthest gate approved | Next step | Stale |\n|---|---|---|---|")
     for r in rows:
         print(f"| {r['feature']} | {r['last_gate']} | {r['next']} | {'; '.join(r['stale'])} |")
+    unfiled = aidlc_develop.lane_summary(aidlc_config.load())
+    if unfiled:
+        print(f"\nThis branch: {unfiled}.")
     print(f"\nDetail: aidlc_status.py --root {os.path.join(root, '<feature>')}")
 
 APPROVERS = {
@@ -72,20 +75,7 @@ def mtime(p):
     return os.path.getmtime(p) if exists(p) else 0
 
 
-def table_rows(text, first_col_re):
-    """Yield dicts for markdown table rows whose first cell matches first_col_re."""
-    header = None
-    for ln in text.splitlines():
-        s = ln.strip()
-        if not s.startswith("|"):
-            header = None if not s else header
-            continue
-        c = [x.strip() for x in s.strip("|").split("|")]
-        if re.match(first_col_re, c[0]):
-            if header:
-                yield dict(zip(header, c))
-        elif not set(c[0]) <= set("-: "):
-            header = [x.lower() for x in c]
+table_rows = S.table_rows
 
 
 def tasks_progress(p):
@@ -295,8 +285,11 @@ def main():
         named = S.task_commits(R, branch)
         drift = [f"{t['id']} ({', '.join(named[t['id']][:3])})" for t in S.tasks(R)
                  if t["status"] == "todo" and t["id"] in named]
-    n_g3 = sum(1 for r in gate_rows if r.get("gate", "").startswith("G3"))
-    gate("G3", optional=True, detail=f"{n_g3} code review approvals recorded (one per change)")
+    n_g3 = sum(1 for r in gate_rows if r.get("gate", "").startswith("G3") and r.get("decision", "").lower().startswith("approved"))
+    # One G3 per change, so it is no single step; but with every task done and none recorded, it is what comes next.
+    unreviewed = bool(prog and prog["tasks"] and prog["done"] == prog["tasks"] and not n_g3)
+    gate("G3", optional=not unreviewed, detail=f"{n_g3} code review approvals recorded (one per change)"
+         + (f"; {prog['done']} task(s) done with no review by a person" if unreviewed else ""))
 
     # ---- Phase 4 Launch
     P = "4 Launch"

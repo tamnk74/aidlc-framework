@@ -11,6 +11,11 @@ gates G1-G5 approved by people, rules R1-R12, one ID thread from intent to produ
   step · `/aidlc-gate <G> NNN` a gate's evidence pack · `/aidlc-adopt` retarget the framework to this project.
 - Lanes: **feature** (all phases), **small change** (`/aidlc-fast`), **bug fix**, **spike**, **change request** (after G2),
   **security fix**. Pick the smallest that fits and say which.
+- **A request in plain words is intake too**: "add dark mode", or a list of ten features, gets a lane, a spec folder and a task
+  before the first line of product code, whether or not a command was typed. Split a list first. A finished task is no lane for new
+  work. Every commit with product code says `Task: NNN/T-nnn` or `Fixes: DEF-nnnn`; `lane_check.py` lists those that do not.
+- "Do it all, don't ask me" changes who is asked, not what is written: folder, tasks, tests and evidence stay. A gate approved
+  that way says `by standing delegation` in its row, and counts as read by nobody until a person has read it.
 - **Never record an approval you did not hear** (R4): gate rows, `Validated` status, `accepted` ADRs and GO verdicts
   need the named person's words in this conversation.
 - **No self-review** (R6), **never weaken a test to make a check pass** (R8), **AI prepares, people deploy** (R9):

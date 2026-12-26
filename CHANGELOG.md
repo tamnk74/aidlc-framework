@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+What the first real product built with the framework showed: 27 commits with product code went into no lane while the doctor said PASS.
+
+- **New: `lane_check.py`** lists the commits with product code that name no approved, open work. The status and the doctor show its summary; `[develop] lane` makes it a warning or an error. `batch_check.py` refuses a task that does not exist or was already done.
+- **New: the commit check.** `install.py install|upgrade --commit-hook` adds a git `commit-msg` hook that asks the same at each commit, also for a session started in another folder, which never loads this project's instructions or guard. It leaves your own hooks alone and never blocks a commit because Python is missing.
+- **Changed: a request in plain words is intake.** The managed block in `CLAUDE.md` now says it, says how to handle a list of features, and says what "don't ask me" does not change. Gates approved by delegation are shown as read by nobody.
+- **Fixed: a table row the reader did not know hid the rest of the table.** A `Dockerfile` row in a plan became the header of the rows below it, which gave false failures ("not in the plan", "no tier", "action ''"). Files without an extension are now files.
+- **Fixed: checks that passed on nothing.** G2 passed the trace check with no stories at all; G4 passed a readiness report that did not exist; a spec with screens and no design counted as "no UI". The G3 pack no longer says "Ready to present" with rows left for a person.
+- **Fixed: a spec no longer fails once it is built.** A file marked `create` that this feature's own commit added since the unit's G2 is the spec coming true.
+- **Fixed: a red run that never reached the tests is named as such.** `Cannot find module` makes any test red and proves nothing.
+- **Fixed: done is not reviewed.** With every task done and no G3 recorded, the next step is G3, not Launch.
+- **Fixed: releases mix up features no more.** `007/T-002` is not read as this feature's `T-002`, in the manifest and the migration check. Work of another feature in the release range must exist and have its own G3.
+- **Fixed: the audit saw no runs** when the model opened a skill's file or ran its script instead of calling it, counted forked sessions more than once, and showed unknown cost as $0.00. It now reads the repository's other worktrees, and `--transcripts` can be repeated.
+- **Fixed: the mutation gate** fails on a `--tests` file that did not run; its `--help` no longer crashes.
+- **Fixed: `new-feature`** takes a number that is free on every branch and worktree.
+- **New: `tests/run_all.py`** runs every suite in an installed copy, several tests at a time.
 - **New: install without a clone.** `install.py` works on its own: it downloads the package from GitHub (with `gh`, a token, or no sign-in for a public repository), runs that version's installer and cleans up. `--ref` chooses a branch, tag or commit; `status` says where the installed version came from. It now stops before writing anything when Python is older than 3.11.
 - **New: the fast lane.** `/aidlc-fast` takes one small, Tier 1-2 change from intent to G3 on a single page, `change.md`: one approval covers G1 and G2, then tests, code and pre-review run without a stop. The approval carries the page's fingerprint, so an edit voids it, and G3 fails when the diff leaves the page or touches Tier 3. It replaces the old small-change lane, which skipped G2 and then failed G3 for the lack of it. A one-story change on Tier 3 files is a feature.
 - **Fixed: tests are found in more stacks by default.** `[develop.levels]` now knows the usual Python, Go, Rust, JVM and JavaScript test files, so `test_first.py` works there without configuration.

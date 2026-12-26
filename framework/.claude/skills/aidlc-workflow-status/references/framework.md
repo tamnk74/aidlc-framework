@@ -295,6 +295,7 @@ The chain, and the check that proves each link:
 | US, NFR → T | `aidlc-task-breakdown/scripts/tasks_check.py` | Developer / Architect |
 | US.n → automated test in code | `aidlc-tdd-acceptance/scripts/ac_test_coverage.py` | Developer |
 | US.n → ticket → plan → test at its level | `aidlc-ticket-contract/scripts/ticket_check.py --all`, `aidlc-task-plan/scripts/plan_check.py`, `aidlc-tdd-acceptance/scripts/test_first.py check` | Developer |
+| commit with product code → lane (a task open when the change began, a fast-lane page, or a defect) | `aidlc-workflow-status/scripts/lane_check.py --base main` | Developer |
 | TC → result, defect | `aidlc-test-execution/scripts/results_tool.py summary` | QA |
 | all of the above → release | `aidlc-release-readiness/scripts/release_gate.py`, `aidlc-deployment-plan/scripts/predeploy_check.py` | QA, Operations |
 | commit → T → release (manifest), gap → test → DEF | `aidlc-release-candidate/scripts/release_manifest.py`, `aidlc-release-assurance/scripts/assurance_check.py` | Developer, QA |
@@ -410,6 +411,13 @@ The guide says the framework is composable. Pick the lane at intake and say whic
 | **Change request** | A frozen criterion, NFR, contract or screen must change | `aidlc-change-request`: impact → PO decision (plus Architect for contracts) → each owner edits → checks re-run → Develop → QA verifies |
 | **Security fix** | A vulnerability report or a security incident | Bug-fix lane, plus a threat row (`TM-nnn`) and a security test case; details stay out of public text until fixed |
 
+**A request in plain words is intake too.** "Add dark mode" or "make search faster" gets a lane, a folder and an ID before the
+first line of code, whether or not anyone typed a command. A finished task of another feature is not a lane for new work.
+
+**Several at once.** Split a list of features before the code. Each item that fits the fast lane gets its own page. The rest share
+one feature folder, with a story and a ticket each, in units small enough for one person to review. The pages and the spec can be put to
+the approver in one sitting, each named. Picking items from a list of ideas is the intent; it is not G1 or G2 (R4).
+
 Skipping a phase is fine. Skipping a gate is not: a lane still passes G1 for scope, G2 for the spec, G3 for code and,
 before production, G5. In the fast lane one person approves G1 and G2 in one go, because one page holds both; the two rows carry the
 page's fingerprint, so changing the page voids the approval. A one-story change that touches Tier 3 is a feature: `/aidlc-run NNN small`
@@ -425,6 +433,11 @@ The framework is code and documents like any other, so it gets checks and a feed
 | `aidlc_doctor.py --scope specs` | Config valid; ADR numbers unique and indexed; feature index matches the folders; gate rows well formed with a named approver; no document says `Validated` without its gate (R4); no duplicate IDs; no reference to an ID that does not exist | Before every gate; in CI once the specs are clean |
 | `aidlc_doctor.py --sync-mirror` | Copies `skills_dir` and `agents_dir` into every `mirror_dirs` entry | After editing the framework |
 | `.claude/hooks/aidlc_guard.py` (a Claude Code hook; `[guard]` in `aidlc/config.toml`) | Holds R4, R6 and R9 before a tool runs: refuses pushes, tags and pull request merges or approvals; asks the person before a gate-log edit or a merge into the default branch; refuses both to sub-agents. It reads the command text, so it is not a sandbox: keep branch protection on | Every tool call |
+| `lane_check.py [--base main] [--head HEAD]` | Lists the commits with product code that are in no lane: no task or defect named, one that does not exist, a task already done or a defect already closed before the change. A plain `git revert` counts as in a lane. It fails when it has nothing to compare with (no base branch, a shallow clone). `aidlc_status.py` and the doctor print its summary; `[develop] lane` says whether the doctor warns or fails | Before a branch is offered for review, and at every `/aidlc` |
+| `.claude/hooks/aidlc_commit_msg.py` (a git hook, off until the installer is run with `upgrade --commit-hook`) | Asks what `lane_check.py` asks, at the commit. git runs it for every commit in the clone, so it also covers a session started in another folder, which loads neither this project's instructions nor its guard. It warns, or refuses with `[develop] lane = "fail"` | Every commit |
+| `aidlc_config.py new-feature` | Takes the next number free on every branch and in every worktree, so two sessions do not share one | At intake |
+| `test_lane_scripts.py` | Runs the lane, delegation, numbering, audit and mutation-runner checks | After an edit to those scripts |
+| `test_field_scripts.py` | Runs the checks that a real project showed to be wrong: tables, red runs, specs after the build, empty features, forked sessions, the commit check | After an edit to those scripts |
 | `test_aidlc_scripts.py` | Runs the orchestrator scripts against a small generated feature | CI |
 | `aidlc_metrics.py` | Lifecycle metrics across features | Retrospectives, status reports |
 | `aidlc-retrospective` | Turns a cycle's facts into owned actions; framework actions become PRs to the skills | After each release |

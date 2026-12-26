@@ -50,6 +50,7 @@ It then runs two checks: `aidlc_config.py validate` and the framework doctor. Bo
 | `--profile NAME` | Adds a profile's files over the core (see Profiles below); `install.py list` shows what is available |
 | `--name N` | The product name, if the folder name is not it |
 | `--no-guard` | Does not register the guard hook in `.claude/settings.json` |
+| `--commit-hook` | Adds a git `commit-msg` hook to this clone: it says so when a commit has product code in no lane (`[develop] lane = "fail"` makes it refuse). `upgrade --commit-hook` adds it later |
 | `--no-scaffold` | Installs the framework files only; writes no project files |
 | `--ref REF` | Downloads and installs that branch, tag or commit |
 | `--force` | Replaces your own files where they clash with ours (otherwise they are kept and listed as `CONFLICT`) |
@@ -70,7 +71,7 @@ There are two kinds of files, and they are treated differently.
 
 | Kind | Examples | Owner |
 |---|---|---|
-| **Framework files** | `.claude/skills/{aidlc,design-hub}-*`, `.claude/agents/aidlc-*`, `.claude/commands/aidlc-*`, `.claude/hooks/aidlc_guard.py`, `docs/aidlc/{COMMANDS,README}.md` | The package. Each is recorded with a checksum in `aidlc/.framework-manifest.json`. |
+| **Framework files** | `.claude/skills/{aidlc,design-hub}-*`, `.claude/agents/aidlc-*`, `.claude/commands/aidlc-*`, `.claude/hooks/aidlc_{guard,commit_msg}.py`, `docs/aidlc/{COMMANDS,README}.md` | The package. Each is recorded with a checksum in `aidlc/.framework-manifest.json`. |
 | **Project files** | `aidlc/config.toml`, `aidlc/specs/`, `aidlc/knowledge/`, `docs/aidlc/risk-tiers.md` and the other records, the learned-rules library, `.github/` | You. They are written once, at install, and never touched again. |
 | **Managed block** | The part of `.claude/CLAUDE.md` between `<!-- aidlc-framework:begin -->` and `<!-- aidlc-framework:end -->` | The package. The rest of the file is yours. |
 | **Hook entry** | One `PreToolUse` entry in `.claude/settings.json` that loads the guard | The package. Your other settings are kept. |
@@ -140,7 +141,7 @@ To release, follow these steps:
 
 1. Bump `VERSION`.
 2. Add a `CHANGELOG.md` entry.
-3. Run `python3 tests/test_install.py`.
+3. Run `python3 tests/run_all.py`: every suite, in an installed copy, several tests at a time (about a minute).
 4. Commit.
 5. Tag `v<version>` and push the tag: `--ref v<version>` installs it.
 
@@ -149,4 +150,5 @@ To release, follow these steps:
 - **Claude Code only.** The skills, agents and commands are in Claude Code's `.claude/` layout.
 - **Some checks need configuring.** The smoke test, the docs-drift check and the log scan skip, with a note, until `aidlc/config.toml` tells them what to read. `/aidlc-adopt` lists them.
 - **The guard is not a sandbox.** It reads the text of a command, so a script that pushes gets past it. Keep branch protection on the server.
+- **Instructions and the guard load only in a session started in the project.** An agent started in another folder that edits this project sees neither. `--commit-hook` and CI still catch its commits.
 - **One person.** Set `[review] source = "record"`: nobody else can approve your pull request. The framework works when one person holds every role, but each gate is still asked for, one at a time.

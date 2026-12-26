@@ -27,6 +27,9 @@ APPROVERS = {"G1": ["product_owner"], "G2": ["architect", "product_owner", "qa_l
 PRIOR = {"G2": "G1", "G3": "G2", "G4": "G2", "G5": "G4"}
 
 
+UI_FILE = re.compile(r"\.(tsx|jsx|vue|svelte|astro|html|css|scss|less)$")
+
+
 class Pack:
     def __init__(self):
         self.rows = []
@@ -152,7 +155,10 @@ def g2(p, F, a):
         p.ok("Design traceability", "Result: PASS" in t, "design/traceability.md " + ("Result: PASS" if "Result: PASS" in t
              else "missing or FAIL; run design_trace.py"))
     else:
-        p.add("Design traceability", "N/A", "no design/ folder: no UI in this feature")
+        ui = [f for u in scoped for f in aidlc_develop.files_table(aidlc_develop.h2(S.read(J("construction", u, "spec.md")), "Files"))
+              if UI_FILE.search(f) and not aidlc_develop.is_test(f)]
+        p.add("Design traceability", "WARN" if ui else "N/A", f"no design/ folder, but the spec changes screens ({', '.join(ui[:3])}): "
+              "design them, or have the design lead say none is needed" if ui else "no design/ folder and no screen in the specs")
     for d in sorted(glob.glob(J("design", "prototypes", "P-*"))):
         if os.path.isdir(d):
             p.run(f"Prototype {os.path.basename(d)}", "aidlc-prototype", "prototype_check.py", [d, "--root", F])
@@ -172,7 +178,8 @@ def g2(p, F, a):
     else:
         p.add("Threat model", "WARN", "no construction/threat-model.md; run aidlc-threat-model or say why none is needed")
     tr = aidlc_trace.build(F)
-    p.ok("End-to-end trace has no Must gap", not tr["must_gaps"], ", ".join(tr["must_gaps"][:10]) or
+    p.ok("End-to-end trace has no Must gap", bool(S.stories(F)) and not tr["must_gaps"], "no stories, so nothing to trace" if not S.stories(F) else
+         ", ".join(tr["must_gaps"][:10]) or
          "; ".join(f"{l['link']} {l['pct']}%" for l in tr["links"]))
 
 
@@ -254,8 +261,10 @@ def g4(p, F, a):
         mism = len(re.findall(r"\|\s*MISMATCH\s*\|", dr))
         p.ok("Design review of the build", bool(dr) and not mism, f"{mism} MISMATCH row(s)" if dr else "qa/design-review.md is missing",
              warn=bool(dr))
+    have = [os.path.isfile(J("qa", x)) for x in ("results.csv", "release-readiness.md")]
     res_t, rr_t = (os.path.getmtime(x) if os.path.isfile(x) else 0 for x in (J("qa", "results.csv"), J("qa", "release-readiness.md")))
-    p.ok("Readiness report is newer than the results", rr_t >= res_t - 1, "" if rr_t >= res_t - 1 else "results changed after the report", warn=True)
+    p.ok("Readiness report is newer than the results", all(have) and rr_t >= res_t - 1, "nothing to compare: qa/results.csv or "
+         "qa/release-readiness.md is missing" if not all(have) else "" if rr_t >= res_t - 1 else "results changed after the report", warn=True)
     accepted = [d["id"] for d in S.defects(F) if d["status"] == "accepted"]
     if accepted:
         p.add("Accepted defects have a named owner", "MANUAL", ", ".join(accepted) + ": check each names who accepted it (R4)")
@@ -311,6 +320,10 @@ def main():
         got = approved(rows, prior)
         p.ok(f"{prior} {NAMES[prior]} approved", bool(got),
              f"{got[-1].get('date', '')} by {got[-1].get('approver', '?')}" if got else f"no approved {prior} row in the gate log")
+    unread = sorted({r["gate"] for r in S.unread(rows) if r["gate"] < a.gate})
+    if unread:
+        p.add("Earlier gates read by a person", "WARN", f"{', '.join(unread)} approved by delegation: no person read it. Whoever approves "
+              f"{a.gate} is the first to see what they cover: show it to them")
     a._repo = aidlc_config.load().get("_repo_root", ".")
     (fast_page if fast else {"G1": g1, "G2": g2, "G3": g3, "G4": g4, "G5": g5}[a.gate])(p, F, a)
 
@@ -342,7 +355,8 @@ def main():
     print(f"\n## Decision\n\nApprovers: {', '.join(who)}.")
     n = {k: sum(1 for r in p.rows if r["result"] == k) for k in ("PASS", "WARN", "FAIL", "MANUAL")}
     print(f"Evidence: {n['PASS']} pass, {n['WARN']} warn, {n['FAIL']} fail, {n['MANUAL']} to check by hand. "
-          + ("**Not ready: fix the FAIL rows or have the approver accept them by name.**" if fails else "Ready to present."))
+          + ("**Not ready: fix the FAIL rows or have the approver accept them by name.**" if fails else
+             f"Nothing failed. Before the decision, a person still checks the {n['MANUAL']} MANUAL row(s)." if n["MANUAL"] else "Ready to present."))
     print("\nRow to add to the gate log once a named person has decided (R4):\n")
     if fast:
         page = subprocess.run([sys.executable, os.path.join(SKILLS, "aidlc-fast-lane", "scripts", "change_check.py"), "--root", F], capture_output=True, text=True)

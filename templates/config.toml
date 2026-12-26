@@ -54,6 +54,7 @@ fast_max_code_lines = 200        # the fast lane's own cap (/aidlc-fast): over i
 fast_max_files = 10              # files on one fast-lane page
 mutation_min = 70                # % of mutants the tests must kill in a critical module (mutation_check.py)
 mutation_max_mutants = 40        # per module
+lane = "warn"                   # commits with product code in no lane (lane_check.py): "warn" or "fail" in the doctor
 critical_tier = 3                # a changed source file at this tier or above is a critical module
 # The built-in mutation tool covers .ts/.tsx under src/ with Vitest. Any other stack: a command that takes {file}, works on
 # a copy, exits 0 and prints `score: <percent>`. Without one, a change to a critical module fails the gate.

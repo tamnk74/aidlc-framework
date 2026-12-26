@@ -36,6 +36,8 @@ The unattended agent never runs against real infrastructure, never starts or sto
    python3 .claude/skills/aidlc-agent-run/scripts/batch_check.py --root NNN --ticket T-003 --base main
    ```
    Over the cap (`[develop] max_code_lines`, default 400 lines of non-test code) means the ticket was too big: split it (`aidlc-ticket-contract`), do not raise the cap for one change.
+   It also fails when the commits name a task that does not exist, or one that was already done when the change began: new work needs a
+   task of its own.
 6. **Stop after two failed repair attempts** at the same check and report the failure log to the person.
 
 ## Rules

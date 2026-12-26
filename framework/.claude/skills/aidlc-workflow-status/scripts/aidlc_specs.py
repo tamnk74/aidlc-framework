@@ -54,20 +54,28 @@ def cells(line):
     return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", body)]
 
 
+RULE_ROW = re.compile(r"^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$")
+
+
 def table_rows(text, first_col_re):
-    """Markdown table rows whose first cell matches, as dicts keyed by the lower-cased header."""
-    header, out = None, []
-    for ln in text.splitlines():
-        s = ln.strip()
+    """Markdown table rows whose first cell matches, as dicts keyed by the lower-cased header. The header is the row above
+    the `|---|` line, so a row that does not match is skipped and never taken for the header of the rows below it. Inside a
+    table, a row of dashes is a row with nothing in it; a second header needs a full `---` and must not be a row we look for."""
+    header, ruled, out = None, False, []
+    lines = [ln.strip() for ln in text.splitlines()]
+    for s, below in zip(lines, lines[1:] + [""]):
         if not s.startswith("|"):
-            header = None if not s else header
-            continue
-        c = cells(s)
-        if re.match(first_col_re, c[0]):
+            header, ruled = (header, ruled) if s else (None, False)
+        elif RULE_ROW.match(s):
+            ruled = bool(header)
+        elif below.startswith("|") and RULE_ROW.match(below) and (not ruled or "---" in below and (
+                not re.match(first_col_re, cells(s)[0]) or cells(s)[0].lower() == header[0])):
+            header, ruled = [x.lower() for x in cells(s)], False
+        elif re.match(first_col_re, cells(s)[0]):
             if header:
-                out.append(dict(zip(header, c)))
-        elif not set(c[0]) <= set("-: "):
-            header = [x.lower() for x in c]
+                out.append(dict(zip(header, cells(s))))
+        elif not ruled:      # a table written without its `|---|` line
+            header = [x.lower() for x in cells(s)]
     return out
 
 
@@ -369,6 +377,24 @@ def gates(feature, gate_log="gates.md"):
         r["gate"] = r.get("gate", "")[:2]
         r["decision"] = r.get("decision", "").lower()
     return rows
+
+
+def delegated(row):
+    """An approval given in advance ("by standing delegation"): it counts, but nobody read what it approves. Read from the
+    approver cell; in the notes only the plain words "no person read" count, since notes delegate other things too."""
+    return row.get("decision", "").startswith("approved") and bool(
+        re.search(r"(?i)\bby (a )?(standing )?delegation\b|\bstanding (delegation|approval)\b|\bby proxy\b", row.get("approver", ""))
+        or re.search(r"(?i)\bno(body| person| one) (has )?read\b", row.get("notes", "")))
+
+
+def unread(rows):
+    """The delegated approvals no person has approved since: a later row for the same gate, with the same scope or for the
+    whole feature, clears one."""
+    def clears(late, row):
+        scope = late.get("scope", "").strip().lower()
+        return late["gate"] == row["gate"] and late["decision"].startswith("approved") and not delegated(late) and \
+            (scope == row.get("scope", "").strip().lower() or scope in ("all", "whole feature"))
+    return [r for i, r in enumerate(rows) if delegated(r) and not any(clears(x, r) for x in rows[i + 1:])]
 
 
 def change_requests(feature):

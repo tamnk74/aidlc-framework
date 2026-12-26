@@ -92,7 +92,7 @@ def main():
         if c["level"] not in D.LEVELS:
             fails.append(f"{cid}: level '{c['level']}' is not unit, int, contract or e2e")
     rows = D.tier_rows(repo)
-    files = {r.get("file", "").strip("` "): r for r in S.table_rows(body["Files"], r"^`?[\w./@\[\]-]+\.\w+`?$")}
+    files = {r.get("file", "").strip("` "): r for r in S.table_rows(body["Files"], D.FILE_CELL)}
     if body["Files"] and not files:
         fails.append("the Files table has no rows")
     if len(files) > int(st["fast_max_files"]):

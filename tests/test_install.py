@@ -348,6 +348,80 @@ class Installer(unittest.TestCase):
         self.assertIn("the guard is NOT active", self.inst("install", self.proj).stdout)
         self.assertEqual(self.read(self.SETTINGS), "{ // mine\n}")
 
+    def test_the_commit_check_is_added_when_asked_works_from_any_folder_and_leaves_cleanly(self):
+        hook = os.path.join(self.proj, ".git/hooks/commit-msg")
+        self.inst("install", self.proj)
+        self.assertFalse(os.path.exists(hook))
+        self.assertIn("commit check: off", self.inst("status", self.proj).stdout)
+        self.assertIn("commit check on", self.inst("upgrade", self.proj, "--commit-hook").stdout)
+        self.assertIn("commit check: on", self.inst("status", self.proj).stdout)
+        self.write("src/index.ts", "export const x = 2;\n")
+        commit = ["git", "-C", self.proj, "-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-aqm", "feat: x"]
+        self.assertIn("names no task or defect", run(commit, self.tmp).stderr)          # warns, and commits
+        self.write("aidlc/config.toml", self.read("aidlc/config.toml").replace('lane = "warn"', 'lane = "fail"'))
+        self.write("src/index.ts", "export const x = 3;\n")
+        self.assertEqual(run(commit, self.tmp, check=False).returncode, 1)
+        self.inst("uninstall", self.proj)
+        self.assertFalse(os.path.exists(hook))
+
+    def commit(self, msg="feat: x", env=None, root=None):
+        root = root or self.proj
+        with open(os.path.join(root, "src/index.ts"), "a", encoding="utf-8") as f:
+            f.write("export const y = 1;\n")
+        run(["git", "-C", root, "add", "-A"], self.tmp)
+        return subprocess.run(["git", "-C", root, "-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-qm", msg],
+                              cwd=self.tmp, capture_output=True, text=True, env=env)
+
+    def test_the_commit_check_never_blocks_without_python(self):
+        self.inst("install", self.proj, "--commit-hook")
+        self.write("aidlc/config.toml", self.read("aidlc/config.toml").replace('lane = "warn"', 'lane = "fail"'))
+        bare = os.path.join(self.tmp, "bin")
+        os.makedirs(bare)
+        for tool in ("git", "sh"):
+            os.symlink(shutil.which(tool), os.path.join(bare, tool))
+        self.assertEqual(self.commit(env={**os.environ, "PATH": bare}).returncode, 0)
+        with open(os.path.join(bare, "python3"), "w") as f:
+            f.write("#!/bin/sh\nexit 1\n")                       # a shim that is there and does not work
+        os.chmod(os.path.join(bare, "python3"), 0o755)
+        self.assertEqual(self.commit(env={**os.environ, "PATH": bare}).returncode, 0)
+        self.assertEqual(self.commit().returncode, 1)
+
+    def test_a_hook_we_cannot_read_breaks_no_command(self):
+        hook = os.path.join(self.proj, ".git/hooks/commit-msg")
+        with open(hook, "wb") as f:
+            f.write(b"#!/bin/sh\n# caf\xe9\nexit 0\n")
+        self.assertIn("add this line to it", self.inst("install", self.proj, "--commit-hook").stdout)
+        self.inst("status", self.proj)
+        self.inst("uninstall", self.proj)
+        self.assertTrue(os.path.exists(hook))
+
+    def test_a_hooks_folder_of_your_choice_is_not_written_to(self):
+        for where in ("/dev/null", os.path.join(self.tmp, "shared"), ".husky/_"):
+            with self.subTest(where=where):
+                run(["git", "config", "core.hooksPath", where], self.proj)
+                out = self.inst("install", self.proj, "--commit-hook", "--force").stdout
+                self.assertIn("add this line to " + (".husky/commit-msg" if "husky" in where else "it"), out)
+                self.assertTrue(self.exists(MANIFEST))
+                self.assertFalse(os.path.exists(os.path.join(self.tmp, "shared")))
+                self.assertIn("commit check: off", self.inst("status", self.proj).stdout)
+        self.write(".husky/commit-msg", [ln for ln in out.splitlines() if "aidlc_commit_msg.py" in ln and "f=" in ln][0].split(": ", 2)[-1])
+        self.assertIn("commit check: on", self.inst("status", self.proj).stdout)
+
+    def test_a_project_in_a_subfolder_is_checked_with_its_own_paths(self):
+        mono = os.path.join(self.tmp, "mono")
+        proj = os.path.join(mono, "apps", "my shop")
+        shutil.copytree(os.path.join(self.proj, "src"), os.path.join(proj, "src"))
+        run(["git", "init", "-q", "-b", "main"], mono)
+        self.inst("install", proj, "--commit-hook")
+        self.assertIn("names no task or defect", self.commit(root=proj).stderr)
+
+    def test_a_commit_hook_of_your_own_is_left_alone(self):
+        self.write(".git/hooks/commit-msg", "#!/bin/sh\nexit 0\n")
+        self.assertIn("add this line to it", self.inst("install", self.proj, "--commit-hook").stdout)
+        self.assertEqual(self.read(".git/hooks/commit-msg"), "#!/bin/sh\nexit 0\n")
+        self.inst("uninstall", self.proj)
+        self.assertTrue(self.exists(".git/hooks/commit-msg"))
+
     def test_no_guard_leaves_settings_out(self):
         self.assertIn("the guard is not active", self.inst("install", self.proj, "--no-guard").stdout)
         self.inst("upgrade", self.proj)

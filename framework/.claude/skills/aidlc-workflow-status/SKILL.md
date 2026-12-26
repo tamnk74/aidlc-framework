@@ -1,6 +1,6 @@
 ---
 name: aidlc-workflow-status
-description: Orchestrator of the AI-DLC spec-driven development framework. Shows where a project stands across the five phases (Analyze, Ideate, Develop, Launch, Curate) and gates G1-G5 by scanning aidlc/specs, picks the lane (feature, small change, bug fix, spike), adopts the right role persona, names the next skill and the human who must approve, and records gate decisions in the gate log. Use whenever the user says /aidlc, asks where are we, project status, what is next, which AI-DLC skill or role to use, how to start or resume an AI-DLC project, wants to pass or record a gate, what is missing before release, or wants an overview of the lifecycle and roles, even if they only say "what now?" or "continue".
+description: Orchestrator of the AI-DLC spec-driven development framework. Shows where a project stands across the five phases (Analyze, Ideate, Develop, Launch, Curate) and gates G1-G5 by scanning aidlc/specs, picks the lane (feature, small change, bug fix, spike), adopts the right role persona, names the next skill and the human who must approve, and records gate decisions in the gate log. Use whenever the user says /aidlc, asks where are we, project status, what is next, which AI-DLC skill or role to use, how to start or resume an AI-DLC project, wants to pass or record a gate, what is missing before release, asks in plain words to add, build or change something in the product ("add dark mode", "build these five features") without naming a lane, or wants an overview of the lifecycle and roles, even if they only say "what now?" or "continue".
 ---
 
 # AI-DLC orchestrator
@@ -29,7 +29,10 @@ the artifact layout, the IDs, the roles and rules R1-R12 that every other skill 
    next and who approves it, and the single recommended next step. Say which steps are optional for
    this project (the design track when there is no UI; Curate before the first release).
 3. **Pick the lane** for new work (framework section 9): feature, small change, bug fix or spike.
-   State the lane and why. Ask the user if it is unclear.
+   State the lane and why. Ask the user if it is unclear. A request in plain words is intake too: the folder and
+   the ID come before the code. `/aidlc-new`, `/aidlc-fast` and `/aidlc-fix` run only when a person types them, so for a plain request
+   follow the same steps from `.claude/commands/`, or name the command to type. Split a list of features as section 9 says.
+   When the status prints commits "in no lane", say so first and show `lane_check.py`; the person decides what to do with them.
 4. **Adopt the persona** of the role that owns the next step: read `.claude/agents/aidlc-<role>-agent.md`
    and its guide in the knowledge hub (`aidlc/knowledge/roles/`), and follow the persona's
    "You write / You decide / You must not" lists while running that skill. Say which
@@ -84,6 +87,7 @@ for a brownfield repo read the README and `CLAUDE.md` first.
 | Is every criterion covered from requirement to test result? | `aidlc_trace.py --root NNN` (`--gaps-only`, `--tests <folders>`) |
 | What breaks if this ID changes? | `aidlc_trace.py --root NNN --id US-004.2` |
 | How are the cycles doing in numbers? | `aidlc_metrics.py` |
+| Which commits with product code are in no lane? | `lane_check.py` (`--base main`) |
 | Are the framework and the specs consistent? | `aidlc_doctor.py` (run it before a gate and after editing a skill) |
 
 `--root` takes a folder, a feature number (`003`) or a folder name. After editing anything under

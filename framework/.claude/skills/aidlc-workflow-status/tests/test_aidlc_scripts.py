@@ -387,6 +387,8 @@ class Doctor(Fixture):
         self.assertEqual(code, 1)
         self.assertIn("TC-002 covers US-009.4, which does not exist", out)
 
+    @unittest.skipUnless(os.path.isfile(os.path.join(SKILLS, "aidlc-code-review", "references", "learned-rules.md")),
+                         "the framework's own source: the installer writes learned-rules.md, and test_install.py runs this there")
     def test_installed_framework_is_consistent(self):
         code, out = self.ws("aidlc_doctor.py", "--scope", "framework")
         self.assertEqual(code, 0, out)

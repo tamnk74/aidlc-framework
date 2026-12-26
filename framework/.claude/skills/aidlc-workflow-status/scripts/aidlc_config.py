@@ -18,7 +18,7 @@ Lookup order (later wins): built-in defaults, `aidlc/config.toml`, `aidlc/config
 Config is TOML (Python 3.11+ standard library, no packages). Paths are relative to the repo root,
 the folder that holds `aidlc/` (found by walking up from the current directory).
 """
-import argparse, copy, json, os, re, sys
+import argparse, copy, json, os, re, subprocess, sys
 
 try:
     import tomllib
@@ -157,6 +157,9 @@ def validate(cfg):
     source = (cfg.get("review") or {}).get("source")
     if source not in (None, "", "pull_request", "record"):
         problems.append(f"review.source '{source}' must be pull_request or record")
+    lane = (cfg.get("develop") or {}).get("lane")
+    if lane not in (None, "warn", "fail"):
+        problems.append(f"develop.lane '{lane}' must be warn or fail")
     return problems
 
 
@@ -257,6 +260,26 @@ def cmd_init(a):
     print(f"created {CONFIG_REL} and {a.specs_root}/ (system/, README.md). Next: edit the config, then run aidlc-workflow-status.")
 
 
+def taken_numbers(cfg):
+    """Feature numbers used here, on any local or fetched branch, or in another worktree, committed or not: work goes on
+    in several checkouts at once, and a number is never used twice."""
+    root = cfg["_repo_root"]
+    rel = os.path.relpath(os.path.realpath(specs_root(cfg)), os.path.realpath(root)).replace(os.sep, "/")
+
+    def git(*args):
+        try:
+            return subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, timeout=20).stdout
+        except (OSError, subprocess.SubprocessError):
+            return ""
+    names = list(feature_dirs(cfg))
+    for ref in git("for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes").split():
+        names += [os.path.basename(p) for p in git("ls-tree", "--name-only", ref, rel + "/").splitlines()]
+    for tree in re.findall(r"(?m)^worktree (.+)$", git("worktree", "list", "--porcelain")):
+        folder = os.path.join(tree, rel)
+        names += os.listdir(folder) if os.path.isdir(folder) else []
+    return {int(n[:3]) for n in names if re.match(r"\d{3}-", n)}
+
+
 def cmd_new_feature(a):
     cfg = load()
     sr = specs_root(cfg)
@@ -265,8 +288,7 @@ def cmd_new_feature(a):
     slug = re.sub(r"[^a-z0-9]+", "-", a.slug.lower()).strip("-")
     if not slug:
         sys.exit("slug must contain letters or digits")
-    nums = [int(d[:3]) for d in feature_dirs(cfg)]
-    nnn = f"{max(nums, default=0) + 1:03d}"
+    nnn = f"{max(taken_numbers(cfg), default=0) + 1:03d}"
     folder = cfg["specs"]["feature_pattern"].format(nnn=nnn, slug=slug)
     path = os.path.join(sr, folder)
     fast = a.lane == "fast"
