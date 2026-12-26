@@ -191,6 +191,26 @@ def fast_status(R, fmt, latest, gate_rows):
     print("(Script results are evidence; only rows in gates.md are approvals.)")
 
 
+def spike_status(R, fmt):
+    """The Spike lane: a folder with spikes and no requirements. It ends with the answers: nothing ships, so it has no gate."""
+    rows = table_rows(read(os.path.join(R, "construction", "spikes.md")), r"^SPK-\d+$")
+    over = lambda r: r.get("status", "").strip().lower() in ("answered", "inconclusive", "dropped")
+    steps = [{"phase": "Spike", "step": r.get("id", "?"), "state": "validated" if over(r) else "draft", "detail": f"{r.get('status', '?')}: {r.get('question', '')}",
+              "skill": "aidlc-spike", "role": r.get("owner", ""), "approver": "", "optional": False, "covered_by": None} for r in rows]
+    nxt = next((s for s in steps if s["state"] != "validated"), None)
+    if not rows:
+        nxt = {"phase": "Spike", "step": "Write the question", "state": "missing"}
+    if fmt == "json":
+        print(json.dumps({"steps": steps, "stale": [], "task_drift": [], "next": nxt, "lane": "spike"}, indent=2))
+        return
+    num = os.path.basename(os.path.normpath(R))[:3]
+    print(f"# AI-DLC status ({R}), Spike lane\n\n| Spike | Status and question | Owner | Result |\n|---|---|---|---|")
+    for r in rows:
+        print(f"| {r.get('id', '')} | {r.get('status', '')}: {r.get('question', '')} | {r.get('owner', '')} | {r.get('result', '')} |")
+    print(f"\nNext step: {nxt['step']} ({nxt['state']}). Type /aidlc-spike {num}." if nxt else
+          f"\nDone: every question has its answer. An answer that lasts becomes an ADR. To build on it, type /aidlc-analyze {num}: requirements make it a feature.")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=aidlc_config.specs_root(),
@@ -235,6 +255,9 @@ def main():
 
     if aidlc_develop.is_fast(R):
         fast_status(R, a.format, latest, gate_rows)
+        return
+    if exists(J("construction", "spikes.md")) and not exists(J("inception", "requirements.md")):
+        spike_status(R, a.format)
         return
 
     # ---- Phase 1 Analyze

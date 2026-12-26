@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **New: break down a complex technical task.** `aidlc-task-breakdown` slices stories. Nothing said how to split work whose difficulty is in how
+  its parts depend on each other, the Spike lane had no skill, and nothing put a big change in an order that keeps the system working.
+  `/aidlc-breakdown` runs three new skills and then the task breakdown, and says so when the work is simple enough to skip them.
+  - `aidlc-technical-breakdown`: components (`CMP-n`) with one owner per piece of data, and a seam (`SEAM-n`) with a contract, a failure
+    behaviour and a proof for every dependency. `cochange.py` lists files that keep changing together, which imports do not show.
+  - `aidlc-spike` (`/aidlc-spike`): one question (`SPK-n`) with its pass mark and time box written first, a throwaway experiment, the
+    evidence, and what the answer changes. It is also the Spike lane's skill, and `/aidlc` now shows a spike in its own
+    folder as done once it is answered, instead of asking for its requirements for ever.
+  - `aidlc-build-sequence`: steps (`STEP-n`) that each merge, leave the system working, can be checked and can be undone; one-way steps apart.
+  - `breakdown_check.py` and `spike_check.py` run in the G2 pack when `construction/breakdown.md` or `spikes.md` exists. Nothing changes for a feature
+    without them.
+
 What two real projects showed when read a second time: 41 of 41 commits on one branch in no lane, and twenty features built and on main while the status said "not started".
 
 - **New: the status knows what is built.** A feature whose code is in the commits but has no G2 or G3 shows as `Built / a person reviews what was built`, not as "write the requirements". A released feature shows `done`; a document skipped on the way is listed under "Approved without". The overview names tasks still `todo` that a commit names.

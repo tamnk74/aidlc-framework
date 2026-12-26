@@ -25,14 +25,16 @@ Product Owner. Check with `/aidlc NNN`.
    someone could reasonably reverse.
 4. **Architecture**, only when the system's shape changes: `/aidlc-ideate NNN architecture`. Otherwise the
    design note is enough. Add diagrams from the real code with `/aidlc-diagram NNN <kind>`.
-5. **Contracts, per unit.** Run `/aidlc-contract NNN UOW-n`. Each route gets its method, path, request schema,
+5. **Break down complex work first.** When several components change, data moves while the system is in use, or nobody
+   knows how to build one part, run `/aidlc-breakdown NNN`: components and seams, then spikes, then steps. Skip it otherwise.
+6. **Contracts, per unit.** Run `/aidlc-contract NNN UOW-n`. Each route gets its method, path, request schema,
    response, error codes and a sample. The safety behaviour the project's rules require (its guards,
    confirmations and production handling) is part of the contract.
-6. **Threat model**, when the feature adds a route, a WebSocket, a write or a Tier 3 path: the
+7. **Threat model**, when the feature adds a route, a WebSocket, a write or a Tier 3 path: the
    `aidlc-threat-model` skill. Each `TM-nnn` has a mitigation proved by a test case or task.
-7. **One spec per unit**, once its contract and test cases exist: `/aidlc-spec NNN UOW-n`.
-8. **The plan, last, with the Developer.** Run `/aidlc-ideate NNN plan` (`aidlc-task-breakdown`).
-9. **Check the whole design.** Run `/aidlc-ideate-check NNN`. It runs every checker, the end-to-end trace, and
+8. **One spec per unit**, once its contract and test cases exist: `/aidlc-spec NNN UOW-n`.
+9. **The plan, last, with the Developer.** Run `/aidlc-ideate NNN plan` (`aidlc-task-breakdown`).
+10. **Check the whole design.** Run `/aidlc-ideate-check NNN`. It runs every checker, the end-to-end trace, and
    the critic in validate mode against the brief.
 
 </Steps>

@@ -34,15 +34,18 @@ one spec per unit and the task list.
    the project's design tokens only, accessible to WCAG 2.2 AA. You run the keyboard and screen-reader pass and the
    sessions; the PO decides which findings change the design. Then the screen specs and
    HTML designs, and `/aidlc-critique 003`: a fresh-context critic on the rendered screens, you decide on each finding.
-6. **Diagrams** – `/aidlc-diagram 003 sequence <request>`, drawn from the real code; new elements marked.
-7. **Contract** – `/aidlc-contract 003 UOW-1`. `openapi.yaml` where every operation carries its kind, request schema,
+6. **Break down complex work** – `/aidlc-breakdown 003`, only when the change is too complex to slice into tasks. It finds the
+   components and the seams between them, answers what nobody knows with a time-boxed spike (`/aidlc-spike`), and orders the
+   work in steps that each leave the system working. You confirm the cuts and the order.
+7. **Diagrams** – `/aidlc-diagram 003 sequence <request>`, drawn from the real code; new elements marked.
+8. **Contract** – `/aidlc-contract 003 UOW-1`. `openapi.yaml` where every operation carries its kind, request schema,
    response, error codes, the project's safety behaviour and an example. A profile can add its own contract
    check (`[contract] checks`). Review it before any code.
-8. **Test track** – the test plan, then test cases for every criterion and NFR, reviewed by an independent QA agent.
-9. **Spec per unit** – `/aidlc-spec 003 UOW-1`. Goal, files, interfaces, criteria with test cases, safety rules,
+9. **Test track** – the test plan, then test cases for every criterion and NFR, reviewed by an independent QA agent.
+10. **Spec per unit** – `/aidlc-spec 003 UOW-1`. Goal, files, interfaces, criteria with test cases, safety rules,
    out of scope, done-when. It is ready only with `Open questions: None.`
-10. **Plan** – `/aidlc-ideate 003 plan` slices the specs into tasks.
-11. **Validate** – `/aidlc-ideate-check 003`. Every checker, the end-to-end trace, and the critic looking for
+11. **Plan** – `/aidlc-ideate 003 plan` slices the specs into tasks.
+12. **Validate** – `/aidlc-ideate-check 003`. Every checker, the end-to-end trace, and the critic looking for
    requirements not met, contradicted, invented or assumed.
 
 </Steps>
@@ -64,6 +67,8 @@ After G2 the spec is frozen. A change to a criterion, contract or screen goes th
 | Check | Usual cause | Fix |
 |---|---|---|
 | `decisions_check.py` | A decision still `proposed`, or chosen with no `Chosen by:` | Choose it (`/aidlc-adr`) or defer it by name |
+| `breakdown_check.py` | Two components own the same data; a dependency with no seam; a step that needs a later one | Give the data one writer; describe the seam; reorder the steps |
+| `spike_check.py` | An answer with no evidence; a decision chosen while its spike is open | Record what was run and what came out; answer the spike first |
 | `openapi_check.py` | An operation missing its kind, schema, error codes or example, or an unknown error code | Fix the contract; reuse an error code the project already has |
 | `spec_check.py` | A file marked `change` that does not exist; open questions | Mark it `create`; answer the question with its owner |
 | `prototype_check.py` | A raw colour, a missing label | Use a `var(--token)`; label the control |
