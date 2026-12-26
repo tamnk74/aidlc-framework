@@ -11,12 +11,16 @@ Inception said what to build, design and architecture said how it should look an
 
 `aidlc/specs/NNN-slug/inception/` (stories, units, NFRs), the project config (`python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_config.py get repositories` and `services`: name the repository and service each task changes), `aidlc/specs/NNN-slug/construction/architecture.md`, per-unit `domain-model.md`, `openapi.yaml`, `adr/`, `aidlc/specs/NNN-slug/design/screens` plus HTML for UI work, and `aidlc/specs/NNN-slug/qa/test-cases.md` (automated cases become test tasks; put their `TC-nnn` in Refs). If a needed input is missing (no architecture, no unit design), say what the plan would lack and either ask for it or mark the affected tasks as "design needed" with a spike task.
 
+**Is it too complex to slice yet?** Several components or repositories, data that moves while the system is in use, a part nobody knows how
+to build: run `aidlc-technical-breakdown` first. Slicing cannot fix a cut in the wrong place. When `construction/breakdown.md` exists, plan
+one `STEP-n` at a time in its order, detailed for the first step and coarse for later ones, and put the `STEP-n` and `CMP-n` of each task in Refs.
+
 ## Workflow
 
 1. **Pick the scope**: one unit (default: next in build order) or the whole plan. Ask the user only if unclear.
 2. **Slice by story, then by layer.** For each story in scope create the tasks needed to make its acceptance criteria true, vertically sliced where possible (a thin path through UI, API, data) rather than horizontal layers that deliver nothing until the end. Typical task types: `setup` (enablers, infra, CI), `backend`, `frontend`, `data`, `integration`, `test`, `security`, `ops`, `spike`, `docs`.
 3. **Add the tasks teams forget** (see `references/task-checklist.md`): test tasks derived from acceptance criteria (BDD scenarios), NFR verification (load test, accessibility check, security scan), data migration, observability, error and empty states from the design, ADR follow-ups, and a design-system/token step for UI.
-4. **Size.** Use S (about 4h), M (about 1 day), L (about 2 days), or hours. Anything bigger than L must be split; the checker flags XL. State the assumption behind estimates (who builds it, AI-assisted or not).
+4. **Size.** Use S (about 4h), M (about 1 day), L (about 2 days), or hours. Anything bigger than L must be split; the checker flags XL. `.claude/skills/aidlc-technical-breakdown/references/split-patterns.md` ("Splitting a task that is still too large") says how, by the reason it is large. State the assumption behind estimates (who builds it, AI-assisted or not).
 5. **Order.** Set dependencies explicitly; keep them to real technical blockers. Group tasks into bolts by dependency level and capacity, with the riskiest and most blocking work first. Surface the critical path.
 6. **Write** `aidlc/specs/NNN-slug/construction/tasks.md` with the table format in `references/task-checklist.md`, a Mermaid dependency graph, and the bolt plan.
 7. **Check**:

@@ -17,12 +17,13 @@ note with the rejected alternatives, an ADR per significant decision, the API an
      question needs real users; `/aidlc-prototype`) → `aidlc-screen-specs` → `aidlc-html-design` →
      `aidlc-design-critique` (`/aidlc-critique`) → `aidlc-design-traceability`. If the project has no `design-hub/`, the other `design-hub-*` skills are skipped unless one is created.
    - **architecture** (Architect): `aidlc-architecture-design` (only for a feature that changes the system's shape;
-     otherwise the design note is enough) → `aidlc-diagrams` (`/aidlc-diagram`) → `aidlc-domain-api-design` per unit
+     otherwise the design note is enough) → for work too complex to slice into tasks, `/aidlc-breakdown` (`aidlc-technical-breakdown` →
+     `aidlc-spike` → `aidlc-build-sequence`) → `aidlc-diagrams` (`/aidlc-diagram`) → `aidlc-domain-api-design` per unit
      (`/aidlc-contract`, plus the project's contract check if it has one) → `aidlc-threat-model` when the feature adds attack
      surface or a decision is Tier 3
    - **test** (QA): `aidlc-test-strategy` → `aidlc-test-case-design`
    - **spec** (Architect), per unit, once its contract and test cases exist: `aidlc-agent-spec` (`/aidlc-spec`)
-   - **plan** (Architect + Developer), last: `aidlc-task-breakdown`, slicing each unit's spec into tasks
+   - **plan** (Architect + Developer), last: `aidlc-task-breakdown`, slicing each unit's spec into tasks, one `STEP-n` at a time when there is a breakdown
    - **check**: `/aidlc-ideate-check`, every checker plus a fresh-context critic against the brief
 3. Decisions come first. Design and test can run in parallel with architecture; architecture reads the screens
    when they exist, and tests read both.

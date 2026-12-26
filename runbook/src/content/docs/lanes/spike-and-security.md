@@ -7,7 +7,11 @@ description: Answering a question the spec cannot, and fixing a vulnerability qu
 
 **When:** a question the spec cannot answer yet ("can the orders service stream updates without hitting the database's connection limit?").
 
-- A time-boxed task. The output is an answered question or an ADR, never production code.
+**Command:** `/aidlc-spike <question>`, or `/aidlc-spike NNN <question>` inside a feature.
+
+- The question, the number that means yes, and what each answer changes are written before anything runs.
+- A time-boxed task, at most 16 hours. The output is an answered question or an ADR, never production code.
+- The commands and their output are kept as evidence in `construction/spikes.md`. An answer without them does not pass `spike_check.py`.
 - Throwaway code stays out of the source tree. If the answer is "yes, build it", it becomes a decision in the next
   feature's design note.
 

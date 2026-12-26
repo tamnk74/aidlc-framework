@@ -135,6 +135,13 @@ def g2(p, F, a):
     if os.path.isfile(J("construction", "diagrams.md")):
         p.run("Diagrams name only what exists or is new", "aidlc-diagrams", "diagram_check.py",
               [J("construction", "diagrams.md"), "--root", F])
+    if os.path.isfile(J("construction", "breakdown.md")):
+        p.run("Technical breakdown: owners, seams and steps hold together", "aidlc-technical-breakdown", "breakdown_check.py", ["--root", F])
+    if os.path.isfile(J("construction", "spikes.md")):
+        p.run("Spikes answered with evidence", "aidlc-spike", "spike_check.py", ["--root", F])
+        waiting = [r.get("id", "?") for r in S.table_rows(S.read(J("construction", "spikes.md")), r"^SPK-\d+$")
+                   if r.get("status", "").strip().lower() in ("planned", "running")]
+        p.ok("No spike still open", not waiting, f"{', '.join(waiting)}: answer or drop it, or leave what it blocks out of this freeze" if waiting else "", warn=True)
     adr = aidlc_config.adr_dir(F)
     proposed = [f[:4] for f in sorted(os.listdir(adr)) if f[:4].isdigit()
                 and re.search(r"(?mi)^Status:\s*proposed", S.read(os.path.join(adr, f)))] if os.path.isdir(adr) else []
