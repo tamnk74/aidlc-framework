@@ -137,13 +137,7 @@ installer writes (for example a `[contract]` table that switches on a profile's 
 runs the `scripts/contract_check.py` of each skill listed there). None ships today: the core is the framework, and a
 product's own checks belong in that product's repository or in a profile kept beside it.
 
-To release, follow these steps:
-
-1. Bump `VERSION`.
-2. Add a `CHANGELOG.md` entry.
-3. Run `python3 tests/run_all.py`: every suite, in an installed copy, several tests at a time (about a minute).
-4. Commit.
-5. Tag `v<version>` and push the tag: `--ref v<version>` installs it.
+To change the framework or release a version, follow [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Limits
 
