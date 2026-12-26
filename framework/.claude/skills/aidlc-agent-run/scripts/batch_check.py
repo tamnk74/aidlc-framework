@@ -11,7 +11,7 @@ FAIL: on the default branch; non-test code over the cap; everything over the tot
       without a `Task: NNN/T-nnn` trailer (or `Fixes: DEF-nnnn` in the bug-fix lane);
       a commit whose code is filed under a task that does not exist or was already done at the base;
       with --ticket, a commit that names another task.
-WARN: a commit that states no model (`Co-Authored-By: Claude <model>` or `Model:` trailer: say "none"
+WARN: the branch is behind the base (branched from an older commit, or not rebased); a commit that states no model (`Co-Authored-By: Claude <model>` or `Model:` trailer: say "none"
       when a person wrote it); uncommitted changes; the plan says unattended but this is not a worktree.
 Exit 1 on any FAIL. Evidence for Gate G3.
 """
@@ -46,6 +46,10 @@ def main():
     br = D.branch(repo)
     if br == base or br == cfg.get("project", {}).get("default_branch", "main"):
         fails.append(f"on {br}: work on a branch of its own (feat/NNN-slug, fix/slug) or a worktree")
+    behind = D.git(repo, "rev-list", "--count", f"HEAD..{base}").strip()
+    if behind.isdigit() and int(behind) > 0:
+        warns.append(f"{br} is {behind} commit(s) behind {base}: it was branched from, or has not been rebased onto,"
+                     f" the current {base}; rebase before review and re-run the checks")
     ch = D.changed(repo, base)
     code = {p: v for p, v in ch.items() if D.is_code(p)}
     src = {p: v for p, v in code.items() if not D.is_test(p)}

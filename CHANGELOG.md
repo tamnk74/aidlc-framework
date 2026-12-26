@@ -23,6 +23,8 @@ What two real projects showed when read a second time: 41 of 41 commits on one b
 - **Changed: one reader for stories, criteria, test cases and requirements.** Criteria with their own id (`1. US-001.1 Given ...`), a `Proves` column, and requirements in a list under `## Functional` are read by every checker. A story with no priority counts as Must.
 - **Changed: `tc_check.py` and `release_gate.py` fail when no criterion can be read.** They passed on nothing. The doctor names what cannot be read. A project that passed before may now fail: its criteria were never checked.
 - **Fixed: a ticket no longer fails once its `create` file is built**, as with specs.
+- **Fixed: `ac_test_coverage.py` reads stories through the shared reader, and fails when it can read no criterion.** It had its own parser and reported `Covered 0/0`, exit 0.
+- `batch_check.py` warns when the branch is behind its base; `assurance_run.py` writes each step's output to `assurance-<step>.log` as it runs; the task table has a `Status` column; code review scans the branch's commits for secrets, not only the final diff.
 - **Fixed: `release_gate.py` and `predeploy_check.py` take `--root NNN`** and refuse an unknown feature. They read it as an empty one.
 - **Fixed: `upgrade` says which version it came from.** After a real upgrade it printed the new version twice.
 - **Fixed: the installer ships no `.pyc` files**, and an upgrade says when `.new` files leave a mix of versions.
