@@ -396,7 +396,7 @@ def gen_features(cfg, F):
     rows = []
     for f in S.feature_folders(root):
         name = os.path.basename(f)
-        ok = [r for r in S.gates(f, cfg["specs"]["gate_log"]) if r["decision"].startswith("approved")]
+        ok = [r for r in S.gate_rows(f, cfg["specs"]["gate_log"]) if r["decision"].startswith("approved")]
         st = S.stories(f)
         rows.append((f"[{name}](../../specs/{name}/)" if cfg["specs"]["root"] == "aidlc/specs" else name,
                      titles.get(name, "").strip(), len(st), len(S.units(f)),

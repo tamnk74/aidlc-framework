@@ -123,7 +123,7 @@ def main():
         if not re.search(r"(?i)classification", S.section(text, "constraints")):
             warns.append("Constraints do not state the data classification of what the feature touches")
         signed = S.section(text, "sign-off")
-        g1 = any(r["gate"] == "G1" and r["decision"].startswith("approved") for r in S.gates(F))
+        g1 = any(r["gate"] == "G1" and r["decision"].startswith("approved") for r in S.gate_rows(F))
         if (re.search(r"(?i)\b(approved|signed)\b", "\n".join(signed.splitlines()[1:])) or
                 S.doc_state(path) == "validated") and not g1:
             fails.append("the brief records a sign-off, but gates.md has no approved G1 row (R4)")

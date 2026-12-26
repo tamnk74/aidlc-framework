@@ -14,7 +14,8 @@ Settings come from `[develop]` in aidlc/config.toml; every key has a default her
   fast_max_code_lines = 200   the fast lane's own size cap (change_check.py, batch_check.py)
   fast_max_files = 10         files on one fast-lane page
   lane_since = ""             a commit: lane_check.py --merged starts after it (default: the one that brought aidlc/config.toml)
-  lane = "warn"               what the doctor makes of product code in no lane: "warn", or "fail" (lane_check.py)
+  lane = "warn"               what the doctor makes of product code in no lane: "warn", or "fail" (lane_check.py).
+                              Strict mode (`[gates] strict`) makes it "fail" whatever this says: lane_blocks()
   [develop.levels]            test level -> globs where a test of that level lives
 """
 import datetime, fnmatch, functools, io, json, os, re, subprocess, tarfile, tempfile
@@ -255,10 +256,19 @@ def by_number(root):
     return {os.path.basename(F)[:3]: F for F in S.feature_folders(root)}
 
 
+def lane_blocks(cfg):
+    """Why product code in no lane is refused rather than reported, or "" when it is only reported."""
+    if settings(cfg)["lane"] == "fail":
+        return '[develop] lane = "fail"'
+    where = aidlc_config.strict(cfg)
+    return f"strict mode is on in {where}" if where else ""
+
+
 def finished(feature, tid):
-    """Is the task done? By the task list; for a fast-lane page, by its G3 row."""
+    """Is the task done? By the task list; for a fast-lane page, by its G3 row as written: an approval that strict mode does
+    not accept does not reopen the page for new work."""
     if is_fast(feature):
-        return any(r["gate"] == "G3" and r["decision"].startswith("approved") for r in S.gates(feature))
+        return any(r["gate"] == "G3" and r["decision"].startswith("approved") for r in S.gate_rows(feature))
     return any(t["id"] == tid and t["status"] == "done" for t in S.tasks(feature))
 
 
@@ -282,8 +292,9 @@ def no_lane(message, features, before):
                 why.append(f"there is no feature {nnn}")
             elif tid not in ([FAST_TASK] if is_fast(F) else [t["id"] for t in S.tasks(F)]):
                 why.append(f"{nnn}/{tid} is not a task")
-            elif not any(r["gate"] == "G2" and r["decision"].startswith("approved") for r in S.gates(F)):
-                why.append(f"{os.path.basename(F)} has no approved G2")
+            elif S.why_not(rows := S.gates(F), "G2"):
+                early = any(r["gate"] == "G2" and r["decision"] == S.IN_ADVANCE for r in rows)
+                why.append(f"{os.path.basename(F)} has no approved G2" + (" (given in advance, and strict mode is on)" if early else ""))
             elif nnn in before and finished(before[nnn], tid):
                 why.append(f"{nnn}/{tid} was already done before this change")
             else:
@@ -300,6 +311,12 @@ def no_lane(message, features, before):
             else:
                 return ""
     return "; ".join(dict.fromkeys(why)) or "names no task or defect (`Task: NNN/T-nnn` or `Fixes: DEF-nnnn`)"
+
+
+def trailers(message):
+    """[(feature number or "", T-nnn or DEF-nnnn)] in the trailers of a commit message."""
+    return [r for key, ref in (("Tasks?", TASK_REF), ("Fixes", DEF_REF))
+            for line in re.findall(rf"(?im)^{key}:\s*(.+)$", message) for r in ref.findall(line)]
 
 
 def adopted(repo, cfg):
@@ -350,7 +367,8 @@ def done_before(repo, cfg, features, commits_, tmp):
 
 
 def lanes(repo, base, cfg, head="HEAD", history=False):
-    """[{sha, subject, lines, tier, why, late}] for each commit since `base` with product code; `why` is "" inside a lane.
+    """[{sha, subject, lines, tier, why, late, names}] for each commit since `base` with product code; `why` is "" inside a
+    lane, and `names` holds the (feature, task or defect) pairs its message names, ("", "DEF-0004") without a feature.
     Empty when there is nothing to compare with: ask lane_range() first when that matters.
     `history`: every commit since the framework came in, merged or not. There is no one change to date from, so a commit
     that names a task finished just before it is not judged: `late` says so. It is a follow-up, or new work under an old name."""
@@ -377,7 +395,7 @@ def lanes(repo, base, cfg, head="HEAD", history=False):
         before = specs_at(repo, start, cfg, then) if start and not history else {}
         here = sha_of(repo, head) == sha_of(repo, "HEAD")
         features = by_number(aidlc_config.specs_root(cfg)) if here else specs_at(repo, head, cfg, there)
-        out = [{"sha": sha[:9], "subject": subject, "lines": sum(code.values()), "tier": max(tier_of(p, rows) for p in code), "late": "",
+        out = [{"sha": sha[:9], "subject": subject, "lines": sum(code.values()), "tier": max(tier_of(p, rows) for p in code), "late": "", "names": trailers(message),
                 "why": "" if undoes(repo, sha, message) else no_lane(message, features, before)} for sha, subject, message, code in found]
         if history:
             fine = [(row, sha, message) for row, (sha, _, message, _) in zip(out, found) if not row["why"]]
@@ -422,7 +440,7 @@ def lane_summary(cfg):
     is well. With no git at all it speaks up only when the owner made the check block."""
     repo, base = cfg.get("_repo_root", "."), cfg.get("project", {}).get("default_branch", "main")
     if not is_git(repo):
-        return "lanes not checked: git is not installed, or this is not a repository" if settings(cfg)["lane"] == "fail" else ""
+        return "lanes not checked: git is not installed, or this is not a repository" if lane_blocks(cfg) else ""
     if not sha_of(repo, "HEAD"):
         return ""
     problem = lane_range(repo, base)[1]
@@ -439,7 +457,7 @@ def lane_summary(cfg):
 def built_since_g2(repo, F, unit, path):
     """Is this file, marked `create`, the approved spec being built? True, False (it was there, or is not this feature's),
     or None when git cannot tell. True: this feature's own commit added it since the unit's G2, or nobody committed it yet."""
-    g2 = [r for r in S.gates(F) if r["gate"] == "G2" and r["decision"].startswith("approved")
+    g2 = [r for r in S.gate_rows(F) if r["gate"] == "G2" and r["decision"].startswith("approved")
           and unit in (S.ids("uow", r.get("scope", "")) or [unit])]
     if not g2 or not is_git(repo):
         return False

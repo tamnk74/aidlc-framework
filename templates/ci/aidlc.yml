@@ -32,10 +32,11 @@ jobs:
       - name: No active learned review rule is broken
         if: github.event_name == 'pull_request'
         run: python3 .claude/skills/aidlc-learn-loop/scripts/rule_eval.py --diff origin/${{ github.base_ref }}
-      # Informs the reviewer and never blocks. Whether a missing gate blocks a merge is for your approvers: add --strict.
+      # Informs the reviewer. With `[gates] strict = true` in aidlc/config.toml it fails when product code lacks a gate; to stop
+      # the merge, make this job a required check in branch protection. --strict fails on missing evidence too, in either mode.
       - name: What this change still lacks before it merges
         if: github.event_name == 'pull_request'
-        shell: bash   # with pipefail: otherwise `tee` hides the exit code and --strict blocks nothing
+        shell: bash   # with pipefail: otherwise `tee` hides the exit code and nothing is ever blocked
         run: python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_gate.py merge --base origin/${{ github.base_ref }} | tee -a "$GITHUB_STEP_SUMMARY"
       - name: The pipeline itself is least-privilege
         run: python3 .claude/skills/aidlc-pipeline-change/scripts/pipeline_check.py

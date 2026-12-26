@@ -116,6 +116,34 @@ class Guard(unittest.TestCase):
         for mode in ("acceptEdits", "auto", "plan"):
             self.assertEqual(self.call("Edit", edit, permission_mode=mode)[0], "ask")
 
+    def test_in_strict_mode_a_row_approved_in_advance_is_refused(self):
+        path = os.path.join(self.tmp, LOG)
+        row = lambda who, decision="approved", notes="": f"| G2 | 2026-01-03 | {decision} | {who} | UOW-1 | x | {notes} |"
+        add = lambda text: self.call("Edit", {"file_path": path, "old_string": ROW, "new_string": ROW + text})
+        ahead = (row("Lan (owner), by standing delegation"), row("Lan", notes="no person read it"))
+        for r in ahead:
+            self.assertEqual(add(r)[0], "ask", "strict mode is off")
+        self.write("aidlc/config.toml", '[project]\ndefault_branch = "main"\n[gates]\nstrict = true\n')
+        for r in ahead:
+            d, why = add(r)
+            self.assertEqual(d, "deny")
+            self.assertIn("strict mode is on", why)
+        for r in (row("Minh"), row("Lan, by standing delegation", "rejected"), row("Minh (Architect), delegated by Lan (PO)")):
+            self.assertEqual(add(r)[0], "ask")
+        self.write(LOG, HEAD + ROW + ahead[0] + "\n")
+        self.assertEqual(self.call("Edit", {"file_path": path, "old_string": ahead[0], "new_string": ahead[0] + "\n" + row("Minh")})[0], "ask",
+                         "a row that was there already is not a new one")
+
+    def test_a_branch_cannot_switch_strict_mode_off_for_the_guard(self):
+        on = '[project]\ndefault_branch = "main"\n[gates]\nstrict = true\n'
+        self.git("checkout", "-q", "main")
+        self.write("aidlc/config.toml", on)
+        self.git("add", "-A"); self.git("commit", "-qm", "strict")
+        self.git("checkout", "-q", "-b", "feat/loose")
+        self.write("aidlc/config.toml", on.replace("true", "false"))
+        edit = {"file_path": os.path.join(self.tmp, LOG), "old_string": ROW, "new_string": ROW + "| G2 | 2026-01-03 | approved | Lan, by proxy | x | x | |"}
+        self.assertEqual(self.call("Edit", edit)[0], "deny")
+
     # itself, and its settings
     def test_the_guard_protects_itself(self):
         for f in (".claude/hooks/aidlc_guard.py", ".claude/settings.json", ".claude/settings.local.json"):

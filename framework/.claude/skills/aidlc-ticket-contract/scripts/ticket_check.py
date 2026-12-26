@@ -127,7 +127,8 @@ def check_one(F, tid, repo, entry, fails, warns, cfg=None):
         g2 = [g for g in S.gates(F) if g["gate"] == "G2" and g["decision"].startswith("approved")
               and (not t["unit"] or t["unit"] in g.get("scope", "") or not S.ids("uow", g.get("scope", "")))]
         if not g2:
-            fails.append(f"{tid}: G2 (spec and contract) is not approved for {t['unit'] or 'its unit'} in gates.md (R1)")
+            fails.append(f"{tid}: G2 (spec and contract) is not approved for {t['unit'] or 'its unit'} in gates.md (R1)"
+                         + (": it was given in advance, and strict mode is on" if any(g["gate"] == "G2" and g["decision"] == S.IN_ADVANCE for g in S.gates(F)) else ""))
         if t["unit"] and not os.path.isfile(os.path.join(F, "construction", t["unit"], "spec.md")):
             fails.append(f"{tid}: {t['unit']} has no spec.md (aidlc-agent-spec)")
     return t

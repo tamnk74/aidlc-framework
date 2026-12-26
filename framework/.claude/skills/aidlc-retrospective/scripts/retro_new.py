@@ -21,7 +21,7 @@ STATES = ("proposed", "agreed", "done", "dropped")
 
 def facts(F, cfg):
     m = aidlc_metrics.measure(F, cfg["specs"]["gate_log"])
-    rows = S.gates(F, cfg["specs"]["gate_log"])
+    rows = S.gate_rows(F, cfg["specs"]["gate_log"])
     g, t, d, r = m["gates"], m["tests"], m["defects"], m["requirements"]
     show = lambda v, unit="": "n/a" if v is None else f"{v}{unit}"
     out = ["| Measure | Value |", "|---|---|",

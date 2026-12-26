@@ -424,8 +424,35 @@ def hours(est):
     return {"S": 4, "M": 8, "L": 16, "XL": 32}.get(est, float(m.group(1)) if m else 0)
 
 
-def gates(feature, gate_log="gates.md"):
-    """Every row of the gate log, oldest first: {gate, date, decision, approver, scope, evidence, notes}"""
+IN_ADVANCE = "in-advance"     # what gates() says of an approval that strict mode does not accept
+
+
+def gates(feature, gate_log="gates.md", base=""):
+    """The gate log as it counts, oldest first. In strict mode an approval given in advance is none: its decision reads
+    `in-advance`, not `approved`, until a person approves. Every question "may this go on?" is asked of these rows.
+    `base`: the branch a change will merge into, whose strict mode counts too."""
+    rows = gate_rows(feature, gate_log)
+    early = unread(rows)
+    if early:
+        import aidlc_config
+        if aidlc_config.strict(base=base):
+            for r in early:
+                r["decision"] = IN_ADVANCE
+    return rows
+
+
+def why_not(rows, gate):
+    """Why `gate` does not count as approved in the rows of gates(), or "" when it does."""
+    if any(r["gate"] == gate and r["decision"].startswith("approved") for r in rows):
+        return ""
+    early = [r for r in rows if r["gate"] == gate and r["decision"] == IN_ADVANCE]
+    return (f"approved in advance on {early[-1].get('date', '?')} by {early[-1].get('approver', '?')}, which strict mode does not accept: "
+            "a named person decides on the evidence") if early else "not approved"
+
+
+def gate_rows(feature, gate_log="gates.md"):
+    """Every row of the gate log as it was written, oldest first: {gate, date, decision, approver, scope, evidence, notes}.
+    For history and for checking the log itself; what counts today is gates()."""
     rows = table_rows(read(os.path.join(feature, gate_log)), r"^G[1-5]\b")
     for r in rows:
         r["gate"] = r.get("gate", "")[:2]
@@ -467,9 +494,9 @@ def worktrees(root):
 
 
 def delegated(row):
-    """An approval given in advance ("by standing delegation"): it counts, but nobody read what it approves. Read from the
-    approver cell; in the notes only the plain words "no person read" count, since notes delegate other things too."""
-    return row.get("decision", "").startswith("approved") and bool(
+    """An approval given in advance ("by standing delegation"): nobody read what it approves. It counts, except in strict mode
+    (gates()). Read from the approver cell; in the notes only the plain words "no person read" count, since notes delegate other things too."""
+    return (row.get("decision", "").startswith("approved") or row.get("decision") == IN_ADVANCE) and bool(
         re.search(r"(?i)\bby (a )?(standing )?delegation\b|\bstanding (delegation|approval)\b|\bby proxy\b", row.get("approver", ""))
         or re.search(r"(?i)\bno(body| person| one) (has )?read\b", row.get("notes", "")))
 

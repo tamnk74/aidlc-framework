@@ -30,7 +30,7 @@ def pct(done, total):
 def measure(F, gate_log="gates.md"):
     st, req = S.stories(F), S.requirements(F)
     acs = sum(len(d["acs"]) for d in st.values())
-    rows = S.gates(F, gate_log)
+    rows = S.gate_rows(F, gate_log)            # history: what was written, in strict mode too
     first = {}
     for r in rows:
         if r["decision"].startswith("approved") and r["gate"] not in first and day(r.get("date")):

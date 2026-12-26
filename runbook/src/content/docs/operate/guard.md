@@ -12,6 +12,7 @@ each tool call and holds the rules that matter most: people approve (R4), no sel
 | Create or delete a version tag; publish a release | Refuses |
 | Merge into the default branch, or move it by hand | Asks you |
 | Add or change a row in `gates.md` with the Edit tool | Asks you, and shows the row |
+| Add a row approved in advance, in [strict mode](/aidlc-framework/gates/#strict-mode) | Refuses |
 | Write `gates.md` from the shell or a script | Refuses |
 | Change the guard or `.claude/settings.json` | Asks you; from the shell, refuses |
 
@@ -63,8 +64,8 @@ and commit here. The commit check is a git hook, so it runs for every commit in 
 python3 ~/aidlc-framework/install.py upgrade <project> --commit-hook
 ```
 
-When a commit has product code and names no approved, open work, it says why. `[develop] lane = "fail"` in `aidlc/config.toml`
-makes it refuse instead. A missing or broken `python3` never blocks a commit. Git hooks are not cloned, so each clone needs the
+When a commit has product code and names no approved, open work, it says why. `[develop] lane = "fail"` in `aidlc/config.toml`,
+or [strict mode](/aidlc-framework/gates/#strict-mode), makes it refuse instead. A missing or broken `python3` never blocks a commit. Git hooks are not cloned, so each clone needs the
 command once. If you have a `commit-msg` hook already, or set `core.hooksPath` (husky does), the installer writes nothing and prints
 the line to add. To turn the check off, delete `.git/hooks/commit-msg`.
 

@@ -9,12 +9,14 @@ nothing (the normal permission flow goes on). It never answers "allow".
   tag    creating, moving or deleting a git tag; publishing a release                        deny
   merge  git merge into the default branch, or moving that branch by hand                    ask
   gates  writing the gate log with Edit or Write: the prompt shows the row                   ask
+         a row approved in advance ("by standing delegation") in strict mode                 deny
          writing it any other way (shell, script)                                            deny
   guard  changing this file or Claude Code's settings files                                  ask (by shell: deny)
 
 A sub-agent never gets a prompt: what asks in the main session is denied there. So is it in the bypassPermissions and
 dontAsk modes, where a prompt is not certain to reach a person.
-`[guard]` in aidlc/config.toml sets push, tag or merge to "ask" or "deny"; nothing turns a rule off there.
+`[guard]` in aidlc/config.toml sets push, tag or merge to "ask" or "deny"; nothing turns a rule off there. `[gates] strict`
+switches on strict mode, here or on the default branch.
 
 What it is not: a sandbox. It reads the command text, so a script that pushes, or a file name hidden in a variable, gets
 past it. Branch protection on the server is the control that cannot be talked around; keep it on.
@@ -36,6 +38,9 @@ GIT_VALUE_OPTS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec
 API_WRITE = re.compile(r"/pulls/\d+/(merge|reviews)|/merges\b|/git/refs|/releases\b|/merge_requests/\d+/(merge|approve)|mergePullRequest|addPullRequestReview")
 MCP_REMOTE = re.compile(r"(merge_pull_request|merge_merge_request|push_files|approve_merge_request|enable_auto_merge)$")
 SEPARATORS = set(";&|()\n")
+# The same words as delegated() in aidlc_specs.py: the approver cell, then plain words in the notes
+IN_ADVANCE = (re.compile(r"(?i)\bby (a )?(standing )?delegation\b|\bstanding (delegation|approval)\b|\bby proxy\b"),
+              re.compile(r"(?i)\bno(body| person| one) (has )?read\b"))
 
 
 class Finding(Exception):
@@ -46,8 +51,8 @@ class Finding(Exception):
 
 # --- project facts ------------------------------------------------------------------------------------------------
 def project(cwd):
-    """{gate_log, specs, branch, guard}: from aidlc/config.toml above cwd or in the project folder, else the defaults."""
-    out = {"gate_log": "gates.md", "specs": "aidlc/specs", "branch": "main", "guard": dict(DEFAULTS)}
+    """{gate_log, specs, branch, guard, root}: from aidlc/config.toml above cwd or in the project folder, else the defaults."""
+    out = {"gate_log": "gates.md", "specs": "aidlc/specs", "branch": "main", "guard": dict(DEFAULTS), "root": ""}
     try:
         import tomllib
     except ImportError:
@@ -64,6 +69,7 @@ def project(cwd):
                     c = tomllib.load(f)
             except (OSError, ValueError):
                 return out
+            out["root"] = d
             specs, proj, guard = (c.get(k) if isinstance(c.get(k), dict) else {} for k in ("specs", "project", "guard"))
             out["gate_log"] = str(specs.get("gate_log") or out["gate_log"])
             out["specs"] = str(specs.get("root") or out["specs"]).strip("/")
@@ -71,6 +77,35 @@ def project(cwd):
             out["guard"].update({k: v for k, v in guard.items() if k in DEFAULTS and v in ("ask", "deny")})
             return out
     return out
+
+
+def strict(cwd, P):
+    """Is strict mode on, in this checkout or on the default branch? As aidlc_config.strict(), without needing it."""
+    try:
+        import tomllib
+    except ImportError:
+        return False
+    texts = []
+    for name in ("config.toml", "config.local.toml") if P["root"] else ():
+        try:
+            with open(os.path.join(P["root"], "aidlc", name), encoding="utf-8") as f:
+                texts.append(f.read())
+        except OSError:
+            pass
+    for ref in (P["branch"], f"origin/{P['branch']}") if P["root"] else ():
+        try:
+            p = subprocess.run(["git", "-C", P["root"], "show", f"{ref}:./aidlc/config.toml"], capture_output=True, text=True, timeout=5)
+            texts.append(p.stdout)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    for t in texts:
+        try:
+            gates = tomllib.loads(t).get("gates")
+        except ValueError:
+            continue
+        if isinstance(gates, dict) and gates.get("strict") not in (None, False):
+            return True
+    return False
 
 
 def current_branch(where):
@@ -283,8 +318,16 @@ def check_edit(tool_input, cwd, P):
     old = before if "content" in tool_input else "\n".join(str(e.get("old_string", "")) for e in edits if isinstance(e, dict))
     rows = lambda t: [ln.strip() for ln in t.splitlines() if re.match(r"\s*\|\s*G[1-5]\b", ln)]
     added, gone = [r for r in rows(new) if r not in rows(old)], [r for r in rows(old) if r not in rows(new)]
+    if any(given_in_advance(r) for r in added) and strict(cwd, P):
+        raise Finding("gates", "strict mode is on, so a gate cannot be approved in advance. Show the evidence and record what the named "
+                               "person decides on it", "deny")
     what = (["records: " + r for r in added] + ["REMOVES OR REWRITES: " + r for r in gone]) or ["changes the gate log, no decision row"]
     raise Finding("gates", "it " + "; ".join(what) + ". Allow it only if the person named there said so (R4)", "ask")
+
+
+def given_in_advance(row):
+    cells = [c.strip() for c in re.split(r"(?<!\\)\|", row.strip().strip("|"))] + [""] * 7
+    return cells[2].lower().startswith("approved") and bool(IN_ADVANCE[0].search(cells[3]) or IN_ADVANCE[1].search(cells[6]))
 
 
 # --- decision -----------------------------------------------------------------------------------------------------

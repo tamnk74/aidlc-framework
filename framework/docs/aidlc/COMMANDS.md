@@ -196,12 +196,13 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 | `python3 $S/aidlc_status.py [--root NNN] [--worktrees]` | Where is each feature, and what is next? `--worktrees`: also the features in other git worktrees, and which wait for a person |
 | `python3 $S/aidlc_gate.py G1..G5 --root NNN [--scope ...] [--base main --tests src e2e test]` | Is this gate ready to present? One evidence table; exit 1 on a FAIL; never writes the log |
 | `python3 $S/aidlc_gate.py all --root NNN` | Which gates up to G4 are still open, and what needs attention in each? One page |
-| `python3 $S/aidlc_gate.py merge [--base origin/main] [--strict]` | What do the features this branch touches still lack? Informs; `--strict` exits 1 |
+| `python3 $S/aidlc_gate.py merge [--base origin/main] [--strict]` | What do the features this branch touches still lack? Informs; in strict mode it exits 1 when product code lacks a gate; `--strict` exits 1 when anything is missing |
 | `python3 $S/aidlc_trace.py --root NNN [--id US-004.2] [--gaps-only]` | Is every criterion and NFR covered end to end? `--id`: everything that cites one ID |
 | `python3 $S/aidlc_run.py plan --root NNN` | What does a run do now, and where does it stop? |
 | `python3 $S/aidlc_metrics.py [--root NNN]` | How did the cycles go, in numbers? |
 | `python3 $S/aidlc_doctor.py [--scope framework\|specs\|all]` | Are the framework files and the specs consistent? |
 | `python3 $S/lane_check.py [--base main] [--head HEAD] \| --merged` | Which commits with product code are in no lane, on this branch or already on the default branch? Exit 1 when there are any |
+| `python3 $S/aidlc_config.py strict` | Is strict mode on, and where was it set? On: no approval in advance, no merge of product code that lacks a gate |
 | `python3 $S/aidlc_config.py validate \| show \| get <key> \| new-feature <slug> --title "..." \| next` | What does `aidlc/config.toml` say; create the next feature folder; which feature, ADR and port numbers are free in every worktree and branch |
 
 ## Terminal: per-skill checkers

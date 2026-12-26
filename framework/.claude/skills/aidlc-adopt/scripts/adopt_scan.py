@@ -13,6 +13,7 @@ Items:
   environment   [[environments]] names how a release happens here (deploy_command may stay empty: R9)
   people        [people] are named, not the placeholder "Owner"
   review        [review] source says where G3 reads the human approval
+  strict mode   [gates] strict says whether a gate may be approved in advance and a change may merge without one
   safety rules  the project's instruction file has at least one rule under Forbidden and under Mandated
                 (a heading with only a comment under it is still to do)
   risk tiers    docs/aidlc/risk-tiers.md has rows beyond the generated ones
@@ -75,6 +76,11 @@ def items(cfg, root):
                 {"pull_request": "G3 reads the approval from the GitHub pull request: right for a team. Working alone? Set record",
                  "record": "G3 reads the signed review record, which is typed text: right for one person or a host that is not GitHub"}.get(
                      source, "[review] source is not set, so G3 trusts typed text: pull_request for a team on GitHub, record when one person works alone")))
+    on = aidlc_config.strict(cfg)
+    out.append(("strict mode", "check", f"on (set in {on}): no gate is approved in advance, no product code merges without its gates. "
+                "On GitHub, make the AI-DLC check required in branch protection" if on else
+                "off: a gate may be approved in advance and a change may merge without one; both are reported. "
+                "[gates] strict = true, on the default branch, allows neither"))
     text = "\n".join(S.read(p) for p in instruction_files(root))
     has_rules = has_rule(text, "forbidden|never") and has_rule(text, "mandated|always")
     out.append(("safety rules", "check" if has_rules else "todo",

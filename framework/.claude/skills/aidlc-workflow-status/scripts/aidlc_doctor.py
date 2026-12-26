@@ -12,7 +12,7 @@ present, every script compiles.
 Specs checks: config, ADR numbering and index, the feature index, gate log rows, `Validated`
 documents without an approved gate (R4), duplicate IDs, references to IDs that do not exist,
 change requests and defects in a known state; gates approved by delegation, tasks done with no G3, and product
-code on this branch that is in no lane (a warning; `[develop] lane = "fail"` makes it an error).
+code on this branch that is in no lane (a warning; `[develop] lane = "fail"` or strict mode makes it an error).
 
 ERROR means a rule of the framework is broken or a link points nowhere. WARN is worth a look.
 Exit 1 on any ERROR. The doctor only reports: it never edits a spec, a status or the gate log.
@@ -221,7 +221,8 @@ def check_feature(F, cfg, rep):
     log = J(cfg["specs"]["gate_log"])
     if not os.path.isfile(log):
         W(f"no {cfg['specs']['gate_log']}: gate decisions have nowhere to go")
-    rows = S.gates(F, cfg["specs"]["gate_log"])
+    rows = S.gate_rows(F, cfg["specs"]["gate_log"])      # as written: a feature merged long ago must not turn the doctor red
+    held = aidlc_config.strict(cfg) if S.unread(rows) else ""
     ok = {}
     for i, r in enumerate(rows, 1):
         where = f"gate log row {i} ({r['gate']})"
@@ -235,7 +236,7 @@ def check_feature(F, cfg, rep):
         if r["decision"] == "approved-with-conditions" and not r.get("notes", "").strip():
             W(f"{where}: approved with conditions, but Notes lists none")
         if r in S.unread(rows):
-            W(f"{where}: approved by delegation: no person read it")
+            W(f"{where}: approved by delegation: no person read it" + (f". Strict mode is on ({held}), so it does not count" if held else ""))
         if not r.get("evidence", "").strip():
             W(f"{where}: no evidence recorded")
         if r["decision"].startswith("approved"):
@@ -389,7 +390,7 @@ def main():
         feats = [S.resolve_feature(a.root, root)] if a.root else S.feature_folders(root)
         unfiled = aidlc_develop.lane_summary(cfg)
         if unfiled:
-            (rep.error if aidlc_develop.settings(cfg)["lane"] == "fail" else rep.warn)("lane", unfiled)
+            (rep.error if aidlc_develop.lane_blocks(cfg) else rep.warn)("lane", unfiled)
         for F in feats:
             if not F:
                 sys.exit(f"no feature folder matches '{a.root}'")
