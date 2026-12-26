@@ -141,6 +141,14 @@ class Installer(unittest.TestCase):
         self.assertNotIn("v2", self.read(CMD))
         self.assertEqual(self.read(MANIFEST), before)
 
+    def test_upgrade_says_which_version_it_came_from(self):
+        old = self.read("VERSION", self.pkg).strip()
+        self.inst("install", self.proj)
+        self.write("VERSION", "9.9.9\n", self.pkg)
+        for args in (("--dry-run",), ()):
+            self.assertIn(f"framework {old} -> 9.9.9 (", self.inst("upgrade", self.proj, *args).stdout, args or "a real upgrade")
+        self.assertEqual(json.loads(self.read(MANIFEST))["version"], "9.9.9")
+
     def test_upgrade_never_overwrites_a_project_file_at_a_path_the_package_newly_ships(self):
         self.inst("install", self.proj)
         self.write(".claude/commands/aidlc-shiny.md", "mine\n")
