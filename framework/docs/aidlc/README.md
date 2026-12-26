@@ -31,6 +31,7 @@ Lanes keep small work small: **small change** (one page, `/aidlc-fast`), **bug f
 | What | Where |
 |---|---|
 | One feature's whole spec and its gate log | `aidlc/specs/NNN-slug/` (`gates.md`, `inception/`, `design/`, `construction/`, `qa/`, `operations/`) |
+| Market research, PRD, epics and roadmap, above the features | `aidlc/product/` |
 | Decisions | `aidlc/specs/system/adr/` (global numbering) |
 | Product terms, data classification | `aidlc/specs/system/glossary.md` |
 | How the system works today, per role | `aidlc/knowledge/` (curated pages + `generated/` from the code) |
@@ -86,6 +87,7 @@ The most used ones; [COMMANDS.md](COMMANDS.md) lists every command.
 | Command | What it does |
 |---|---|
 | `/aidlc [NNN]` | where each feature stands and the next step |
+| `/aidlc-product <idea>` | a new product or a big initiative: market research, PRD, epics and user stories, roadmap |
 | `/aidlc-new <intent>` | start new work (picks the lane) |
 | `/aidlc-run NNN` | run every step to the next gate, with one round of questions at a time |
 | `/aidlc-next NNN` | run the next step of a feature |

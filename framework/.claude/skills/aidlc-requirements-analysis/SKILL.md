@@ -24,6 +24,12 @@ Restate the intent in 2-4 sentences, then record what you can infer and what you
 
 Do not write requirements yet.
 
+**When the feature comes from an epic** (`aidlc/product/<initiative>/epics.md`), start `intent.md` from its outcome, its `Done when` and the
+objectives it serves, with a line `From: <initiative>/EP-n`. Without a PRD there is no objective, so ask for the success metric. Read the constraints,
+assumptions and open questions of `prd.md` and `epics.md`: do not ask again what they settle, and cite the ones this feature rests on
+(`<initiative>/A-2`) instead of copying them. In stage 4 each story line becomes one or more `US-nnn` that cite `<initiative>/EP-n.m` under
+`**Traces to:**`, the epic's `Done when` becomes a criterion of a Must story, and a story that is dropped goes to Out of scope with its reason.
+
 **When the intent comes with material** (conversations, notes, documents, tickets), run
 `aidlc-requirements-extraction` first, and `aidlc-research-synthesis` when there are two or more sources
 or outside research to compare. Then
@@ -76,7 +82,7 @@ After requirements are validated:
 
 **User stories** (`references/templates.md` has the format): one per distinct user-visible capability, written as "As a <persona>, I want <capability> so that <outcome>", each with 2-5 Given/When/Then acceptance criteria and the FR/NFR IDs it traces to. Stories should be small enough for one person to explain in a minute and independently testable. Add a priority (Must/Should/Could) and rough size (S/M/L).
 
-**Units of work** (AI-DLC's replacement for epics): cohesive groupings of stories that can be built, tested, and delivered together in a *bolt*, a short cycle of hours to days rather than a sprint of weeks. A good unit has a clear purpose, a bounded set of stories, few dependencies on other units, and its own definition of done. For each, list the stories included, the dependencies, a suggested build order, and the NFRs that apply. Include a short dependency view (a simple list or a Mermaid diagram) so sequencing is obvious.
+**Units of work** (they group the stories *inside* one feature; an epic `EP-n` is the level above and becomes a feature): cohesive groupings of stories that can be built, tested, and delivered together in a *bolt*, a short cycle of hours to days rather than a sprint of weeks. A good unit has a clear purpose, a bounded set of stories, few dependencies on other units, and its own definition of done. For each, list the stories included, the dependencies, a suggested build order, and the NFRs that apply. Include a short dependency view (a simple list or a Mermaid diagram) so sequencing is obvious.
 
 Before G1, run `aidlc-question-sweep` once more and `aidlc-gap-analysis` again on the stories, then
 `aidlc-requirements-brief`: the one document the Product Owner signs at G1, and where Ideate starts.
@@ -114,6 +120,6 @@ Use markdown. If the user wants a single document, or only wants part of the flo
 - **The intent is already detailed**: shorten stage 2 to the few real gaps; don't ask for the sake of ritual.
 - **The user says "just draft it"**: comply, but mark every inferred item as an assumption and list the top open questions at the top of the document.
 - **The intent is actually a solution** ("build a dashboard with React"): ask what outcome it serves, since the underlying need often shapes different requirements.
-- **Scope is too big for one pass**: propose splitting into phases and analyze the first one fully.
+- **Scope is too big for one pass** (several outcomes, or over about eight stories): propose `aidlc-epic-breakdown`, then analyze the first epic fully.
 - **Brownfield (a repo like this one already exists)**: read the README and the code that the intent touches before asking; ask only about behaviour the code doesn't settle.
 - Stay in Analyze. Don't select architectures, schemas, or frameworks here beyond constraints the user stated; record those as constraints.

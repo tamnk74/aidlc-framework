@@ -12,12 +12,27 @@ root with Python 3.11+. Each slash command stops at every gate and asks before t
 | `/aidlc` | Every feature: phase, next step, its owner and the next gate (read-only) |
 | `/aidlc NNN` | One feature in detail: each step missing, draft or validated; stale artifacts; task drift |
 
+## Decide what to build (product level, before a feature)
+
+For a new product or anything with several features. One known feature skips this and starts with `/aidlc-new`.
+
+| Command | What it does | Writes in `aidlc/product/` |
+|---|---|---|
+| `/aidlc-product <idea or initiative> [research\|prd\|epics\|roadmap]` | Runs the four steps below in order, one at a time, and leaves out those the question does not need | |
+| `/aidlc-market <idea>` | Market research: users, what they do today, competitors, prices, size. Every finding has a source and says if it is a fact, a claim, an estimate or an inference; ends in go, no-go or learn more | `<initiative>/market-research.md` (`MF-n`) |
+| `/aidlc-prd <idea or initiative>` | The PRD: problem, objectives with a baseline and a target, capabilities that each serve one, first release, out of scope, assumptions with their cheapest test | `<initiative>/prd.md` (`OBJ-n`, `CAP-n`) |
+| `/aidlc-epics <initiative or a complex request>` | Epics and user stories, split by what a user can do; every Must capability covered; each epic becomes one feature | `<initiative>/epics.md` (`EP-n`, `EP-n.m`) |
+| `/aidlc-roadmap [what changed]` | One ranked list of epics and backlog items: reach, impact, confidence, effort; now, next, later; a reason where the order departs from the score | `roadmap.md` |
+
+Check any of them with `python3 .claude/skills/aidlc-product-requirements/scripts/product_check.py [--root <initiative>]`. The Product Owner approves
+each document; none is a gate. Then `/aidlc-new <initiative>/EP-1` starts the first feature.
+
 ## Start and advance work
 
 | Command | What it does |
 |---|---|
 | `/aidlc-fast <what you want \| NNN>` | Fast lane for one small, low-risk change: one page, one approval for G1 and G2, then tests, code and pre-review without a stop to G3 |
-| `/aidlc-new <intent>` | Picks the lane, creates `aidlc/specs/NNN-slug/`, runs Phase 1 |
+| `/aidlc-new <intent, or initiative/EP-n>` | Picks the lane, creates `aidlc/specs/NNN-slug/`, runs Phase 1 |
 | `/aidlc-run NNN [small] [ui\|no-ui]` | Runs every step to the next gate (G1 or G2) and stops only for a round: the questions, the review of the draft, the design decisions. Type it again to continue |
 | `/aidlc-next NNN [go]` | Runs the next step as its owning role, then stops; type it again to continue |
 | `/aidlc-fix <DEF-nnnn or a bug>` | Bug-fix lane: failing test tagged with the DEF or criterion ID → fix → G3 |
@@ -171,6 +186,7 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 
 | Phase | Skills |
 |---|---|
+| 1 Analyze, product level | `aidlc-market-research`, `aidlc-product-requirements`, `aidlc-epic-breakdown`, `aidlc-roadmap-priorities` |
 | 1 Analyze | `aidlc-requirements-extraction`, `aidlc-research-synthesis`, `aidlc-requirements-analysis`, `aidlc-risk-identification`, `aidlc-gap-analysis`, `aidlc-question-sweep`, `aidlc-stakeholder-validation`, `aidlc-requirements-brief` |
 | 2 Ideate, decisions | `aidlc-design-decisions` (with the `aidlc-design-critic-agent` sub-agent), `aidlc-adr-records` |
 | 2 Ideate, design | `aidlc-design-brief`, `aidlc-visual-direction` (only with no design system), `aidlc-prototype`, `aidlc-screen-specs`, `aidlc-html-design`, `aidlc-design-critique`, `aidlc-design-traceability`; `design-hub-tokens`, `design-hub-html-builder`, `design-hub-review`, `design-hub-figma-sync` (only with a design system) |

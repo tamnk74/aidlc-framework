@@ -1,5 +1,28 @@
 # Artifact templates
 
+## intent.md
+
+```markdown
+# Intent: <feature title>
+Status: Draft
+From: <initiative>/EP-n, or who asked and when
+
+## Intent
+<2-4 sentences: who wants what outcome, and why now. For an epic, its outcome and its `Done when`.>
+
+## Success metric
+<The objective it serves (<initiative>/OBJ-1), or: metric, baseline, target, by when>
+
+## Stakeholders
+| Who | What they want from this |
+
+## Scope
+**In:** ...  **Out:** ...
+
+## Constraints
+<as stated, with who said so>
+```
+
 ## requirements.md
 
 ```markdown
@@ -47,7 +70,7 @@ Status: Draft | Validated on <date>
 
 ## US-001: <short title>
 **As a** <persona>, **I want** <capability> **so that** <outcome>.
-**Priority:** Must | **Size:** M | **Traces to:** FR-001, FR-004, NFR-002
+**Priority:** Must | **Size:** M | **Traces to:** FR-001, FR-004, NFR-002 (and `<initiative>/EP-n.m` when the feature came from an epic)
 
 **Acceptance criteria**
 1. Given <context>, when <action>, then <observable result>.

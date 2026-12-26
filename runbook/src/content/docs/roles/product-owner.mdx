@@ -13,6 +13,20 @@ others G2 and G4. **Persona:** `aidlc-po-agent`. **Role guide:** `aidlc/knowledg
 You can say the intent in one or two sentences: who wants what outcome, and why. It might come from you, an
 issue, a defect pattern, or a backlog item handed back from Curate.
 
+## Before a feature: the product level
+
+For a new product, or anything with several features, decide what to build first. Run `/aidlc-product <idea>`, or one step by itself.
+A single feature that people already asked for skips all of this.
+
+| Step | Command | You decide |
+|---|---|---|
+| Market research | `/aidlc-market <idea>` | Go, no-go or learn more, from findings that each name their source |
+| PRD | `/aidlc-prd <initiative>` | The objectives and their numbers, what the first release holds, what stays out |
+| Epics and user stories | `/aidlc-epics <initiative>` | Whether each epic is worth having by itself. It also takes a complex request with no PRD |
+| Roadmap | `/aidlc-roadmap` | The order. The score is only an input |
+
+The files are in `aidlc/product/`. You approve each one, and none of them is a gate. `/aidlc-new <initiative>/EP-1` turns the first epic into a feature.
+
 ## Your workflow
 
 <Steps>
