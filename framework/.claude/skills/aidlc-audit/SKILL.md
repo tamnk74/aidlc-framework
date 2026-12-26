@@ -35,12 +35,17 @@ stays only if it served the run: plain conversation (answering the skill's quest
 names an AI-DLC ID (`DEF-0001`, `UOW-1`, `G4`), or at least `audit.min_turn_share` of its tool calls
 touching AI-DLC files or running the tests. Other turns are left out (`turns_left_out`) and count as
 work outside AI-DLC. Develop runs are not trimmed (their work is code), and end when the git branch
-changes. Work on a feature's spec outside every run is listed as `(no skill)`: real AI-DLC work, done
+changes. A model that opens a skill's `SKILL.md` or runs its script without calling the skill has used it as well: that is a run of
+kind `read`, which ends after twelve tool calls in a row that touch nothing of AI-DLC. The status, doctor and gate scripts start no
+run. Work on a feature's spec outside every run is listed as `(no skill)`: real AI-DLC work, done
 without loading a skill, so it does not count towards the AI-DLC share. Sessions and spec folders of every
-git worktree are read, and the messages a forked session copied from its parent count once. Subagents count towards the run that started them. The feature comes from the arguments, else
+git worktree are read, and the messages a forked session copied from its parent count once. For a
+session started in another folder, name its transcripts with `--transcripts`. Subagents count towards the run that started them. The feature comes from the arguments, else
 the spec folder the run used most, else the git branch name. Cost is Claude Code's own session cost per model,
 split over messages by token weight; a session still open has no cost record yet, so its runs show as
-unpriced until it ends. The Total column estimates them (`~`) from what the same model cost elsewhere.
+unpriced until it ends. The Total column estimates them (`~`) from what the same model cost elsewhere. When sessions
+have no cost record, the report says so and gives the share of work inside AI-DLC in output tokens; an unpriced amount is
+unknown, never $0.
 
 ### 2. Evaluate
 
@@ -62,6 +67,8 @@ costliest runs; findings. Findings come from the `[audit]` limits in `aidlc/conf
 | over budget | a feature cost more than `budget_usd_per_feature` | scope, units, or the costly skills |
 | built before spec freeze | tasks are done with no G2 before them (R1) | the spec stop in aidlc-workflow-status, "Do it all" requests |
 | skills not loaded | a feature's spec was written, but no Ideate, Develop or Launch skill ran for it | the step was done from memory: call the skill |
+| gate read by nobody | a gate row says it was approved by delegation | the people who approve gates: who reads what, Tier 3 first |
+| no code review | tasks are done and no G3 is recorded | `/aidlc-gate G3` per change (R6) |
 | gate not clean / spec changed after freeze / trace gap | from the spec folders | a check the gate pack lacks, the question bank |
 | work outside AI-DLC | less than `min_aidlc_share` of product AI spend ran in AI-DLC | lane discipline (`/aidlc-new` small-change lane, `/aidlc-fix`) |
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pre-deploy gate across AI-DLC artifacts.
 
-Usage: predeploy_check.py --root aidlc/specs/NNN-slug [--allow-open-tasks]
+Usage: predeploy_check.py --root NNN [--allow-open-tasks]
 Checks: tasks done, QA recommendation GO and fresh, no open Critical/Major defects,
 deployment plan sections, runbooks and SLO doc present, ADR status.
 Exit 1 if any FAIL.
@@ -9,35 +9,20 @@ Exit 1 if any FAIL.
 import argparse, glob, os, re, sys
 import sys as _sys
 _sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "aidlc-workflow-status", "scripts"))
-import aidlc_config  # project config: aidlc/config.toml
+import aidlc_config, aidlc_specs as S  # project config (aidlc/config.toml) and the shared readers
 
 
 adr_dir = aidlc_config.adr_dir
 
 
-def cells(line):
-    return [c.strip() for c in line.strip().strip("|").split("|")]
-
-
-def tasks(path):
-    header, out = None, []
-    for ln in open(path, encoding="utf-8"):
-        if ln.strip().startswith("|"):
-            c = cells(ln)
-            low = [x.lower() for x in c]
-            if "id" in low and "depends" in low and "est" in low:
-                header = low
-            elif header and re.match(r"^T-\w+", c[0]):
-                out.append(dict(zip(header, c)))
-    return out
-
-
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--root", required=True, help="feature spec folder, e.g. aidlc/specs/001-order-cancellation")
+    ap.add_argument("--root", required=True, help="feature number or folder")
     ap.add_argument("--allow-open-tasks", action="store_true")
     a = ap.parse_args()
-    R = a.root
+    R = S.resolve_feature(a.root, aidlc_config.specs_root())
+    if not R:
+        sys.exit(f"no feature matches {a.root!r}")      # an unknown folder would read as an empty feature
     res = []  # (level, name, detail)
 
     def add(level, name, detail=""):
@@ -45,7 +30,7 @@ def main():
 
     tp = os.path.join(R, "construction", "tasks.md")
     if os.path.exists(tp):
-        ts = tasks(tp)
+        ts = S.tasks(R)
         openx = [t["id"] for t in ts if t.get("status", "todo").strip().lower().replace(" ", "-") != "done"]
         if openx and not a.allow_open_tasks:
             add("FAIL", "All tasks done", f"{len(openx)} open: {', '.join(openx[:10])}")

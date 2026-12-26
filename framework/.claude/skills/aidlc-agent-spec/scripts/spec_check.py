@@ -5,18 +5,18 @@ Usage: spec_check.py --root aidlc/specs/NNN-slug --unit UOW-1 [--file constructi
 
 FAIL: no Status line; a required section (Goal, Context, Files, Interfaces, Acceptance criteria,
       Safety rules, Out of scope, Done when, Open questions) missing or empty; a `change` file that does
-      not exist or a `create` file that already does; a new src/server/**/x.ts without x.test.ts in the
+      not exist or a `create` file that already does (unless this feature's own commit added it since the unit's G2); a new src/server/**/x.ts without x.test.ts in the
       table; a criterion of the unit's stories not in the spec; an operationId the unit's openapi.yaml
       does not have; a D-n that is not `chosen` in the design note; open questions other than `None.`;
       no command (in backticks) under Done when.
-WARN: a criterion with no TC-nnn; a contract operation the spec never mentions; a TC that is not in
+WARN: a `create` file that exists, when git cannot tell since when; a criterion with no TC-nnn; a contract operation the spec never mentions; a TC that is not in
       qa/test-cases.md; a file that matches a Tier 3 glob in docs/aidlc/risk-tiers.md.
 Exit 1 on any FAIL. The result is evidence for Gate G2, not an approval.
 """
 import argparse, fnmatch, os, re, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "aidlc-workflow-status", "scripts"))
-import aidlc_config, aidlc_specs as S  # shared readers
+import aidlc_config, aidlc_specs as S, aidlc_develop as D  # shared readers
 
 SECTIONS = ("Goal", "Context", "Files", "Interfaces", "Acceptance criteria", "Safety rules", "Out of scope",
             "Done when", "Open questions")
@@ -66,7 +66,7 @@ def main():
             fails.append(f"`## {s}` is empty")
         body[s] = b or ""
     # Files
-    files = S.table_rows(body["Files"], r"^`?[\w./-]+\.\w+`?$")
+    files = S.table_rows(body["Files"], D.FILE_CELL)
     listed = {r.get("file", "").strip("` "): r.get("action", "").strip().lower() for r in files}
     if body["Files"] and not files:
         fails.append("the Files table has no rows (| `path` | create or change | what |)")
@@ -74,7 +74,9 @@ def main():
         exists = os.path.exists(os.path.join(repo, f))
         if action == "change" and not exists:
             fails.append(f"{f}: marked change, but it does not exist (mark it create)")
-        elif action == "create" and exists:
+        elif action == "create" and exists and (built := D.built_since_g2(repo, F, a.unit, f)) is None:
+            warns.append(f"{f}: marked create and it exists; git cannot tell since when (a shallow clone, or the file is ignored)")
+        elif action == "create" and exists and not built:
             fails.append(f"{f}: marked create, but it already exists (mark it change, and read it)")
         elif action not in ("create", "change", "delete"):
             fails.append(f"{f}: action '{action}' is not create, change or delete")

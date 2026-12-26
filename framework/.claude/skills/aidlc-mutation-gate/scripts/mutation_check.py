@@ -22,7 +22,8 @@ a time (=== to !==, && to ||, < to <=, true to false, `if (!x)` to `if (x)`, `th
 the tests against each. A mutant the tests fail on is killed; one they pass on survived. A timeout counts
 as killed. Score = killed / mutants.
 
-FAIL: a critical module that no tool covers; one with no sibling test; its tests fail before any mutation; a score below
+FAIL: a file named with --tests that does not exist or that Vitest does not run (its kills would silently not count);
+      a critical module that no tool covers; one with no sibling test; its tests fail before any mutation; a score below
       [develop] mutation_min (default 70); --verify: no recorded result for a critical module, or the
       module changed since (sha256 differs), or the recorded score is below the minimum.
 Extra folder names to leave out of the copy go in `[develop] mutation_ignore` (a list).
@@ -86,7 +87,7 @@ def mutants(text, cap):
     return out
 
 
-def mirror(repo):
+def mirror(repo, own_modules=False):
     tmp = tempfile.mkdtemp(prefix="aidlc-mutation-")
     for d in COPY_DIRS:
         if os.path.isdir(os.path.join(repo, d)):
@@ -95,16 +96,39 @@ def mirror(repo):
     for f in COPY_FILES:
         if os.path.isfile(os.path.join(repo, f)):
             shutil.copy2(os.path.join(repo, f), os.path.join(tmp, f))
-    os.symlink(os.path.join(os.path.abspath(repo), "node_modules"), os.path.join(tmp, "node_modules"))
+    src, dst = os.path.join(os.path.abspath(repo), "node_modules"), os.path.join(tmp, "node_modules")
+    if not (own_modules and clone(src, dst)):
+        os.symlink(src, dst)
     return tmp
 
 
-def run_tests(where, tests, timeout):
+def clone(src, dst):
+    """A copy-on-write copy, or False where the disk cannot make one. A test that starts a process allowed to read only its
+    own folder cannot follow a link out of it."""
+    how = ["cp", "-Rc"] if sys.platform == "darwin" else ["cp", "-R", "--reflink=always"]
+    try:
+        if subprocess.run([*how, src, dst], capture_output=True, timeout=300).returncode == 0:
+            return True
+    except (OSError, subprocess.SubprocessError):
+        pass
+    shutil.rmtree(dst, ignore_errors=True)
+    return False
+
+
+def run_tests(where, tests, timeout, ran=None):
+    """(exit code, seconds, output). `ran`, a list, receives the test files that were really run."""
     vitest = os.path.join(where, "node_modules", ".bin", "vitest")
-    cmd = [vitest, "run", "--project", "unit", "--reporter", "dot", *tests]
+    # The sibling tests are the unit project's. A test named with --tests may be in any project, and `--project unit` would drop it.
+    only_unit = ["--project", "unit"] if all(BUILT_IN.match(t) for t in tests) else []
+    report = os.path.join(where, ".mutation-report.json")
+    cmd = [vitest, "run", *only_unit, *(["--reporter=json", f"--outputFile={report}"] if ran is not None else ["--reporter", "dot"]), *tests]
     t0 = time.time()
     try:
         p = subprocess.run(cmd, cwd=where, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        if ran is not None:
+            root = os.path.realpath(where)
+            ran += [os.path.relpath(os.path.realpath(r.get("name", "")), root).replace(os.sep, "/")
+                    for r in json.loads(S.read(report) or "{}").get("testResults", [])]
         return p.returncode, time.time() - t0, (p.stdout + p.stderr)[-2000:]
     except subprocess.TimeoutExpired:
         return 124, time.time() - t0, "timeout"
@@ -144,7 +168,7 @@ def main():
     ap.add_argument("--ticket", default=None)
     ap.add_argument("--base", default=None)
     ap.add_argument("--max", type=int, default=None, help="mutants per module")
-    ap.add_argument("--min", type=float, default=None, help="minimum score in %")
+    ap.add_argument("--min", type=float, default=None, help="minimum score, in percent")
     ap.add_argument("--verify", action="store_true", help="check the recorded result; run nothing")
     ap.add_argument("--out", default=None, help="write the result to this JSON file (Launch: the release re-check)")
     ap.add_argument("--repo", default=None)
@@ -208,7 +232,15 @@ def main():
     if built_in and not os.path.exists(os.path.join(repo, "node_modules", ".bin", "vitest")):
         fails += [f"{f}: Vitest is not installed in node_modules: install the dependencies, or set [develop] mutation_command" for f in built_in]
         built_in = []
-    tmp = mirror(repo) if built_in else None
+    if command and a.tests:
+        fails.append("--tests only works with the built-in tool: name the tests in [develop] mutation_command instead")
+    top = os.path.realpath(repo)
+    a.tests = [os.path.relpath(os.path.realpath(os.path.join(top, t)), top).replace(os.sep, "/") for t in a.tests]
+    absent = [t for t in a.tests if not os.path.isfile(os.path.join(repo, t))]
+    if absent:
+        fails += [f"--tests {t} does not exist" for t in absent]
+        built_in = []
+    tmp = mirror(repo, own_modules=bool(a.tests)) if built_in else None
     try:
         for f in built_in:
             sib = re.sub(r"\.(tsx?)$", r".test.\1", f)
@@ -216,7 +248,11 @@ def main():
                 fails.append(f"{f}: no sibling test {sib} to mutate against")
                 continue
             tests = [sib] + a.tests
-            code, took, out = run_tests(tmp, tests, 300)
+            ran = []
+            code, took, out = run_tests(tmp, tests, 300, ran)
+            if code == 0 and set(tests) - set(ran):
+                fails += [f"{f}: {t} was not run: no Vitest project includes it, so the score would not count it" for t in sorted(set(tests) - set(ran))]
+                continue
             if code != 0:
                 fails.append(f"{f}: its tests fail before any mutation; fix them first\n{out[-600:]}")
                 continue

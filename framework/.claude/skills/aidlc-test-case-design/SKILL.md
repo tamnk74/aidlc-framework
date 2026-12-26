@@ -26,6 +26,14 @@ case that proves the control, and the Architect cites your `TC-nnn` in its Verif
    edges, time windows); authorization cases for each role on each operation; each screen state
    (empty, error, loading) the AC depends on. For each NFR: the case or method the plan names.
    Ask "what wrong implementation would still pass this?" and add the case that catches it.
+   Two kinds are easy to miss and have shipped wrong with every criterion covered:
+   - **A source that cannot be read, or answers in part.** For everything a screen, command or API reads: it is refused, it
+     fails, it returns a next page or a warning, or one of several sources does. The result must say what was not checked.
+     It never reads as empty, zero, unchanged, healthy or "passed", and an exit code a script uses is not success.
+   - **A secret on the way out.** For every new place text leaves the program (page, export, file on disk, command line, API
+     response, suggested command): samples in the forms people write them (`PASSWORD=x`, name and value pairs, URL and DSN
+     credentials, `-u user:x`, across lines), and one very long hostile line for any pattern that redacts them. Build the
+     samples from pieces so the secret scan stays clean.
 3. **Write** `aidlc/specs/NNN-slug/qa/test-cases.md` from `references/test-case-template.md`, starting with
    `Status: Draft`. One row per case: `TC-nnn`, Covers (AC and/or NFR IDs), Title, Level, Type
    (positive, negative, boundary, security, accessibility, performance), Priority (from the story),

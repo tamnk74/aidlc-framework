@@ -13,15 +13,17 @@ Settings come from `[develop]` in aidlc/config.toml; every key has a default her
   mutation_command = ""       a mutation tool for the stacks the built-in one does not cover (mutation_check.py)
   fast_max_code_lines = 200   the fast lane's own size cap (change_check.py, batch_check.py)
   fast_max_files = 10         files on one fast-lane page
+  lane_since = ""             a commit: lane_check.py --merged starts after it (default: the one that brought aidlc/config.toml)
+  lane = "warn"               what the doctor makes of product code in no lane: "warn", or "fail" (lane_check.py)
   [develop.levels]            test level -> globs where a test of that level lives
 """
-import datetime, fnmatch, json, os, re, subprocess
+import datetime, fnmatch, functools, io, json, os, re, subprocess, tarfile, tempfile
 try:
     import tomllib
 except ModuleNotFoundError:  # aidlc_config says so first
     tomllib = None
 
-import aidlc_specs as S
+import aidlc_config, aidlc_specs as S
 
 DEFAULTS = {
     "max_code_lines": 400,
@@ -31,6 +33,8 @@ DEFAULTS = {
     "critical_tier": 3,
     "fast_max_code_lines": 200,
     "fast_max_files": 10,
+    "lane": "warn",
+    "lane_since": "",
     "levels": {
         "unit": ["src/*.test.ts", "src/*.test.tsx", "scripts/*.test.ts", "src/*.test.js", "src/*.test.jsx", "src/*.spec.ts", "src/*.spec.js",
                  "test_*.py", "*/test_*.py", "*_test.py", "*_test.go", "src/test/*", "tests/*.rs", "src/*.rs"],
@@ -104,7 +108,12 @@ def tier_reason(path, rows):
 # --- git -----------------------------------------------------------------------------------------
 
 def git(repo, *args):
-    p = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+    """Output of a git command, or "" when it fails (also when git is not installed). Names come unquoted: a quoted
+    `"docs/h\\306\\260.md"` would match no pattern."""
+    try:
+        p = subprocess.run(["git", "-C", repo, "-c", "core.quotePath=false", *args], capture_output=True, text=True, errors="replace")
+    except OSError:
+        return ""
     return p.stdout if p.returncode == 0 else ""
 
 
@@ -204,6 +213,287 @@ def in_worktree(repo):
     return "/worktrees/" in git(repo, "rev-parse", "--git-dir")
 
 
+# --- lanes: does the work belong to something a person approved? ----------------------------------
+
+TASK_REF = re.compile(r"(?<![\w/-])(\d{3})/(T-\d+)\b")
+DEF_REF = re.compile(r"(?:(\d{3})/)?(DEF-\d+)\b")
+
+
+def sha_of(repo, ref):
+    return git(repo, "rev-parse", "-q", "--verify", f"{ref}^{{commit}}").strip()
+
+
+def lane_range(repo, base, head="HEAD"):
+    """(the refs the change is compared with, why it cannot be compared or ""). Both `base` and `origin/<base>` count as
+    merged, so a stale local branch blames nobody for work already merged. On the base branch itself, or when it was
+    just moved up to this commit, what is compared is what origin does not have yet."""
+    refs = [r for r in (base, f"origin/{base}") if sha_of(repo, r)]
+    if not refs:
+        return [], f"no commit named {base} or origin/{base}"
+    refs = [r for r in refs if sha_of(repo, r) != sha_of(repo, head)] or refs
+    if not git(repo, "merge-base", head, *refs).strip():
+        return [], f"{head} and {' and '.join(refs)} have no commit in common" + (
+            " (a shallow clone: fetch the whole history)" if git(repo, "rev-parse", "--is-shallow-repository").strip() == "true" else "")
+    return refs, ""
+
+
+def specs_at(repo, ref, cfg, tmp):
+    """{"003": its folder} as the specs were at `ref`, unpacked under `tmp`. Folders are found by number, so a rename
+    does not hide what was already done."""
+    rel = os.path.relpath(os.path.realpath(aidlc_config.specs_root(cfg)), os.path.realpath(repo)).replace(os.sep, "/")
+    try:
+        p = subprocess.run(["git", "-C", repo, "archive", ref, "--", rel], capture_output=True)
+        if p.returncode == 0:
+            with tarfile.open(fileobj=io.BytesIO(p.stdout)) as tar:
+                tar.extractall(tmp, filter="data")
+    except (OSError, tarfile.TarError):
+        pass
+    return by_number(os.path.join(tmp, rel))
+
+
+def by_number(root):
+    return {os.path.basename(F)[:3]: F for F in S.feature_folders(root)}
+
+
+def finished(feature, tid):
+    """Is the task done? By the task list; for a fast-lane page, by its G3 row."""
+    if is_fast(feature):
+        return any(r["gate"] == "G3" and r["decision"].startswith("approved") for r in S.gates(feature))
+    return any(t["id"] == tid and t["status"] == "done" for t in S.tasks(feature))
+
+
+def undoes(repo, sha, message):
+    """The commit is a plain `git revert`: it names a commit and takes back exactly the lines that one changed."""
+    def stat(c):
+        return {f[2]: tuple(f[:2]) for f in (x.split("\t") for x in git(repo, "diff", "--numstat", "--no-renames", f"{c}^", c).splitlines()) if len(f) == 3}
+    m = re.search(r"(?m)^This reverts commit ([0-9a-f]{7,40})\b", message)
+    was = stat(m.group(1)) if m else {}
+    return bool(was) and stat(sha) == {p: (d, a) for p, (a, d) in was.items()}
+
+
+def no_lane(message, features, before):
+    """Why a commit message puts its code in no lane, or "". One good reference is enough. `before`: the features as
+    they were when the change began."""
+    why = []
+    for line in re.findall(r"(?im)^Tasks?:\s*(.+)$", message):
+        for nnn, tid in TASK_REF.findall(line):
+            F = features.get(nnn)
+            if not F:
+                why.append(f"there is no feature {nnn}")
+            elif tid not in ([FAST_TASK] if is_fast(F) else [t["id"] for t in S.tasks(F)]):
+                why.append(f"{nnn}/{tid} is not a task")
+            elif not any(r["gate"] == "G2" and r["decision"].startswith("approved") for r in S.gates(F)):
+                why.append(f"{os.path.basename(F)} has no approved G2")
+            elif nnn in before and finished(before[nnn], tid):
+                why.append(f"{nnn}/{tid} was already done before this change")
+            else:
+                return ""
+    for line in re.findall(r"(?im)^Fixes:\s*(.+)$", message):
+        for nnn, did in DEF_REF.findall(line):
+            def closed(where):
+                return [d["status"] == "closed" for k, F in where.items() if nnn in ("", k) for d in S.defects(F) if d["id"] == did]
+            now, then = closed(features), closed(before)
+            if not now:
+                why.append(f"{did} is not logged")
+            elif all(now) and then and all(then):
+                why.append(f"{did} was already closed before this change")
+            else:
+                return ""
+    return "; ".join(dict.fromkeys(why)) or "names no task or defect (`Task: NNN/T-nnn` or `Fixes: DEF-nnnn`)"
+
+
+def adopted(repo, cfg):
+    """The commit work is judged from: `[develop] lane_since`, else the one that brought aidlc/config.toml. Earlier commits
+    could not name a lane. "" when neither is known."""
+    since = str(settings(cfg).get("lane_since") or "")
+    return sha_of(repo, since) if since else since_adoption(repo)
+
+
+def done_before(repo, cfg, features, commits_, tmp):
+    """For each (sha, message): "" or "001/T-014 was already done", when every task it names was finished just before it.
+    One git process reads the few files that say so, for all commits together."""
+    root, asks, refs = cfg["specs"]["root"].strip("/"), [], []
+    for sha, message in commits_:
+        named = [(n, t) for ln in re.findall(r"(?im)^Tasks?:\s*(.+)$", message) for n, t in TASK_REF.findall(ln) if n in features]
+        refs.append(named)
+        for n, _ in named:
+            name = os.path.basename(features[n])
+            asks += [(sha, n, name, rel) for rel in ("construction/tasks.md", "gates.md", "change.md")]
+    blobs = {}
+    if asks:
+        p = subprocess.run(["git", "-C", repo, "cat-file", "--batch"], capture_output=True,
+                           input="".join(f"{s}^:{root}/{name}/{rel}\n" for s, _, name, rel in asks).encode())
+        data, at = p.stdout, 0
+        for ask in asks:
+            end = data.find(b"\n", at)
+            head = data[at:end].split()
+            at = end + 1
+            if len(head) == 3 and head[1] == b"blob":
+                blobs[ask] = data[at:at + int(head[2])]
+                at += int(head[2]) + 1
+    known, out = {}, []
+    for (sha, _), named in zip(commits_, refs):
+        late = []
+        for n, tid in named:
+            texts = tuple(blobs.get((sha, n, os.path.basename(features[n]), rel)) for rel in ("construction/tasks.md", "gates.md", "change.md"))
+            if (n, tid, texts) not in known:
+                F = os.path.join(tmp, str(len(known)), os.path.basename(features[n]))
+                os.makedirs(os.path.join(F, "construction"))
+                for rel, text in zip(("construction/tasks.md", "gates.md", "change.md"), texts):
+                    if text is not None:
+                        with open(os.path.join(F, rel), "wb") as f:
+                            f.write(text)
+                known[(n, tid, texts)] = finished(F, tid)
+            late.append(f"{n}/{tid}" if known[(n, tid, texts)] else "")
+        out.append(f"{', '.join(late)} was already done" if late and all(late) else "")
+    return out
+
+
+def lanes(repo, base, cfg, head="HEAD", history=False):
+    """[{sha, subject, lines, tier, why, late}] for each commit since `base` with product code; `why` is "" inside a lane.
+    Empty when there is nothing to compare with: ask lane_range() first when that matters.
+    `history`: every commit since the framework came in, merged or not. There is no one change to date from, so a commit
+    that names a task finished just before it is not judged: `late` says so. It is a follow-up, or new work under an old name."""
+    refs = [adopted(repo, cfg)] if history else lane_range(repo, base, head)[0]
+    if not any(refs):
+        return []
+    rows, found = tier_rows(repo), []
+    raw = git(repo, "log", "--reverse", "--no-merges", "--no-renames", "--numstat", "--format=%x1e%H%x1f%s%x1f%B%x1f", head, "--not", *refs)
+    for rec in raw.split("\x1e")[1:]:
+        sha, subject, message, stat = rec.split("\x1f", 3)
+        code = {}
+        for line in stat.splitlines():
+            f = line.split("\t")
+            if len(f) == 3 and is_code(f[2]) and not is_test(f[2]) and tier_of(f[2], rows) >= 2:
+                code[f[2]] = sum(int(n) for n in f[:2] if n.isdigit())
+        if code:
+            found.append((sha, subject, message, code))
+    if not found:
+        return []
+    # Where the change began: the parent of its first commit that is not merged. The merge base moves when main is merged in.
+    first = git(repo, "rev-list", "--reverse", "--topo-order", head, "--not", *refs).split()
+    start = sha_of(repo, f"{first[0]}^") if first else ""
+    with tempfile.TemporaryDirectory() as then, tempfile.TemporaryDirectory() as there:
+        before = specs_at(repo, start, cfg, then) if start and not history else {}
+        here = sha_of(repo, head) == sha_of(repo, "HEAD")
+        features = by_number(aidlc_config.specs_root(cfg)) if here else specs_at(repo, head, cfg, there)
+        out = [{"sha": sha[:9], "subject": subject, "lines": sum(code.values()), "tier": max(tier_of(p, rows) for p in code), "late": "",
+                "why": "" if undoes(repo, sha, message) else no_lane(message, features, before)} for sha, subject, message, code in found]
+        if history:
+            fine = [(row, sha, message) for row, (sha, _, message, _) in zip(out, found) if not row["why"]]
+            for row, late in zip([x[0] for x in fine], done_before(repo, cfg, features, [x[1:] for x in fine], then)):
+                row["late"] = late
+        return out
+
+
+def lane_of_staged(repo, cfg, message):
+    """(why, tier) for the commit about to be made: the product code that is staged, and why `message` puts it in no lane.
+    ("", 0) when there is no product code or it is in a lane. lane_check.py asks the same of commits already made, and also
+    sees what this cannot: an amended message whose code was staged before."""
+    rows = tier_rows(repo)
+    code = [p for p in git(repo, "diff", "--cached", "--name-only", "--no-renames", "--relative").splitlines()
+            if p and is_code(p) and not is_test(p) and tier_of(p, rows) >= 2]
+    if not code or re.search(r"(?m)^This reverts commit [0-9a-f]{7,40}\b", message):   # lane_check.py proves the revert
+        return "", 0
+    refs, _ = lane_range(repo, cfg.get("project", {}).get("default_branch", "main"))
+    first = git(repo, "rev-list", "--reverse", "--topo-order", "HEAD", "--not", *refs).split() if refs else []
+    start = sha_of(repo, f"{first[0]}^") if first else sha_of(repo, "HEAD")
+    with tempfile.TemporaryDirectory() as tmp:
+        why = no_lane(message, by_number(aidlc_config.specs_root(cfg)), specs_at(repo, start, cfg, tmp) if start else {})
+    return why, max(tier_of(p, rows) for p in code) if why else 0
+
+
+def merged_summary(cfg):
+    """One sentence about commits already on the default branch that are in no lane, or "". The check of a branch stops
+    seeing them the moment they are merged, and unreviewed code does not get reviewed by being merged."""
+    repo, base = cfg.get("_repo_root", "."), cfg.get("project", {}).get("default_branch", "main")
+    if not is_git(repo) or not sha_of(repo, base):
+        return ""
+    rows = lanes(repo, base, cfg, head=base, history=True)
+    size = lambda rs: f"{sum(r['lines'] for r in rs)} lines, {sum(r['tier'] >= 3 for r in rs)} touching Tier 3"
+    bad, late = [r for r in rows if r["why"]], [r for r in rows if r["late"]]
+    said = ([f"{len(bad)} in no lane ({size(bad)})"] if bad else []) + \
+        ([f"{len(late)} filed under a task that was already done, so follow-ups or new work under an old name ({size(late)})"] if late else [])
+    return f"of {len(rows)} commit(s) with product code since the framework came in, {' and '.join(said)}: `lane_check.py --merged` lists them" if said else ""
+
+
+def lane_summary(cfg):
+    """One sentence about this branch's commits that are in no lane, or about why that could not be checked; "" when all
+    is well. With no git at all it speaks up only when the owner made the check block."""
+    repo, base = cfg.get("_repo_root", "."), cfg.get("project", {}).get("default_branch", "main")
+    if not is_git(repo):
+        return "lanes not checked: git is not installed, or this is not a repository" if settings(cfg)["lane"] == "fail" else ""
+    if not sha_of(repo, "HEAD"):
+        return ""
+    problem = lane_range(repo, base)[1]
+    if problem:
+        return f"lanes not checked: {problem}"
+    rows = lanes(repo, base, cfg)
+    bad = [r for r in rows if r["why"]]
+    return (f"{len(bad)} of {len(rows)} commit(s) with product code are in no lane ({sum(r['lines'] for r in bad)} lines, "
+            f"{sum(r['tier'] >= 3 for r in bad)} touching Tier 3): `lane_check.py` lists them (R1, R12)") if bad else ""
+
+
+# --- what the history says was built ---------------------------------------------------------------
+
+def built_since_g2(repo, F, unit, path):
+    """Is this file, marked `create`, the approved spec being built? True, False (it was there, or is not this feature's),
+    or None when git cannot tell. True: this feature's own commit added it since the unit's G2, or nobody committed it yet."""
+    g2 = [r for r in S.gates(F) if r["gate"] == "G2" and r["decision"].startswith("approved")
+          and unit in (S.ids("uow", r.get("scope", "")) or [unit])]
+    if not g2 or not is_git(repo):
+        return False
+    added = git(repo, "log", "-1", "--no-renames", "--diff-filter=A", "--format=%as%x1f%B", "--", path).strip()
+    if git(repo, "rev-parse", "--is-shallow-repository").strip() == "true" or (not added and git(repo, "check-ignore", path).strip()):
+        return None
+    if not added:
+        return True
+    date, message = added.split("\x1f", 1)
+    return date >= g2[0].get("date", "") and bool(re.search(rf"(?im)^Tasks?:.*\b{os.path.basename(os.path.normpath(F))[:3]}/T-\d+", message))
+
+
+@functools.lru_cache(maxsize=None)
+def landed(repo, specs_rel, since="", head="HEAD"):
+    """{"012": [{sha, date}]}, oldest first: commits with product code that name a task of the feature, or that change the
+    folder of that one feature together with the code. A feature built in one go often has no task list and no gate, so
+    its documents alone say "not started"."""
+    rows, out = tier_rows(repo), {}
+    raw = git(repo, "log", "--reverse", "--no-merges", "--no-renames", "--name-only", "--format=%x1e%h%x1f%as%x1f%B%x1f", head, *(["--not", since] if since else []))
+    for rec in raw.split("\x1e")[1:]:
+        sha, date, message, files = rec.split("\x1f", 3)
+        files = files.split()
+        if not any(is_code(p) and not is_test(p) and tier_of(p, rows) >= 2 for p in files):
+            continue
+        named = {n for ln in re.findall(r"(?im)^Tasks?:\s*(.+)$", message) for n, _ in TASK_REF.findall(ln)}
+        folders = {m.group(1) for p in files for m in [re.match(re.escape(specs_rel) + r"/(\d{3})-", p)] if m}
+        for n in named or (folders if len(folders) == 1 else ()):
+            out.setdefault(n, []).append({"sha": sha, "date": date})
+    return out
+
+
+@functools.lru_cache(maxsize=None)
+def since_adoption(repo):
+    return (git(repo, "log", "--diff-filter=A", "--format=%H", "--", "aidlc/config.toml").split() or [""])[-1]
+
+
+def built(feature, cfg):
+    """The commits that already hold this feature's code."""
+    repo = cfg.get("_repo_root", ".")
+    return landed(repo, cfg["specs"]["root"].strip("/"), since_adoption(repo)).get(os.path.basename(os.path.normpath(feature))[:3], []) if is_git(repo) else []
+
+
+def built_early(feature, cfg):
+    """Why the feature counts as built before Spec Freeze (R1), or "": from its documents, else from its commits."""
+    said = S.built_before_freeze(feature, cfg["specs"]["gate_log"])
+    done = built(feature, cfg)
+    if said or not done or is_fast(feature):
+        return said
+    g2 = [r for r in S.gates(feature, cfg["specs"]["gate_log"]) if r["gate"] == "G2" and r["decision"].startswith("approved")]
+    if not g2:
+        return f"no G2 approval, and its code is in {len(done)} commit(s)"
+    return f"G2 on {g2[0]['date']}, first code on {done[0]['date']}" if done[0]["date"] < g2[0].get("date", "") else ""
+
+
 # --- tickets and plans ---------------------------------------------------------------------------
 
 def construction(feature, *parts):
@@ -236,10 +526,14 @@ def evidence_path(feature, tid, kind):
     return construction(feature, "evidence", f"{tid}-{kind}.json")
 
 
+# The first cell of a Files row: one path, with or without an extension (`Dockerfile`, `app/(shop)/[id]/page.tsx`).
+FILE_CELL = r"(?i)^(?!`?(?:none|n/a|tbd|[-.]+)`?$)`?[\w./@()\[\]{}$+~-]+`?$"
+
+
 def files_table(body):
     """{path: action} from a `| File | Action | ... |` table."""
     out = {}
-    for r in S.table_rows(body or "", r"^`?[\w./@\[\]-]+\.\w+`?$"):
+    for r in S.table_rows(body or "", FILE_CELL):
         out[r.get("file", "").strip("` ")] = r.get("action", "").strip().lower()
     return out
 

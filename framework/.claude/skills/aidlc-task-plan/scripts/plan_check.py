@@ -58,7 +58,7 @@ def main():
         body[s] = clean
     rows = D.tier_rows(repo)
     files = {}
-    for r in S.table_rows(body["Files"], r"^`?[\w./@\[\]-]+\.\w+`?$"):
+    for r in S.table_rows(body["Files"], D.FILE_CELL):
         files[r.get("file", "").strip("` ")] = r
     if body["Files"] and not files:
         fails.append("the Files table has no rows")

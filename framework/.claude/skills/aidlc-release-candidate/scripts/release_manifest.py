@@ -14,9 +14,10 @@ check FAIL: a feat/fix/refactor/perf commit naming no ticket (`Task:`) or defect
       with no ticket file, or one missing its tier, flag or rollback; a ticket with no approved G3 row naming
       it in gates.md; a ticket with no review record signed `Reviewed by:` (construction/reviews/T-nnn.md);
       a rollout flag without an owner or a removal date; a rollout flag that is `full` in flags.md with no
-      removal task in construction/tasks.md.
-check WARN: a docs/chore/test commit naming no ticket; a rollout flag past its removal date; a commit that
-      is not in a feature of this repo (another NNN).
+      removal task in construction/tasks.md; a commit filed under another feature that does not exist, has no such
+      task, or has no approved G3 naming it (it ships with this release too).
+check WARN: a docs/chore/test commit naming no ticket; a rollout flag past its removal date; commits that name
+      another feature (their tickets are checked with that feature's --root, never read as this one's).
 Base defaults to the last v* tag, else [project] default_branch. Exit 1 on any FAIL.
 """
 import argparse, datetime, os, re, sys
@@ -51,7 +52,7 @@ def collect(F, repo, base, rc):
     commits = L.range_commits(repo, base, rc)
     tids = []
     for c in commits:
-        for t in c["tasks"]:
+        for t in L.own_tasks(c, F):
             if t not in tids:
                 tids.append(t)
     tickets = {t: D.ticket(F, t) for t in tids}
@@ -73,7 +74,7 @@ def build(a, F, repo, base, rc):
              f"built {datetime.date.today().isoformat()} by `release_manifest.py build`", "",
              "## Commits", "", "| Commit | Date | Subject | Tickets |", "|---|---|---|---|"]
     for c in commits:
-        lines.append(f"| `{c['sha']}` | {c['date']} | {c['subject']} | {', '.join(c['tasks'] + c['defects']) or '-'} |")
+        lines.append(f"| `{c['sha']}` | {c['date']} | {c['subject']} | {', '.join([(f'{n}/' if n and n != num else '') + t for n, t in c['refs']] + c['defects']) or '-'} |")
     lines += ["", "## Tickets", "", "| Ticket | Title | Tier | Flag | Rollback | G3 | Review |", "|---|---|---|---|---|---|---|"]
     for t in tids:
         tk = tickets[t]
@@ -125,9 +126,18 @@ def check(a, F, repo, base, rc):
         if not c["tasks"] and not c["defects"]:
             (fails if CODE_KINDS.match(c["subject"]) else warns).append(
                 f"commit {c['sha']} '{c['subject'][:60]}' names no ticket (`Task: {num}/T-nnn`) or defect (`Fixes: DEF-nnnn`)")
-        for f in c["features"]:
-            if f != num:
-                warns.append(f"commit {c['sha']} names feature {f}, not {num}: check it belongs in this release")
+    for f in sorted({f for c in commits for f in c["features"] if f != num}):
+        theirs = [c["sha"] for c in commits if f in c["features"]]
+        warns.append(f"{len(theirs)} commit(s) name feature {f}, not {num} ({', '.join(theirs[:3])}{', ...' if len(theirs) > 3 else ''}): "
+                     f"they ship too, so check them with --root {f}")
+    for f, t in dict.fromkeys(r for c in commits for r in c["refs"] if r[0] not in ("", num)):
+        O = D.by_number(os.path.dirname(os.path.abspath(F))).get(f)
+        if not O:
+            fails.append(f"{f}/{t}: there is no feature {f}")
+        elif t not in ([D.FAST_TASK] if D.is_fast(O) else [x["id"] for x in S.tasks(O)]):
+            fails.append(f"{f}/{t}: not a task of {os.path.basename(O)}")
+        elif not any(g["gate"] == "G3" and g["decision"].startswith("approved") and re.search(rf"\b{t}\b", g.get("scope", "")) for g in S.gates(O)):
+            fails.append(f"{f}/{t}: no approved G3 row naming it in {os.path.basename(O)}/gates.md, and it ships with this release")
     tasks = S.tasks(F)
     states = flag_states(F)
     today = datetime.date.today().isoformat()

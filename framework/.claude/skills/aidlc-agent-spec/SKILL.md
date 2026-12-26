@@ -49,7 +49,7 @@ reader. Rules R1-R12: `.claude/skills/aidlc-workflow-status/references/framework
     python3 .claude/skills/aidlc-agent-spec/scripts/spec_check.py --root aidlc/specs/NNN-slug --unit UOW-1
     ```
     FAIL: no Status line; a required section missing or empty; a `change` file that does not exist or
-    a `create` file that does; a new `src/server/**/x.ts` without its `x.test.ts`; a criterion of the
+    a `create` file that does, unless this feature's own commit added it since the unit's G2; a new `src/server/**/x.ts` without its `x.test.ts`; a criterion of the
     unit missing; an operationId not in the unit's contract; a D-n that is not `chosen`; open questions
     other than `None.`; no command under Done when. WARN: a criterion with no TC; a contract operation
     the spec never mentions; a file under a Tier 3 path (needs the line-by-line review at G3).

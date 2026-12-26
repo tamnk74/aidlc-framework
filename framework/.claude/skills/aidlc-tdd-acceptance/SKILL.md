@@ -17,7 +17,7 @@ Acceptance criteria are the validated definition of "done" for a story. Turning 
    - screens: component or UI tests for each state in the screen spec, including empty and error
    - NFRs the task lists: a performance smoke test, accessibility check, or security test as specified
    Negative-path criteria get their own tests. Show the list (criterion ID -> test name) to the user when the task is L-sized or the criteria are ambiguous.
-4. **Red.** Write the tests at the level the ticket names for each criterion (`unit`, `int`, `contract`, `e2e`: a criterion that crosses an external API, a database or a state file gets more than a unit test). Run them and confirm they fail for the right reason (missing behavior, not a typo or import error). In a ticketed task, record that run before writing any implementation; it refuses to record a run that passes:
+4. **Red.** Write the tests at the level the ticket names for each criterion (`unit`, `int`, `contract`, `e2e`: a criterion that crosses an external API, a database or a state file gets more than a unit test). Run them and confirm they fail for the right reason (missing behavior, not a typo or import error). When the module does not exist yet, add an empty stub first: a run that stops at `Cannot find module` never reached the tests, and `test_first.py check` says so. In a ticketed task, record that run before writing any implementation; it refuses to record a run that passes:
    ```bash
    python3 .claude/skills/aidlc-tdd-acceptance/scripts/test_first.py record-red --root NNN --ticket T-003 -- \
      <the command that runs only the new tests>

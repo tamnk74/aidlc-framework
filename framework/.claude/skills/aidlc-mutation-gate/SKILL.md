@@ -19,7 +19,8 @@ A change that touches a **critical module**: a non-test source file, in any lang
    ```bash
    python3 .claude/skills/aidlc-mutation-gate/scripts/mutation_check.py --root NNN --ticket T-003 --base main
    ```
-   or on a file: `--files src/orders/guard.ts`. The built-in tool works in a temporary copy (`src/`, `test/`, `scripts/`, configs, `node_modules` linked), never the working tree, so the user's running instance never loads a mutant.
+   or on a file: `--files src/orders/guard.ts`. When integration tests are what proves the module, add them with `--tests test/orders.int.test.ts`; a test file
+   that no Vitest project includes fails the run, because the score would not count it. The built-in tool works in a temporary copy (`src/`, `test/`, `scripts/`, configs, `node_modules` linked, or copied when `--tests` is used), never the working tree, so the user's running instance never loads a mutant.
 2. **Read the survivors.** Each is a line where the logic could be wrong and every test would still pass:
    - a missing test: write it (named with the criterion or `TM-nnn` it proves), run again;
    - an equivalent mutant (the change does not alter behaviour, such as `<` to `<=` on a value that is never equal): name it in the review record under Findings, with why.

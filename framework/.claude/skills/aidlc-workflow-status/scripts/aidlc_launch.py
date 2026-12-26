@@ -35,7 +35,7 @@ def sha(repo, ref):
 
 
 def range_commits(repo, base, rc):
-    """[{sha, author, date, subject, body, tasks: [T-nnn], feature: 'NNN' or '', defects: [DEF-n]}] in base..rc, oldest first."""
+    """[{sha, author, date, subject, body, tasks: [T-nnn], feature: 'NNN' or '', refs: [('NNN' or '', T-nnn)], defects: [DEF-n]}] in base..rc, oldest first."""
     raw = D.git(repo, "log", "--reverse", "--format=%H%x1f%an%x1f%aI%x1f%s%x1f%b%x1e", f"{base}..{rc}")
     out = []
     for rec in raw.split("\x1e"):
@@ -43,15 +43,22 @@ def range_commits(repo, base, rc):
         if len(f) != 5:
             continue
         msg = f[3] + "\n" + f[4]
-        tasks, feats = [], []
+        tasks, feats, refs = [], [], []
         for line in TRAILER.findall(msg):
             for m in re.finditer(r"(?:(\d{3})/)?(T-\d+)", line):
                 tasks.append(m.group(2))
+                refs.append((m.group(1) or "", m.group(2)))
                 if m.group(1):
                     feats.append(m.group(1))
         out.append({"sha": f[0][:9], "full": f[0], "author": f[1], "date": f[2][:10], "subject": f[3], "body": f[4],
-                    "tasks": tasks, "features": feats, "defects": FIXES.findall(msg)})
+                    "tasks": tasks, "features": feats, "refs": refs, "defects": FIXES.findall(msg)})
     return out
+
+
+def own_tasks(commit, feature):
+    """The tasks of this feature that a commit names. Task numbers start again in each feature: 007/T-002 is not our T-002."""
+    num = os.path.basename(os.path.normpath(feature))[:3]
+    return [t for nnn, t in commit["refs"] if nnn in ("", num)]
 
 
 def changed_files(repo, base, rc):

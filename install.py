@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Install the AI-DLC framework into a project, keep it up to date, and take it out again.
 
-  python3 install.py install  <project> [--profile NAME] [--name N] [--ci] [--no-scaffold] [--no-guard] [--force]
-  python3 install.py upgrade  <project> [--dry-run] [--profile P] [--restore]
+  python3 install.py install  <project> [--profile NAME] [--name N] [--ci] [--no-scaffold] [--no-guard] [--commit-hook] [--force]
+  python3 install.py upgrade  <project> [--dry-run] [--profile P] [--restore] [--commit-hook]
   python3 install.py status   <project>
   python3 install.py uninstall <project> [--keep-modified]
   python3 install.py list
@@ -16,11 +16,12 @@ A private repository needs the `gh` command line signed in, or GH_TOKEN / GITHUB
 
 What is installed:
   framework files   .claude/skills/{aidlc,design-hub}-*, .claude/agents/aidlc-*, .claude/commands/aidlc-*,
-                    .claude/hooks/aidlc_guard.py, docs/aidlc/{COMMANDS,README}.md. Recorded, with a checksum each, in aidlc/.framework-manifest.json.
+                    .claude/hooks/aidlc_{guard,commit_msg}.py, docs/aidlc/{COMMANDS,README}.md. Recorded, with a checksum each, in aidlc/.framework-manifest.json.
   project files     written once, from this project's own facts, and never touched again: aidlc/config.toml,
                     aidlc/specs/, docs/aidlc/{risk-tiers,improvement-backlog,...}.md, the knowledge hub, the
                     learned-rules library, and a managed block in .claude/CLAUDE.md.
   one hook entry    in .claude/settings.json, which loads the guard (your other settings are kept).
+  one git hook      only with --commit-hook: .git/hooks/commit-msg, which says so when a commit has product code in no lane.
 
 `upgrade` replaces a framework file only when you have not edited it. An edited file is kept; the new upstream
 version is written next to it as <file>.new for you to merge, once per change. A file you deleted stays
@@ -160,7 +161,8 @@ def write(path, text):
 
 def walk(root, skip=()):
     return {os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/"): os.path.join(d, f)
-            for d, _, fs in os.walk(root) for f in fs if f != ".DS_Store" and f not in skip} if os.path.isdir(root) else {}
+            for d, _, fs in os.walk(root) for f in fs
+            if f != ".DS_Store" and not f.endswith(".pyc") and f not in skip} if os.path.isdir(root) else {}
 
 
 def payload(profile):
@@ -395,6 +397,65 @@ def unregister_guard(target):
         os.remove(path)
 
 
+# ---- the commit check: .git/hooks/commit-msg, only when asked for (--commit-hook) ------------------------------------
+COMMIT_MARK = "aidlc_commit_msg.py"
+REFUSED = 3     # the script's own exit code for "refuse"; anything else, a missing or broken python3 included, lets the commit through
+
+
+def commit_line(target):
+    """The shell line that runs the check. The project may be a folder inside the repository."""
+    here = git(target, "rev-parse", "--show-prefix").replace("'", "'\\''")
+    return (f"f=\"$(git rev-parse --show-toplevel)\"/'{here}.claude/hooks/{COMMIT_MARK}'; "
+            f'if [ -f "$f" ]; then python3 "$f" "$1" || [ $? -ne {REFUSED} ] || exit 1; fi')
+
+
+def commit_script(target):
+    return ("#!/bin/sh\n# AI-DLC: is this commit in a lane? (written by install.py --commit-hook; delete this file to turn it off)\n"
+            + commit_line(target) + "\n")
+
+
+def hook_text(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def commit_hook(target):
+    """(the commit-msg hook a person would edit, may we write it?), or ("", False) outside a repository. A folder set with
+    core.hooksPath is not ours to write to: it may be shared, tracked in git, or made by a tool such as husky."""
+    p = git(target, "rev-parse", "--git-path", "hooks/commit-msg")
+    if not p:
+        return "", False
+    p = os.path.normpath(os.path.join(target, p))
+    if os.path.basename(os.path.dirname(p)) == "_":              # husky generates .husky/_ and runs .husky/commit-msg
+        return os.path.join(os.path.dirname(os.path.dirname(p)), "commit-msg"), False
+    return p, not git(target, "config", "core.hooksPath")
+
+
+def commit_check_on(target):
+    return commit_line(target) in hook_text(commit_hook(target)[0])
+
+
+def add_commit_hook(target):
+    """Write the hook when git's own hooks folder has none. Returns what to tell the owner; it never stops the installer."""
+    path, ours = commit_hook(target)
+    if not path:
+        return "the commit check needs a git repository: run `git init`, then `upgrade --commit-hook`"
+    if commit_check_on(target):
+        return "the commit check is already on"
+    if ours and not os.path.lexists(path):
+        try:
+            write(path, commit_script(target))
+            os.chmod(path, 0o755)
+            return f"commit check on in {os.path.relpath(path, target)} (this clone only: hooks are not committed)"
+        except OSError as e:
+            return f"the commit check is NOT on: {e}"
+    name = ".husky/commit-msg" if os.path.basename(os.path.dirname(path)) == ".husky" else f"it: {path}"
+    return f"the commit check is NOT on: you have your own hooks. To turn it on, add this line to {name}: {commit_line(target)}"
+
+
 # ---- commands --------------------------------------------------------------------------------------------------
 def cmd_install(a):
     target = os.path.abspath(a.project)
@@ -434,6 +495,8 @@ def cmd_install(a):
     else:
         notes.append("the guard is not active: pushes, merges and gate-log edits by an agent are not stopped (`upgrade --restore` turns it on)")
     save_manifest(target, manifest)
+    if a.commit_hook:
+        notes.append(add_commit_hook(target))
     print(f"AI-DLC framework {version()} ({a.profile} profile) installed in {target}")
     print(f"  {written} framework file(s) written, {same} already identical, {len(conflicts)} left alone because you have your own")
     if made:
@@ -465,6 +528,8 @@ def cmd_upgrade(a):
         sys.exit(f"{target} has no {MANIFEST}: run `install` first")
     profile = a.profile or old["profile"]
     files = payload(profile)
+    # Version 0.1.0 also recorded the bytecode of a clone whose scripts had been run. It is nobody's file: Python rewrites it.
+    old["files"] = {rel: base for rel, base in old["files"].items() if not rel.endswith(".pyc")}
     new_files, updated, kept, removed, same = {}, [], [], [], 0
     guard_note = ""
     for rel, src in sorted(files.items()):
@@ -536,8 +601,14 @@ def cmd_upgrade(a):
         print(f"  removed  {rel}")
     for rel, why in kept:
         print(f"  KEPT     {rel}: {why}")
+    waiting = sum(why.endswith(".new") for _, why in kept)
+    if waiting:
+        print(f"  {waiting} edited file(s) have a newer version beside them. Until you merge each .new file, old and new scripts run together "
+              "and their answers may not agree.")
     if guard_note:
         print(f"  note: {guard_note}")
+    if a.commit_hook:
+        print("  note: " + ("would turn the commit check on" if a.dry_run else add_commit_hook(target)))
     if not a.dry_run:
         run_checks(target)
 
@@ -561,6 +632,7 @@ def cmd_status(a):
     print(f"{len(m['files'])} framework files: {len(modified)} edited by you, {len(missing)} missing, {len(pending)} .new file(s) to merge")
     print("guard: " + ("active" if guard_on(target) and os.path.isfile(os.path.join(target, GUARD)) else
                        "NOT active (`upgrade --restore` turns it on)"))
+    print("commit check: " + ("on in this clone" if commit_check_on(target) else "off (`upgrade --commit-hook` turns it on)"))
     for label, rows in (("edited", modified), ("missing", missing), ("to merge", pending)):
         for r in rows[:20]:
             print(f"  {label:9} {r}")
@@ -572,6 +644,9 @@ def cmd_uninstall(a):
     if not m:
         sys.exit(f"{target}: the framework is not installed here")
     unregister_guard(target)                     # first: a hook must never point at a file that is gone
+    hook, ours = commit_hook(target)
+    if ours and hook_text(hook) == commit_script(target):
+        os.remove(hook)
     removed, kept = 0, []
     for rel, base in sorted(m["files"].items()):
         p = os.path.join(target, rel)
@@ -628,11 +703,13 @@ def main():
     i.add_argument("--ci", action="store_true", help="also add .github/workflows/aidlc.yml and a pull request template")
     i.add_argument("--no-scaffold", action="store_true", help="framework files only; write no project files")
     i.add_argument("--no-guard", action="store_true", help="do not register the guard hook in .claude/settings.json")
+    i.add_argument("--commit-hook", action="store_true", help="also add a git commit-msg hook that names commits with product code in no lane")
     i.add_argument("--force", action="store_true", help="overwrite files you already have")
     u = sp.add_parser("upgrade")
     u.add_argument("project")
     u.add_argument("--profile", choices=profiles())
     u.add_argument("--dry-run", action="store_true")
+    u.add_argument("--commit-hook", action="store_true", help="add the git commit-msg hook to this clone")
     u.add_argument("--restore", action="store_true", help="bring back framework files you deleted, and the guard hook")
     s = sp.add_parser("status")
     s.add_argument("project")

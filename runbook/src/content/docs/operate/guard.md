@@ -54,6 +54,20 @@ When the installer says your `.claude/settings.json` could not be edited, add th
 }
 ```
 
+## The commit check
+
+The guard, like `CLAUDE.md`, loads only in a session started in this project. An agent started in another folder can still edit
+and commit here. The commit check is a git hook, so it runs for every commit in the clone:
+
+```bash
+python3 ~/aidlc-framework/install.py upgrade <project> --commit-hook
+```
+
+When a commit has product code and names no approved, open work, it says why. `[develop] lane = "fail"` in `aidlc/config.toml`
+makes it refuse instead. A missing or broken `python3` never blocks a commit. Git hooks are not cloned, so each clone needs the
+command once. If you have a `commit-msg` hook already, or set `core.hooksPath` (husky does), the installer writes nothing and prints
+the line to add. To turn the check off, delete `.git/hooks/commit-msg`.
+
 ## What it does not do
 
 - **It is not a sandbox.** It reads the text of a command. A script that pushes, or a file name hidden in a variable, gets past it.

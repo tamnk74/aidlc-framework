@@ -112,8 +112,7 @@ def main():
     # 4. gaps
     if not os.path.isfile(J("gap-analysis.md")):
         warns.append("no gap-analysis.md yet: walk the lenses with the aidlc-gap-analysis skill")
-    arows = S.table_rows(S.section(req_text, "assumptions"), r"^A-\d+$")
-    unvalidated = [first(r) for r in arows if "validated" in r and not re.search(r"(?i)^(yes|validated|confirmed)", r["validated"].strip())]
+    unvalidated = S.unvalidated(F)
     if unvalidated:
         warns.append(f"assumptions not yet validated: {', '.join(unvalidated)} (confirm with the owner, or keep them as accepted risks)")
     targets = {"fr": defined["fr"][0], "nfr": defined["nfr"][0], "oq": oqs, "rk": defined["rk"][0]}

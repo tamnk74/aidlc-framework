@@ -230,6 +230,9 @@ def validate(cfg):
     source = (cfg.get("review") or {}).get("source")
     if source not in (None, "", "pull_request", "record"):
         problems.append(f"review.source '{source}' must be pull_request or record")
+    lane = (cfg.get("develop") or {}).get("lane")
+    if lane not in (None, "warn", "fail"):
+        problems.append(f"develop.lane '{lane}' must be warn or fail")
     return problems
 
 

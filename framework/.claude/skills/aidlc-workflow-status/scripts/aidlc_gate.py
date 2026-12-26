@@ -29,6 +29,9 @@ APPROVERS = {"G1": ["product_owner"], "G2": ["architect", "product_owner", "qa_l
 PRIOR = {"G2": "G1", "G3": "G2", "G4": "G2", "G5": "G4"}
 
 
+UI_FILE = re.compile(r"\.(tsx|jsx|vue|svelte|astro|html|css|scss|less)$")
+
+
 class Pack:
     def __init__(self):
         self.rows = []
@@ -49,6 +52,8 @@ class Pack:
         key = [l for l in lines if re.match(r"(?i)(result|proposed recommendation|.*\bcovered\b|.*blocker)", l)]
         detail = (key[-1] if key else (lines[-1] if lines else ""))[:200]
         first_fail = [l for l in lines if l.startswith("FAIL:")]
+        if "## Blockers" in lines:                  # diff_guard.py lists them under a heading, which itself says nothing
+            detail = lines[lines.index("## Blockers") + 1].lstrip("- ")[:200] if p.returncode else "no blockers"
         if p.returncode != 0 and first_fail:
             detail = (first_fail[0] + (f" (+{len(first_fail) - 1} more)" if len(first_fail) > 1 else ""))[:200]
         if p.returncode == 0 and not key:
@@ -81,6 +86,10 @@ def g1(p, F, a):
     loose = [ac for d in st.values() for ac, t in d["acs"].items() if not re.search(r"(?i)\bgiven\b.*\bwhen\b.*\bthen\b", t)]
     p.ok("Criteria are Given / When / Then", not loose, f"not in that form: {', '.join(loose[:8])}" if loose else "", warn=True)
     p.ok("Units of work defined", bool(un), f"{len(un)} units")
+    open_a = S.unvalidated(F)
+    if open_a:
+        p.add("Assumptions confirmed", "MANUAL", f"{len(open_a)} nobody has confirmed: {', '.join(open_a[:12])}{' ...' if len(open_a) > 12 else ''}. "
+              "Read them out: approving G1 accepts them, or names the ones to change")
     for l in aidlc_trace.build(F)["links"]:
         if l["link"] in ("FR → story", "story → unit"):
             p.ok(f"Traceability: {l['link']}", l["pct"] == 100, f"{l['done']}/{l['total']}", warn=True)
@@ -164,7 +173,10 @@ def g2(p, F, a):
         else:
             p.add("Design critique: nothing serious left undecided", "WARN", "no design/critique.md; run aidlc-design-critique (/aidlc-critique)")
     else:
-        p.add("Design traceability", "N/A", "no design/ folder: no UI in this feature")
+        ui = [f for u in scoped for f in aidlc_develop.files_table(aidlc_develop.h2(S.read(J("construction", u, "spec.md")), "Files"))
+              if UI_FILE.search(f) and not aidlc_develop.is_test(f)]
+        p.add("Design traceability", "WARN" if ui else "N/A", f"no design/ folder, but the spec changes screens ({', '.join(ui[:3])}): "
+              "design them, or have the design lead say none is needed" if ui else "no design/ folder and no screen in the specs")
     for d in sorted(glob.glob(J("design", "prototypes", "P-*"))):
         if os.path.isdir(d):
             p.run(f"Prototype {os.path.basename(d)}", "aidlc-prototype", "prototype_check.py", [d, "--root", F])
@@ -184,7 +196,8 @@ def g2(p, F, a):
     else:
         p.add("Threat model", "WARN", "no construction/threat-model.md; run aidlc-threat-model or say why none is needed")
     tr = aidlc_trace.build(F)
-    p.ok("End-to-end trace has no Must gap", not tr["must_gaps"], ", ".join(tr["must_gaps"][:10]) or
+    p.ok("End-to-end trace has no Must gap", bool(S.stories(F)) and not tr["must_gaps"], "no stories, so nothing to trace" if not S.stories(F) else
+         ", ".join(tr["must_gaps"][:10]) or
          "; ".join(f"{l['link']} {l['pct']}%" for l in tr["links"]))
 
 
@@ -281,6 +294,8 @@ def g4(p, F, a):
               "release_manifest.py", ["check"] + launch_args(a))
         p.run("Full suite green on this RC, mutation re-checked, gaps closed", "aidlc-release-assurance",
               "assurance_check.py", launch_args(a))
+    if a.allow_open_tasks:
+        p.add("Nothing let through by a flag", "WARN", "run with --allow-open-tasks: open tasks do not fail this pack. Name them to the approver")
     p.run("Exit criteria", "aidlc-release-readiness", "release_gate.py",
           ["--root", F] + (["--allow-open-tasks"] if a.allow_open_tasks else []))
     rr = S.read(J("qa", "release-readiness.md"))
@@ -291,8 +306,10 @@ def g4(p, F, a):
         mism = len(re.findall(r"\|\s*MISMATCH\s*\|", dr))
         p.ok("Design review of the build", bool(dr) and not mism, f"{mism} MISMATCH row(s)" if dr else "qa/design-review.md is missing",
              warn=bool(dr))
+    have = [os.path.isfile(J("qa", x)) for x in ("results.csv", "release-readiness.md")]
     res_t, rr_t = (os.path.getmtime(x) if os.path.isfile(x) else 0 for x in (J("qa", "results.csv"), J("qa", "release-readiness.md")))
-    p.ok("Readiness report is newer than the results", rr_t >= res_t - 1, "" if rr_t >= res_t - 1 else "results changed after the report", warn=True)
+    p.ok("Readiness report is newer than the results", all(have) and rr_t >= res_t - 1, "nothing to compare: qa/results.csv or "
+         "qa/release-readiness.md is missing" if not all(have) else "" if rr_t >= res_t - 1 else "results changed after the report", warn=True)
     p.ok("Results are from this code", *results_match_code(F), warn=True)
     accepted = [d["id"] for d in S.defects(F) if d["status"] == "accepted"]
     if accepted:
@@ -336,11 +353,15 @@ def build(gate, F, a, rows):
         got = approved(rows, prior)
         p.ok(f"{prior} {NAMES[prior]} approved", bool(got),
              f"{got[-1].get('date', '')} by {got[-1].get('approver', '?')}" if got else f"no approved {prior} row in the gate log")
+    unread = sorted({r["gate"] for r in S.unread(rows) if r["gate"] < gate})
+    if unread:
+        p.add("Earlier gates read by a person", "WARN", f"{', '.join(unread)} approved by delegation: no person read it. Whoever approves "
+              f"{gate} is the first to see what they cover: show it to them")
     (fast_page if fast else {"G1": g1, "G2": g2, "G3": g3, "G4": g4, "G5": g5}[gate])(p, F, a)
     if gate in ("G1", "G2"):
-        early = S.built_before_freeze(F)
+        early = aidlc_develop.built_early(F, aidlc_config.load())
         if early and not approved(rows, gate):
-            p.add("Decided before the build (R1)", "WARN", f"{early}: tasks are already done. Say so when presenting, and note it in the row")
+            p.add("Decided before the build (R1)", "WARN", f"{early}: it is already built. Say so when presenting, and note it in the row")
     return p
 
 
@@ -378,7 +399,7 @@ def every_open_gate(F, a, rows, people):
     if not todo:
         print("G1 to G4 are approved. Next: aidlc_gate.py G5")
         return 0
-    early = S.built_before_freeze(F)
+    early = aidlc_develop.built_early(F, aidlc_config.load())
     if early:
         print(f"Built before Spec Freeze (R1): {early}. The spec is already code, so rejecting G1 or G2 means rework, not redrafting.\n")
     bad = 0
@@ -439,8 +460,17 @@ def before_merge(cfg, base, strict):
     on_pr = aidlc_develop.review_source(cfg["_repo_root"], base, cfg) == "pull_request"
     if code and names and not any(done(n) for n in names):
         missing += 1
-        print(f"{len(code)} code file(s) change, but no task of {', '.join(n[:3] for n in names)} is done. Set the status in "
-              "construction/tasks.md: the checks below only judge finished work.\n")
+        planned = [n for n in names if S.tasks(os.path.join(aidlc_config.specs_root(cfg), n))]
+        print(f"{len(code)} code file(s) change, but no task of {', '.join(n[:3] for n in names)} is done. "
+              + ("Set the status in construction/tasks.md: the checks below only judge finished work.\n" if planned else
+                 "They have no task list (construction/tasks.md), so nothing below can say whether the work is finished.\n"))
+    local = re.sub(r"^origin/", "", base)
+    unfiled = [r for r in aidlc_develop.lanes(cfg["_repo_root"], local, cfg) if r["why"]]
+    if unfiled:
+        missing += 1
+        top = sum(r["tier"] >= 3 for r in unfiled)
+        print(f"{len(unfiled)} commit(s) with product code are in no lane ({sum(r['lines'] for r in unfiled)} lines, {top} touching Tier 3), so no "
+              f"gate covers them (R1, R12): `lane_check.py --base {local}` lists them. Once merged, no branch check sees them again.\n")
     for name in names:
         F = os.path.join(aidlc_config.specs_root(cfg), name)
         if not os.path.isdir(F):
@@ -525,7 +555,8 @@ def main():
     print(f"\n## Decision\n\nApprovers: {', '.join(who)}.")
     n = {k: sum(1 for r in p.rows if r["result"] == k) for k in ("PASS", "WARN", "FAIL", "MANUAL")}
     print(f"Evidence: {n['PASS']} pass, {n['WARN']} warn, {n['FAIL']} fail, {n['MANUAL']} to check by hand. "
-          + ("**Not ready: fix the FAIL rows or have the approver accept them by name.**" if fails else "Ready to present."))
+          + ("**Not ready: fix the FAIL rows or have the approver accept them by name.**" if fails else
+             f"Nothing failed. Before the decision, a person still checks the {n['MANUAL']} MANUAL row(s)." if n["MANUAL"] else "Ready to present."))
     print("\nRow to add to the gate log once a named person has decided (R4):\n")
     if fast:
         print("\n".join(fast_rows(F)))
