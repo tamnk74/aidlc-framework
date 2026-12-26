@@ -16,6 +16,10 @@ architecture = "system/architecture.md"
 feature_pattern = "{nnn}-{slug}"
 gate_log = "gates.md"
 
+# Above the features: market research, PRD and epics for each initiative, and the roadmap.
+[product]
+dir = "aidlc/product"
+
 # System context for people and AI: role guides, product and engineering pages. Build and check it with
 # .claude/skills/aidlc-knowledge-hub/scripts/kb_build.py. Set `profile` to generate pages from your code.
 [knowledge]

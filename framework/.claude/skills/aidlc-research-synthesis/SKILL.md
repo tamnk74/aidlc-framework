@@ -82,4 +82,6 @@ contradictions and gaps), then `aidlc-risk-identification` and `aidlc-gap-analys
   the stakeholder is mistaken about today's behaviour.
 - **Market research for a single-user internal tool** (no market): skip it; compare
   approaches and read Curate's evidence instead.
+- **The question is whether to build the product at all**, or who else does it and how big the market is: that comes before the
+  feature. Use `aidlc-market-research`. When its `market-research.md` exists, register it as one source and cite its `MF-n`.
 - Stay in Analyze: themes describe needs and problems; a recommendation is a proposal for Ideate.

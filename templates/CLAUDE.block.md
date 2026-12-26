@@ -9,6 +9,8 @@ gates G1-G5 approved by people, rules R1-R12, one ID thread from intent to produ
 - `/aidlc [NNN]` where things stand · `/aidlc-new <intent>` start (it picks the lane) · `/aidlc-run NNN` every
   step to the next gate, one round of questions at a time · `/aidlc-next NNN` the next
   step · `/aidlc-gate <G> NNN` a gate's evidence pack · `/aidlc-adopt` retarget the framework to this project.
+- A new product, or anything with several features: `/aidlc-product <idea>` first (market research, PRD, epics with user stories, roadmap).
+  Then `/aidlc-new <initiative>/EP-n` for each epic.
 - Lanes: **feature** (all phases), **small change** (`/aidlc-fast`), **bug fix**, **spike**, **change request** (after G2),
   **security fix**. Pick the smallest that fits and say which.
 - **A request in plain words is intake too**: "add dark mode", or a list of ten features, gets a lane, a spec folder and a task

@@ -8,9 +8,9 @@ Docs: https://tamnk74.github.io/aidlc-framework/
 
 This package installs the framework into any git project. It installs:
 
-- 68 skills,
+- 72 skills,
 - 13 agents,
-- 69 slash commands,
+- 74 slash commands,
 - standard-library Python checkers for each phase,
 - a guard hook that stops an agent from pushing, tagging, or writing an approval you did not confirm.
 
@@ -59,6 +59,7 @@ Next, open the project in Claude Code and run:
 
 1. `/aidlc-adopt`. It lists what the project still has to tell the framework (commands, what a release is, who approves each gate, the safety rules, the paths a person must line-review, the optional checkers) and fills each in with you, one item at a time.
 2. `/aidlc-new <your first intent>`. It starts a feature and picks the lane.
+   For a whole product or something with several features, use `/aidlc-product <the idea>` first: market research, PRD, epics with user stories, roadmap.
 3. `/aidlc-run <NNN>`. It does every step to the next gate and stops only for a round of questions or decisions.
    For a small, low-risk change use `/aidlc-fast <what you want>` instead: one page, one approval, then code to review.
 4. `/aidlc`. It shows where things stand and what comes next.

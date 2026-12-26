@@ -4,6 +4,10 @@ Rules, gates and IDs are in `framework.md`. Paths are relative to the feature fo
 
 | Phase | Role | Skill | Reads | Writes |
 |---|---|---|---|---|
+| 1 Analyze · product level | Product Owner | aidlc-market-research | the web, reviews, own analytics and support | aidlc/product/<initiative>/market-research.md (SRC-nn, MF-n) |
+| 1 Analyze · product level | Product Owner | aidlc-product-requirements | market research, README, knowledge hub, improvement backlog | aidlc/product/<initiative>/prd.md (OBJ-n, CAP-n) |
+| 1 Analyze · product level | Product Owner | aidlc-epic-breakdown | prd.md, or a complex request | aidlc/product/<initiative>/epics.md (EP-n, EP-n.m); each epic becomes a feature |
+| 1 Analyze · product level, 5 Curate | Product Owner | aidlc-roadmap-priorities | every epics.md, improvement backlog | aidlc/product/roadmap.md |
 | 1 Analyze | Analyst | aidlc-requirements-extraction | conversations, emails, notes, tickets, docs and code (governed access), Curate backlog, outside constraints | inception/ sources.md (SRC-nn, classification), extracted.md (EX-nnn, quoted) |
 | 1 Analyze | Analyst | aidlc-research-synthesis (two or more sources) | sources, extracted statements, knowledge hub | inception/research-synthesis.md (TH-n, CON-n) |
 | 1 Analyze | Analyst | aidlc-requirements-analysis | business intent, existing code/docs, synthesis | inception/ intent, questions, requirements, glossary, user-stories, units-of-work |
@@ -84,6 +88,11 @@ above as the owning role and stops at every gate.
 | `/aidlc-next <NNN> [go]` | The next step from the status scan, one skill, then stops (type it again to keep the cycle going) |
 | `/aidlc-run <NNN> [small] [ui\|no-ui]` | Every step to the next gate (G1 or G2), stopping only for a round of questions or decisions |
 | `/aidlc-fast <what you want \| NNN>` | Fast lane: one page, one approval, then tests, code and pre-review to G3 |
+| `/aidlc-product <idea> [research\|prd\|epics\|roadmap]` | Before a feature: market-research → product-requirements → epic-breakdown → roadmap-priorities |
+| `/aidlc-market <idea>` | Product level: market-research, findings with sources, go or no-go |
+| `/aidlc-prd <idea or initiative>` | Product level: product-requirements, the PRD |
+| `/aidlc-epics <initiative or request>` | Product level: epic-breakdown, epics and user stories |
+| `/aidlc-roadmap` | Product level: roadmap-priorities, epics and backlog items ranked |
 | `/aidlc-new <intent>` | Lane, new `NNN-slug/` folder, then Phase 1 |
 | `/aidlc-analyze <NNN> [extract\|synthesize\|requirements\|risks\|gaps\|validate\|stories\|brief]` | Phase 1, step by step: requirements-extraction → research-synthesis → requirements-analysis → risk-identification → gap-analysis with question-sweep → stakeholder-validation → stories → requirements-brief → G1 |
 | `/aidlc-extract <NNN> <material>` | Phase 1: requirements-extraction (classify each source, quote every statement) |

@@ -32,6 +32,11 @@ against the spec, not the other way round.
 | 4 | **Launch** | Prove the integrated build meets the spec, then ship it safely and undoably | QA, Designer, Operations (+ release critic) | `aidlc-release-candidate` (manifest, entry criteria, release notes, flags) → `aidlc-release-assurance` (full suite on the RC, mutation re-check, the fresh-context critic; gaps become tests) → `aidlc-test-execution` (+ `aidlc-design-traceability` verify mode) → `aidlc-release-readiness` → G4<br>`aidlc-pipeline-change` (when CI or the container changes) → `aidlc-state-migration` (data steps) → `aidlc-observability-slo` (long-running operations only) → `aidlc-incident-response` (runbooks) → `aidlc-deployment-plan` (rings, signals, rehearsed rollback) → `aidlc-release-validation` (preview ring) → G5 → main ring validated → `aidlc-delivery-metrics` | G4, G5 |
 | 5 | **Curate** (Evolve) | Run it, learn from it, feed the next cycle | Operations, Product Owner (+ triage agent) | `aidlc-log-analysis` (signals against the baseline) → `aidlc-incident-response` (triage read-only by `aidlc-triage-agent`, a person mitigates, root cause accepted by a person, the fix through the normal pipeline, post-incident review with the AI checklist) → `aidlc-learn-loop` (findings become learned review rules `LR-n` with eval fixtures, skills with evals, instruction lines; recurrence measured) → `aidlc-instruction-review` (scheduled; stale rules removed) → `aidlc-living-docs` (README, runbook, docs checked by a person) → `aidlc-tech-debt` → `aidlc-delivery-metrics` (dashboard: change failure, bug escape, cycle time and its incident-fix tail) → `aidlc-observability-slo` (SLO review, long-running operations only), `aidlc-retrospective`, `aidlc-ops-feedback-loop` → backlog items with evidence → new intent → Phase 1 | Next cycle's G1 |
 
+**Before a feature: the product level.** A new product, or an initiative with several features, starts above Phase 1's feature folder, in
+`aidlc/product/`: `aidlc-market-research` (is it worth building? findings with sources) → `aidlc-product-requirements` (the PRD: objectives, capabilities, first release) →
+`aidlc-epic-breakdown` (epics `EP-n` with their user stories) → `aidlc-roadmap-priorities` (now, next, later). The Product Owner approves each document, and
+none of them is a gate: every epic becomes a feature folder and passes G1 on its own. Each step is optional, and one known feature needs none of them.
+
 `aidlc-workflow-status` is the orchestrator for every phase: it reads `aidlc/specs/`, says where each
 feature is and names the next skill, role and gate.
 
@@ -221,6 +226,12 @@ aidlc/specs/
       incident-process.md  runbooks/*.md  postmortems/PM-nnnn-*.md   # PM: ## AI involvement, actions typed
       feedback/feedback.csv  feedback/triage.md
       retro.md                     # retrospective of the cycle, actions RA-n
+aidlc/product/                     # above the features ([product] dir)     owner: PO
+  roadmap.md                       # one ranked list for the product: now, next, later
+  <initiative>/                    # e.g. shop-checkout
+    market-research.md             # SRC-nn sources, MF-n findings, market size, alternatives, recommendation
+    prd.md                         # OBJ-n objectives, CAP-n capabilities, first release, out of scope
+    epics.md                       # EP-n epics with EP-n.m stories; `**Feature:**` names the folder each became
 aidlc/curate/                      # Phase 5 Curate, across features ([curate] dir): baseline.json (log baseline),
                                    # triage/<date>-<slug>.md (drafts), dashboard.md, debt.md (DEBT-n), learn-metrics.md
 .claude/skills/aidlc-code-review/references/learned-rules.md   # LR-n, the review agent's learned rules
@@ -284,10 +295,13 @@ python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_config.py init       
 ## 5. IDs and traceability
 
 IDs are local to a feature folder, except ADRs (global). Outside the folder, prefix the feature number:
-`002/US-003`, `001/DEF-0002`.
+`002/US-003`, `001/DEF-0002`. Product-level IDs are local to an initiative's folder: `shop-checkout/EP-2`.
 
 | ID | Meaning | Created by | Example |
 |---|---|---|---|
+| `MF-n` | Market finding, with its sources and basis | market-research | `MF-3` |
+| `OBJ-n`, `CAP-n` | Objective with a number; capability that serves one | product-requirements | `CAP-2` |
+| `EP-n`, `EP-n.m` | Epic (becomes a feature); its user story in one line | epic-breakdown | `EP-1.2` |
 | `FR-nnn`, `NFR-nnn` | Functional / non-functional requirement | requirements-analysis | `NFR-002` |
 | `US-nnn` | User story | requirements-analysis | `US-004` |
 | `US-nnn.n` | Acceptance criterion (Given/When/Then), numbered per story | requirements-analysis | `US-004.2` |
@@ -322,6 +336,7 @@ The chain, and the check that proves each link:
 
 | Link | Check (script) | Owner |
 |---|---|---|
+| SRC → MF → CAP → EP → feature folder, CAP → OBJ, EP → roadmap | `aidlc-product-requirements/scripts/product_check.py` | Product Owner |
 | SRC → EX → FR / NFR / OQ / RK, TH → EX, CON → DEC | `aidlc-requirements-extraction/scripts/source_check.py` | Analyst |
 | RK → owner, mitigation, what it rests on | `aidlc-risk-identification/scripts/risk_check.py` | Analyst |
 | FR → source; GAP → route; every inception ID defined | `aidlc-gap-analysis/scripts/gap_check.py` | Analyst |
@@ -368,7 +383,7 @@ the work was done.
 
 | Role | Persona file | Skills | Writes (owns) | Approves |
 |---|---|---|---|---|
-| Analyst / Product Owner | `aidlc-po-agent` | `aidlc-requirements-extraction`, `aidlc-research-synthesis`, `aidlc-requirements-analysis`, `aidlc-risk-identification`, `aidlc-gap-analysis`, `aidlc-question-sweep`, `aidlc-stakeholder-validation`, `aidlc-requirements-brief`, `aidlc-change-request`, `aidlc-ops-feedback-loop` (priorities), `aidlc-tech-debt` (which debt enters the backlog) | `inception/`, `docs/aidlc/improvement-backlog.md` | G1, G2, G4 |
+| Analyst / Product Owner | `aidlc-po-agent` | `aidlc-market-research`, `aidlc-product-requirements`, `aidlc-epic-breakdown`, `aidlc-roadmap-priorities`, `aidlc-requirements-extraction`, `aidlc-research-synthesis`, `aidlc-requirements-analysis`, `aidlc-risk-identification`, `aidlc-gap-analysis`, `aidlc-question-sweep`, `aidlc-stakeholder-validation`, `aidlc-requirements-brief`, `aidlc-change-request`, `aidlc-ops-feedback-loop` (priorities), `aidlc-tech-debt` (which debt enters the backlog) | `aidlc/product/`, `inception/`, `docs/aidlc/improvement-backlog.md` | G1, G2, G4 |
 | Designer | `aidlc-designer-agent` | `aidlc-design-brief`, `aidlc-visual-direction`, `aidlc-prototype`, `aidlc-screen-specs`, `aidlc-html-design`, `aidlc-design-critique`, `aidlc-design-traceability`, `design-hub-tokens`, `design-hub-html-builder`, `design-hub-review`, `design-hub-figma-sync` | `design/`, `design-hub/`, `qa/design-review.md` | G2 (UI) |
 | Architect | `aidlc-architect-agent` | `aidlc-design-decisions`, `aidlc-architecture-design`, `aidlc-technical-breakdown`, `aidlc-spike`, `aidlc-build-sequence`, `aidlc-diagrams`, `aidlc-adr-records`, `aidlc-domain-api-design` (+ the project's contract check, if any), `aidlc-threat-model`, `aidlc-agent-spec`, `aidlc-task-breakdown` | `construction/design-note.md`, `architecture.md`, `breakdown.md`, `spikes.md`, `diagrams.md`, `threat-model.md`, `adr/`, `<unit>/` | G2 |
 | Developer | `aidlc-developer-agent` | `aidlc-fast-lane`, `aidlc-ticket-contract`, `aidlc-task-plan`, `aidlc-tdd-acceptance`, `aidlc-agent-run`, `aidlc-task-implementation`, `aidlc-ui-quality`, `aidlc-code-review`, `aidlc-mutation-gate`, `aidlc-tier-review`, `aidlc-delivery-report` | code, tests, `construction/tasks.md`, `tickets/`, `plans/` | G3 (as reviewer of others' code) |
@@ -456,6 +471,9 @@ The guide says the framework is composable. Pick the lane at intake and say whic
 **A request in plain words is intake too.** "Add dark mode" or "make search faster" gets a lane, a folder and an ID before the
 first line of code, whether or not anyone typed a command. A finished task of another feature is not a lane for new work.
 
+**Bigger than one feature.** Several outcomes, or over about eight stories, is an epic breakdown first (`/aidlc-epics`): each epic then takes the
+feature lane by itself.
+
 **Several at once.** Split a list of features before the code. Each item that fits the fast lane gets its own page. The rest share
 one feature folder, with a story and a ticket each, in units small enough for one person to review. The pages and the spec can be put to
 the approver in one sitting, each named. Picking items from a list of ideas is the intent; it is not G1 or G2 (R4).
@@ -486,6 +504,7 @@ The framework is code and documents like any other, so it gets checks and a feed
 | `test_lane_scripts.py` | Runs the lane, delegation, numbering, audit and mutation-runner checks | After an edit to those scripts |
 | `test_strict_scripts.py` | Runs the gates, the merge check and the lanes with strict mode off and on | After an edit to those scripts |
 | `test_field_scripts.py` | Runs the checks that a real project showed to be wrong: tables, red runs, specs after the build, empty features, forked sessions, the commit check | After an edit to those scripts |
+| `test_product_scripts.py` | Runs the product-level checker on a clean sample and on one broken variant per rule | After an edit to it |
 | `test_aidlc_scripts.py` | Runs the orchestrator scripts against a small generated feature | CI |
 | `aidlc_metrics.py` | Lifecycle metrics across features, including which were built before Spec Freeze | Retrospectives, status reports |
 | `aidlc_status.py --worktrees` | Every feature in every git worktree, and which wait for a person's decision | When several features are built side by side |
