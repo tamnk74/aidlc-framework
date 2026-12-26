@@ -4,8 +4,13 @@
 Usage:
   adr_new.py <adr_dir> "Title" [--status proposed] [--supersedes N]
   adr_new.py <adr_dir> --reindex
+
+The number is the next one free in every worktree and branch, not only in this folder.
 """
 import argparse, datetime, os, re, sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "aidlc-workflow-status", "scripts"))
+import aidlc_config
 
 TEMPLATE = """# ADR-{num}: {title}
 
@@ -69,8 +74,8 @@ def main():
         return
     if not a.title:
         sys.exit("title required")
-    nums = [int(n) for n, *_ in entries(a.dir)]
-    num = f"{(max(nums) + 1) if nums else 1:04d}"
+    cfg = aidlc_config.load(a.dir)
+    num = aidlc_config.next_number(os.path.relpath(os.path.realpath(a.dir), os.path.realpath(cfg["_repo_root"])), 4, cfg)
     sup = "-"
     if a.supersedes:
         old = f"{int(a.supersedes):04d}"

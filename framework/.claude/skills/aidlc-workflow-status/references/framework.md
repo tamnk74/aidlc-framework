@@ -81,6 +81,10 @@ python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_gate.py G2 --root aid
 
 It exits 1 on a FAIL and never writes to the gate log. A full table of PASS is evidence, not an approval (R4).
 
+`aidlc_gate.py all --root NNN` puts every gate still open up to G4 on one page. `aidlc_gate.py merge` lists
+what the features a branch touches still lack (gates, test results, readiness report). It informs and
+does not block, unless it runs with `--strict`.
+
 ### Runs: every step to the next gate
 
 `/aidlc-run NNN` does the steps of Analyze (to G1) or Ideate (to G2) one after another. `aidlc_run.py plan` says which steps to run
@@ -426,7 +430,9 @@ The framework is code and documents like any other, so it gets checks and a feed
 | `aidlc_doctor.py --sync-mirror` | Copies `skills_dir` and `agents_dir` into every `mirror_dirs` entry | After editing the framework |
 | `.claude/hooks/aidlc_guard.py` (a Claude Code hook; `[guard]` in `aidlc/config.toml`) | Holds R4, R6 and R9 before a tool runs: refuses pushes, tags and pull request merges or approvals; asks the person before a gate-log edit or a merge into the default branch; refuses both to sub-agents. It reads the command text, so it is not a sandbox: keep branch protection on | Every tool call |
 | `test_aidlc_scripts.py` | Runs the orchestrator scripts against a small generated feature | CI |
-| `aidlc_metrics.py` | Lifecycle metrics across features | Retrospectives, status reports |
+| `aidlc_metrics.py` | Lifecycle metrics across features, including which were built before Spec Freeze | Retrospectives, status reports |
+| `aidlc_status.py --worktrees` | Every feature in every git worktree, and which wait for a person's decision | When several features are built side by side |
+| `aidlc_gate.py merge` | Gates and phase evidence missing from the features a branch touches | Before a pull request; CI prints it on each one |
 | `aidlc-retrospective` | Turns a cycle's facts into owned actions; framework actions become PRs to the skills | After each release |
 | `audit.py collect` + `report` (`aidlc-audit`) | What each skill run cost and produced; findings against the `[audit]` limits | After each feature's retrospective, and every few weeks |
 | `audit.py review` (`aidlc-audit`) | The framework review: facts, findings, owned actions `AR-n` that change skills, checks or commands | With the report; actions land as PRs to `.claude/skills` |

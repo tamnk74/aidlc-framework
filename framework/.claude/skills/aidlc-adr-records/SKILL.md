@@ -14,7 +14,7 @@ Write an ADR when a decision is expensive to reverse, affects several units, or 
 ## Workflow
 
 1. **Gather the decision.** From the conversation or `architecture.md` get: the problem and forces (driven by which NFR or story), the options actually considered, the chosen option, and the main consequences. If the options or the reason are missing, ask; don't invent a justification after the fact.
-2. **Create the record** with the script, which numbers it, fills the template and rebuilds the index:
+2. **Create the record** with the script, which gives it the next number free in every worktree and branch (run `git fetch` first), fills the template and rebuilds the index:
    ```bash
    python3 .claude/skills/aidlc-adr-records/scripts/adr_new.py aidlc/specs/system/adr "Use PostgreSQL for order data" --status proposed
    ```

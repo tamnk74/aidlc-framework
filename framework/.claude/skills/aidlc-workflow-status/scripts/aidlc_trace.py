@@ -11,7 +11,7 @@ This script joins them: one row per acceptance criterion and per NFR, with what 
 step, and the share of links that are complete (the guide's target is 100%).
 
 --root takes a folder, a feature number (003) or a folder name. --tests names code folders to search
-for AC IDs in test files. --strict exits 1 when a Must item has a gap. Impact mode is what a change
+for AC IDs in test files; an ID counts for the feature its line or the lines above name (`025/US-001.2`). --strict exits 1 when a Must item has a gap. Impact mode is what a change
 request needs (rule R3): the artifacts to re-check when an ID changes.
 """
 import argparse, json, os, re, sys
@@ -24,7 +24,8 @@ def build(feature, test_dirs=()):
     tcs, res, defs, tasks = S.test_cases(feature), S.results(feature), S.defects(feature), S.tasks(feature)
     scr, ops = S.screens(feature), S.operations(feature)
     na = S.not_applicable(feature)  # owners' "no story" / "no UI" / "no API" notes: n/a, not a gap
-    code = S.code_tests(test_dirs) if test_dirs else {}
+    weak = set()
+    code = S.code_tests(test_dirs, feature, weak=weak) if test_dirs else {}
     has_ui, has_tc, has_tasks, has_res = bool(scr), bool(tcs), bool(tasks), bool(res)
     unit_of = {s: u for u, d in un.items() for s in d["stories"]}
 
@@ -57,7 +58,7 @@ def build(feature, test_dirs=()):
                          "text": text, "screens": [k for k, v in scr.items() if ac in v["acs"]] or (["n/a"] if sid in na["screen"] else []),
                          "operations": s_ops or (["n/a"] if sid in na["operation"] else []), "test_cases": tc_cell(covering),
                          "tasks": [{"id": t["id"], "status": t["status"]} for t in s_tasks],
-                         "code_tests": sorted(set(code.get(ac, []))), "open_defects": open_defs, "gaps": gaps})
+                         "code_tests": sorted({ref.rsplit(":", 1)[0] for ref in code.get(ac, [])}), "open_defects": open_defs, "gaps": gaps})
     for nid, n in req.items():
         if not nid.startswith("NFR"):
             continue
@@ -101,6 +102,7 @@ def build(feature, test_dirs=()):
     return {"feature": os.path.basename(os.path.normpath(feature)), "rows": rows, "links": links,
             "not_applicable": {"story": sorted(na["story"]), "screen": sorted(na["screen"]),
                                "operation": sorted(na["operation"])},
+            "unnamed_tests": sorted(r["id"] for r in acs if r["id"] in weak),
             "must_gaps": [r["id"] for r in rows if r["gaps"] and r["priority"] == "Must"]}
 
 
@@ -119,6 +121,10 @@ def md(data, gaps_only=False, with_code=False):
                  f"no API: {', '.join(na['operation'])}" if na.get("operation") else ""]
         out += ["", "Not applicable, by the owners' notes (left out of the shares above): "
                 + "; ".join(p for p in parts if p) + "."]
+    if data.get("unnamed_tests"):
+        ids = data["unnamed_tests"]
+        out += ["", f"Weak proof: {len(ids)} criteria are cited only by tests that name no feature, so the test may belong to "
+                f"another one. Write `{data['feature'][:3]}/US-...` in the test: {', '.join(ids[:12])}{' ...' if len(ids) > 12 else ''}."]
     head = "| ID | Pri | Unit | Screens | Operations | Test cases (latest result) | Tasks |"
     head += " Tests in code |" if with_code else ""
     head += " Open defects | Gaps |"
@@ -197,6 +203,7 @@ def main():
     ap.add_argument("--format", default="md", choices=["md", "json"])
     ap.add_argument("--out", help="also write the report to this file (relative to the feature folder)")
     a = ap.parse_args()
+    S.need_folders(ap, a.tests)
     feature = S.resolve_feature(a.root, aidlc_config.specs_root())
     if not feature:
         sys.exit(f"no feature folder matches '{a.root}'")

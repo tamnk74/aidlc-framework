@@ -32,6 +32,15 @@ A gate is a checkpoint where a person decides. Claude prepares the evidence; it 
 approver, by name, as a condition. A gate row Claude wrote without hearing you is a defect: tell it to remove it.
 </Aside>
 
+## Several gates at once
+
+When a feature was built with its gates still open, `/aidlc-gate all 003` puts every open gate up to G4 on one page,
+with only what needs your attention. Each stays its own decision: you may approve G1 and reject G2. One message can
+decide several, but it has to name them. A fast-lane page shows as one decision, for G1 and G2 together.
+
+Before a merge, `aidlc_gate.py merge` lists what the features on the branch still lack. The CI workflow prints it on
+each pull request. It never blocks; add `--strict` to that step if your team wants it to.
+
 ## G3 and the pull request
 
 `[review] source` in `aidlc/config.toml` says where G3 reads the approval.

@@ -3,7 +3,7 @@
 Each test copies the package to its own temp dir, so a test can change "the package" (to simulate a new release)
 without touching the real one. Run: python3 tests/test_install.py
 """
-import json, os, shutil, subprocess, sys, tempfile, unittest
+import json, os, re, shutil, subprocess, sys, tempfile, unittest
 
 PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANIFEST = "aidlc/.framework-manifest.json"
@@ -377,15 +377,20 @@ class Installer(unittest.TestCase):
         return run([sys.executable, f".claude/skills/{path}", *args], self.proj, check)
 
     def test_every_step_of_the_installed_ci_workflow_passes_on_a_new_project(self):
-        import re
         for stack in self.STACKS:
             with self.subTest(stack=stack):
                 self.project(stack)
                 steps = re.findall(r"python3 (\.claude/skills/\S+\.py)([^\n]*)", self.read(".github/workflows/aidlc.yml"))
                 self.assertGreaterEqual(len(steps), 5)
                 for path, args in steps:
-                    args = args.replace("origin/${{ github.base_ref }}", "main").split()
-                    run([sys.executable, path, *args], self.proj)
+                    args = args.replace("origin/${{ github.base_ref }}", "main").replace("$GITHUB_STEP_SUMMARY", os.path.join(self.tmp, "summary.md"))
+                    run(["bash", "-eo", "pipefail", "-c", f'"{sys.executable}" {path}{args}'], self.proj)
+
+    def test_a_ci_step_with_a_pipe_can_still_fail(self):
+        self.project("node")
+        for step in self.read(".github/workflows/aidlc.yml").split("      - name: ")[1:]:
+            if re.search(r"run: .*\| tee", step):
+                self.assertIn("shell: bash", step, "GitHub's default shell has no pipefail")
 
     def test_g4_has_a_baseline_to_run_on_a_new_project(self):
         for stack, want in (("node", "npm run lint && npm test && npm run build"), ("python", "ruff check . && python3 -m pytest")):

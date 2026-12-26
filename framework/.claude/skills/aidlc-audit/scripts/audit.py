@@ -12,9 +12,13 @@ What it measures, and from where:
   (~/.claude/projects/<project>/*.jsonl). A run starts when a person types an AI-DLC command or the model
   calls an AI-DLC skill, and ends at the next one, at an idle gap (audit.idle_minutes) or at the end of the
   session. Subagents count towards the run that started them.
+- Work on a spec folder outside every run ("Act as all roles and build it") is a run too, named "(no skill)":
+  it is AI-DLC work, but no skill's instructions were loaded for it.
+- A forked or resumed session starts with a copy of the old one. Each API message counts once, in one session.
 - Cost: Claude Code's own cost per model for the session (its cost-state record), split over the messages
   by token weight. No price list lives here, so it stays right when prices change. Sessions without a
   cost-state record have tokens but no cost.
+- Worktrees: sessions and spec folders of every git worktree of this repository count.
 - Outcomes: the spec folders, through aidlc_metrics.py (stories, test cases, tasks, gates, change requests).
 
 Privacy: prompts, answers and arguments are never stored; only names, counts, times and the feature number.
@@ -35,7 +39,7 @@ COMMAND_PHASE = {"aidlc-new": "1 Analyze", "aidlc-analyze": "1 Analyze", "aidlc-
 WEIGHT = {"input": 1.0, "cache_write_5m": 1.25, "cache_write_1h": 2.0, "cache_read": 0.1, "output": 5.0}
 RUN_FIELDS = ["run", "session", "start", "end", "active_min", "kind", "name", "feature", "phase", "model",
               "api_calls", "input_tokens", "cache_write_tokens", "cache_read_tokens", "output_tokens",
-              "cost_usd", "subagents", "tool_calls", "tool_errors", "user_turns", "files_changed", "turns_left_out"]
+              "cost_usd", "cost_est_usd", "subagents", "tool_calls", "tool_errors", "user_turns", "files_changed", "turns_left_out"]
 SESSION_FIELDS = ["session", "start", "end", "cost_usd", "aidlc_cost_usd", "framework_cost_usd", "output_tokens", "runs"]
 # Work on the framework itself is neither product work inside AI-DLC nor product work outside it (AR-5).
 FRAMEWORK_PATHS = [".claude/", ".aidlc/", "aidlc/audit/", "aidlc/knowledge/", "aidlc/config.toml", "CLAUDE.md"]
@@ -48,6 +52,10 @@ AIDLC_ID = re.compile(r"\b(?:DEF-\d{4}|TC-\d{3}|US-\d{3}|NFR-\d{3}|FR-\d{3}|T-\d
 ACTIVE_GAP_MIN = 5  # a pause longer than this is not counted as active time
 # Read-only status runs never wait for an answer, so the next prompt starts something else.
 ONE_TURN = {"aidlc", "aidlc-workflow-status"}
+# These look across features: only an explicit number in their arguments ties a run to one.
+CROSS_FEATURE = {"aidlc-audit", "aidlc-retrospective"}
+NO_SKILL = "(no skill)"
+SPEC_PATH = re.compile(r"specs/(\d{3})-")
 HARNESS = ("<task-notification>", "<ide_opened_file>", "<ide_selection>", "<local-command-", "<system-reminder>",
            "This session is being continued", "[Request interrupted")
 
@@ -163,21 +171,70 @@ def skill_phases(cfg):
     return out
 
 
-def feature_of(args, inputs, branches, features):
+def feature_of(args, inputs, branches, features, trees=None):
     """The feature a run served: its arguments, else the spec folder it used most, else its git branch.
-    `features` maps a number to its folder slug ("003" -> "grpc-internal-calls")."""
+    `features` maps a number to its folder slug ("003" -> "grpc-internal-calls"). `trees` maps worktree
+    folders to branches: a session started in the main checkout often works in another worktree, and then
+    that worktree's branch says what the work was, not the branch the session started on."""
     m = re.search(r"\b(\d{3})(?:-[a-z0-9-]+)?\b", args or "")
     if m and m.group(1) in features:
         return m.group(1)
-    seen = collections.Counter(re.findall(r"specs/(\d{3})-", " ".join(inputs)))
-    seen = {k: v for k, v in seen.items() if k in features}
+    text = " ".join(inputs)
+    seen = collections.Counter(n for n in SPEC_PATH.findall(text) if n in features)
     if seen:
         return max(seen, key=seen.get)
+    # The main checkout is listed first and changes branch over time, so it keeps the branch the session recorded.
+    linked = list(trees or {})[1:]
+    used = {t: len(re.findall(re.escape(t) + r"(?![\w-])", text)) for t in linked}
+    if any(used.values()):
+        branches = [trees[max(used, key=used.get)]]
     for branch, _ in collections.Counter(b for b in branches if b).most_common():
         for nnn, slug in features.items():
             if re.search(rf"(?<!\d){nnn}-", branch) or (slug and slug in branch):
                 return nnn
     return ""
+
+
+def no_skill_runs(main, in_run, share, trees, fw):
+    """Turns outside every run that worked on one feature's spec: at least one tool call used its spec
+    folder, and at least `share` of them used that folder or the feature's own worktree (one long "build it
+    to the end" turn is mostly code). Joined into one run per stretch of the same feature. Turns that
+    mostly touch the framework itself (`fw`) are framework work."""
+    own = {}  # feature number -> its worktrees, from their branch names (feature/015-slug)
+    for t in list(trees or {})[1:]:
+        m = re.search(r"(?<!\d)(\d{3})-", trees[t])
+        if m:
+            own.setdefault(m.group(1), []).append(re.compile(re.escape(t) + r"(?![\w-])"))
+    turns, cur = [], []
+    for r in main:
+        if id(r) in in_run:
+            if cur:
+                turns.append(cur); cur = []
+            turns.append(None)  # a skill run ends the stretch
+            continue
+        if cur and is_prompt(r):
+            turns.append(cur); cur = []
+        cur.append(r)
+    if cur:
+        turns.append(cur)
+    runs, last = [], None
+    for t in turns:
+        if t is None:
+            last = None
+            continue
+        ins = tool_inputs(t)
+        named = collections.Counter(n for i in ins for n in set(SPEC_PATH.findall(i)))
+        nnn = named.most_common(1)[0][0] if named else ""
+        hits = sum(f"specs/{nnn}-" in i or any(w.search(i) for w in own.get(nnn, [])) for i in ins) if nnn else 0
+        if not hits or hits / len(ins) < share or sum(bool(fw.search(i)) for i in ins) > hits:
+            last = None
+            continue
+        if last and last["args"] == nnn:
+            last["recs"] += t
+        else:
+            last = {"kind": "none", "name": NO_SKILL, "args": nnn, "recs": list(t), "left_out": 0}
+            runs.append(last)
+    return runs
 
 
 def tool_inputs(recs):
@@ -209,12 +266,24 @@ def trim(recs, min_share):
     return kept, out
 
 
-def collect_session(path, cfg, phases, features):
+def collect_session(path, cfg, phases, features, trees=None, claimed=None, known=None):
+    """`claimed` holds the message ids other sessions already counted; this session adds its own.
+    `known` is a rate per model from sessions that have a cost record, to estimate the ones without."""
     recs = load(path)
     session = os.path.basename(path)[:-6]
     rate = rates(recs)
     main = [r for r in recs if r.get("type") in ("user", "assistant") and not r.get("isSidechain") and when(r)]
     main.sort(key=when)
+    # A fork starts with a copy of its parent: skip everything up to the last message already counted.
+    claimed = set() if claimed is None else claimed
+    ids = {(r.get("message") or {}).get("id") for r in recs if r.get("type") == "assistant"} - {None}
+    copied = [when(r) for r in main if r.get("type") == "assistant" and (r.get("message") or {}).get("id") in claimed]
+    if copied:
+        main = [r for r in main if when(r) > max(copied)]
+        recs = [r for r in recs if not when(r) or r.get("type") == "cost-state" or when(r) > max(copied)]
+        if not any(r.get("type") == "assistant" for r in main):
+            return [], None  # nothing of its own
+    claimed |= ids
     idle = datetime.timedelta(minutes=float(cfg.get("audit", {}).get("idle_minutes", 60)))
     # 1. cut the main thread into runs
     phase_of = lambda name: phases.get(name) or COMMAND_PHASE.get(name, "Orchestration")
@@ -237,6 +306,10 @@ def collect_session(path, cfg, phases, features):
         run["left_out"] = 0
         if phase_of(run["name"]) != "3 Develop":
             run["recs"], run["left_out"] = trim(run["recs"], float(cfg.get("audit", {}).get("min_turn_share", 0.25)))
+    share = float(cfg.get("audit", {}).get("min_turn_share", 0.25))
+    fw = re.compile("|".join(re.escape(p) for p in cfg.get("audit", {}).get("framework_paths") or FRAMEWORK_PATHS))
+    runs += no_skill_runs(main, {id(r) for run in runs for r in run["recs"]}, share, trees, fw)
+    runs.sort(key=lambda run: when(run["recs"][0]))
     # 2. subagents belong to the run whose Agent call started them
     tool_run = {}
     for i, run in enumerate(runs):
@@ -258,6 +331,7 @@ def collect_session(path, cfg, phases, features):
         msgs = messages(run["recs"]) + [m for sub in sub_msgs[i] for m in sub]
         tok = collections.Counter()
         cost, priced, models = 0.0, True, collections.Counter()
+        guess = 0.0  # None once a model has no known rate
         for _, m in msgs:
             u = m["usage"]
             tok["in"] += u.get("input_tokens", 0); tok["cw"] += u.get("cache_creation_input_tokens", 0)
@@ -267,6 +341,11 @@ def collect_session(path, cfg, phases, features):
                 cost += weighted(u) * rate[m["model"]]
             elif u.get("output_tokens"):
                 priced = False
+            r_est = rate.get(m.get("model")) or (known or {}).get(m.get("model"))
+            if guess is not None and (r_est or not u.get("output_tokens")):
+                guess += weighted(u) * (r_est or 0)
+            else:
+                guess = None
         tools, errors, files, inputs = 0, 0, set(), []
         for r in run["recs"]:
             for b in (r.get("message") or {}).get("content") or []:
@@ -287,12 +366,14 @@ def collect_session(path, cfg, phases, features):
             "run": f"{session[:8]}-{i + 1}", "session": session,
             "start": times[0].isoformat(timespec="seconds"), "end": times[-1].isoformat(timespec="seconds"),
             "active_min": round(active, 1), "kind": run["kind"], "name": name,
-            "feature": feature_of(run["args"], inputs, [r.get("gitBranch") for r in run["recs"]], features),
-            "phase": phase_of(name),
+            "feature": feature_of(run["args"], [], [], features) if name in CROSS_FEATURE else
+            feature_of(run["args"], inputs, [r.get("gitBranch") for r in run["recs"]], features, trees),
+            "phase": "No skill" if name == NO_SKILL else phase_of(name),
             "model": models.most_common(1)[0][0] if models else "",
             "api_calls": len(msgs), "input_tokens": tok["in"], "cache_write_tokens": tok["cw"],
             "cache_read_tokens": tok["cr"], "output_tokens": tok["out"],
             "cost_usd": round(cost, 4) if rate and priced else "",
+            "cost_est_usd": "" if (rate and priced) or guess is None else round(guess, 4),
             "subagents": len(sub_msgs[i]), "tool_calls": tools, "tool_errors": errors,
             "user_turns": sum(is_prompt(r) for r in run["recs"][1:]), "files_changed": len(files),
             "turns_left_out": run["left_out"],
@@ -300,8 +381,6 @@ def collect_session(path, cfg, phases, features):
     # 4. turns outside every run that worked on the framework itself (.claude/, aidlc tooling): their cost
     #    is left out of the AI-DLC share, so the share measures product work only
     in_run = {id(r) for run in runs for r in run["recs"]}
-    fw = re.compile("|".join(re.escape(p) for p in cfg.get("audit", {}).get("framework_paths") or FRAMEWORK_PATHS))
-    share = float(cfg.get("audit", {}).get("min_turn_share", 0.25))
     turns, cur = [], []
     for r in main:
         if id(r) in in_run:
@@ -328,7 +407,7 @@ def collect_session(path, cfg, phases, features):
     sess = {"session": session, "start": stamps[0].isoformat(timespec="seconds") if stamps else "",
             "end": stamps[-1].isoformat(timespec="seconds") if stamps else "",
             "cost_usd": round(total, 4) if total != "" else "",
-            "aidlc_cost_usd": round(sum(r["cost_usd"] or 0 for r in rows), 4) if rate else "",
+            "aidlc_cost_usd": round(sum(r["cost_usd"] or 0 for r in rows if r["name"] != NO_SKILL), 4) if rate else "",
             "framework_cost_usd": round(framework, 4) if rate else "",
             "output_tokens": sum(m["usage"].get("output_tokens", 0) for _, m in messages(recs)), "runs": len(rows)}
     return rows, sess
@@ -354,27 +433,42 @@ def audit_dir(cfg):
 
 
 def cmd_collect(cfg, a):
-    dirs = a.transcripts or [cfg.get("audit", {}).get("transcripts_dir") or transcript_dir(cfg["_repo_root"])]
+    trees = S.worktrees(cfg["_repo_root"])
+    own = cfg.get("audit", {}).get("transcripts_dir")
+    dirs = a.transcripts or ([own] if own else [transcript_dir(t) for t in {cfg["_repo_root"]: "", **trees}])
     files = sorted(f for d in dirs for f in glob.glob(os.path.join(os.path.expanduser(d), "*.jsonl")))
     if not files:
         sys.exit(f"no transcripts in {', '.join(dirs)} (pass --transcripts DIR)")
     phases = skill_phases(cfg)
-    features = {os.path.basename(f)[:3]: os.path.basename(f)[4:] for f in S.feature_folders(aidlc_config.specs_root(cfg))}
+    # Features of every worktree: most are built on a branch this checkout does not have.
+    features = {os.path.basename(f)[:3]: os.path.basename(f)[4:]
+                for t in [*trees, cfg["_repo_root"]] for f in S.feature_folders(os.path.join(t, cfg["specs"]["root"]))}
     out = audit_dir(cfg)
     runs_path, sess_path = os.path.join(out, "runs.csv"), os.path.join(out, "sessions.csv")
-    new_runs, new_sess = [], []
-    for f in files:
-        rows, sess = collect_session(f, cfg, phases, features)
+    new_runs, new_sess, claimed = [], [], set()
+    # Of copies of one session, the one with the largest cost record counts: that is where the work was paid.
+    loaded = {f: load(f) for f in files}
+    seen = collections.defaultdict(list)
+    for recs in loaded.values():
+        for model, r in rates(recs).items():
+            seen[model].append(r)
+    known = {model: statistics.median(rs) for model, rs in seen.items()}
+    paid = {f: max([sum(m.get("costUSD", 0) for m in (r.get("modelUsage") or {}).values())
+                    for r in recs if r.get("type") == "cost-state"] or [0]) for f, recs in loaded.items()}
+    for f in sorted(files, key=lambda f: (-paid[f], f)):
+        rows, sess = collect_session(f, cfg, phases, features, trees, claimed, known)
         new_runs += rows
-        new_sess.append(sess)
+        if sess:
+            new_sess.append(sess)
     # Keep rows of sessions this machine no longer has (another person's laptop, cleaned-up transcripts).
-    here = {s["session"] for s in new_sess}
+    here = {os.path.basename(f)[:-6] for f in files}
     runs = [r for r in read_csv(runs_path) if r["session"] not in here] + new_runs
     sess = [s for s in read_csv(sess_path) if s["session"] not in here] + new_sess
     runs.sort(key=lambda r: r["start"]); sess.sort(key=lambda s: s["start"])
     write_csv(runs_path, RUN_FIELDS, runs)
     write_csv(sess_path, SESSION_FIELDS, sess)
-    print(f"{len(files)} session(s) read, {len(new_runs)} AI-DLC run(s) found; "
+    copies = len(files) - len(new_sess)
+    print(f"{len(files)} session(s) read" + (f" ({copies} only copies of another, skipped)" if copies else "") + f", {len(new_runs)} AI-DLC run(s) found; "
           f"{len(runs)} run(s) in {os.path.relpath(runs_path, cfg['_repo_root'])}")
 
 
@@ -446,11 +540,13 @@ def analyse(cfg, a):
         by_feature[f]["_total"] += num(r["cost_usd"])
         by_feature[f]["_min"] += num(r["active_min"])
         by_feature[f]["_runs"] += 1
-        by_feature[f]["_unpriced"] += r["cost_usd"] == ""
+        by_feature[f]["_est"] += num(r.get("cost_est_usd"))
+        by_feature[f]["_unpriced"] += r["cost_usd"] == "" and not r.get("cost_est_usd")
 
     total = sum(num(s["cost_usd"]) for s in sess)
     aidlc = sum(num(s["aidlc_cost_usd"]) for s in sess)
     framework = sum(num(s.get("framework_cost_usd")) for s in sess)
+    no_skill = [r for r in runs if r["name"] == NO_SKILL]
     product = total - framework  # the share counts product work only: framework work has no lane to skip
     findings = []
 
@@ -461,7 +557,7 @@ def analyse(cfg, a):
         if lim["max_cost_per_run_usd"] and s["median_cost"] > num(lim["max_cost_per_run_usd"]):
             find("costly skill", f"{s['name']}: median {money(s['median_cost'])} a run over {s['runs']} runs "
                  f"(limit {money(num(lim['max_cost_per_run_usd']))})", "framework", f"{s['name']}/SKILL.md: load less context, split the step")
-        for f, n in s["reruns"].items():
+        for f, n in s["reruns"].items() if s["name"] != NO_SKILL else ():
             if n >= int(lim["max_reruns"]):
                 find("rework", f"{s['name']} ran {n} times on feature {f}", "framework",
                      f"{s['name']}: what did the first run miss? A question or a check to add")
@@ -487,11 +583,22 @@ def analyse(cfg, a):
         if tp is not None and tp < 100 and g["furthest"] in ("G2", "G3", "G4", "G5"):
             find("trace gap after freeze", f"{folder}: traceability {tp}% after {g['furthest']}", "project",
                  "the missing links in aidlc_trace.py")
+    # Built before the spec was approved (R1), and built without the skills that hold the questions and checks
+    early = [folder for folder, m in outcomes.values() if m["build"]["done"] and m["gates"]["built_before_freeze"]]
+    if early:
+        find("built before spec freeze", f"{len(early)} feature(s) have finished tasks and no G2 dated before the results: "
+             + ", ".join(early), "team", "R1: ask for G1 and G2 before the first task, also when asked to build to the end")
+    skipped = sorted({r["feature"] for r in no_skill if r["feature"]
+                      and not any(o["feature"] == r["feature"] and o["phase"][:1] in "234" for o in runs)})
+    if skipped:
+        find("skills not loaded", f"features {', '.join(skipped)}: spec work, but no Ideate, Develop or Launch skill ran", "framework",
+             "aidlc-workflow-status: call each phase's skill, so its questions and checks are used")
     if product > 0 and aidlc / product < num(lim["min_aidlc_share"]) and not a.root:
         find("work outside AI-DLC", f"{aidlc / product:.0%} of product AI spend ran inside AI-DLC skills or commands", "team",
              "lanes: small changes and fixes should still go through /aidlc-fix or a small-change lane")
     return {"runs": runs, "sessions": sess, "skills": skills, "by_feature": by_feature, "outcomes": outcomes,
-            "total": total, "aidlc": aidlc, "framework": framework, "product": product, "findings": findings, "limits": lim}
+            "total": total, "aidlc": aidlc, "framework": framework, "product": product,
+            "no_skill": sum(num(r["cost_usd"]) for r in no_skill), "findings": findings, "limits": lim}
 
 
 def render(cfg, a, d):
@@ -503,12 +610,15 @@ def render(cfg, a, d):
     if not a.root:
         share = f" ({d['aidlc'] / d['product']:.0%} of product work)" if d["product"] > 0 else ""
         out.append(f"All AI spend: **{money(d['total'])}**; on the framework itself: {money(d['framework'])}; "
-                   f"product work inside AI-DLC skills and commands: **{money(d['aidlc'])}**{share}.\n")
+                   f"product work inside AI-DLC skills and commands: **{money(d['aidlc'])}**{share}; "
+                   f"on spec folders without a skill: {money(d['no_skill'])}.\n")
     out.append("## 1. Spend by feature and phase\n")
     phases = sorted({r["phase"] for r in runs})
     rows = []
     for f, v in sorted(d["by_feature"].items()):
-        total = money(v["_total"]) if v["_total"] or not v["_unpriced"] else "unpriced"
+        total = ("~" if v["_est"] else "") + money(v["_total"] + v["_est"]) if v["_total"] or v["_est"] or not v["_unpriced"] else "unpriced"
+        if v["_unpriced"] and total != "unpriced":
+            total += " +"
         rows.append([f, *[money(v[p]) if v[p] else "" for p in phases], total, f"{v['_min'] / 60:.1f}", int(v["_runs"])])
     out.append(table(["Feature", *phases, "Total", "Active h", "Runs"], rows) + "\n")
     blank = [r for r in runs if not r["feature"]]
@@ -519,8 +629,9 @@ def render(cfg, a, d):
                    + f". Turns left out of runs because they did other work: {sum(int(num(r.get('turns_left_out'))) for r in runs)}.\n")
     unpriced = sum(r["cost_usd"] == "" for r in runs)
     if unpriced:
-        out.append(f"{unpriced} run(s) have tokens but no cost yet (their session has no cost record, for example "
-                   "one still open): their cost cells are low or blank.\n")
+        out.append(f"{unpriced} run(s) have no cost record yet (for example a session still open). In Total, ~ means "
+                   "part is estimated from what the same model cost per token in other sessions, + means a run is "
+                   "missing because its model has no known rate. Every other cost cell holds recorded cost only.\n")
     out.append("## 2. Per skill and command\n")
     out.append(table(["Skill / command", "Phase", "Runs", "Cost", "Median $/run", "Median min", "Output tokens",
                       "User turns/run", "Tool errors", "Cache hit", "Re-runs (feature×n)"],

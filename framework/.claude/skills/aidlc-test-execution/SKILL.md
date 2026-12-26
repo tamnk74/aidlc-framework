@@ -58,6 +58,15 @@ environment: the project config names the commands and URLs (`python3 .claude/sk
    severity, fixes waiting for retest. Optionally dispatch the `aidlc-qa-independent-agent` sub-agent to
    check that the e2e scenarios assert each AC's "Then" and not just that the page loaded.
 
+### On a shared machine
+
+Several test stacks on one machine slow each other down, and a slow stack fails timing checks for the wrong
+reason. Before a run, look at the load and free memory, and write them in the results' note when they are
+a problem. In a script, wait for the precondition with a long limit, and measure time only from when it holds.
+Take times from the service or the database, not from the host clock: containers and hosts drift apart.
+After a restart of an in-memory broker or emulator, check that its topics and subscriptions are back before
+you blame the feature. Stop your own stack when you are done, and never someone else's.
+
 When the plan's exit criteria look met, move to aidlc-release-readiness.
 
 ## Rules

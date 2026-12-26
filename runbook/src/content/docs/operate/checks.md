@@ -23,8 +23,11 @@ Tests should never touch real production systems or a person's own state files.
 
 | Command | Answers |
 |---|---|
-| `python3 $S/aidlc_status.py [--root 003]` | Where is each feature, and what is next? |
+| `python3 $S/aidlc_status.py [--root 003] [--worktrees]` | Where is each feature, and what is next? `--worktrees` adds the features in your other git worktrees |
 | `python3 $S/aidlc_gate.py G2 --root 003` | Is this gate ready to present? |
+| `python3 $S/aidlc_gate.py all --root 003` | Which gates up to G4 are still open, and what needs attention in each? |
+| `python3 $S/aidlc_gate.py merge [--base origin/main] [--strict]` | What do the features this branch touches still lack? It informs; `--strict` exits 1 |
+| `python3 $S/aidlc_config.py next` | Which feature, ADR and port numbers are free in every worktree and branch? Run `git fetch` first |
 | `python3 $S/aidlc_trace.py --root 003 [--gaps-only] [--id US-004.2]` | Is every criterion and NFR covered end to end? What cites one ID? |
 | `python3 $S/aidlc_doctor.py [--scope framework\|specs\|all]` | Are the framework files and the specs consistent? |
 | `python3 $S/aidlc_metrics.py` | How did the cycles go, in numbers? |

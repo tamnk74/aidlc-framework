@@ -3,13 +3,14 @@
 
 Usage: aidlc_status.py [--root aidlc/specs/NNN-slug] [--format md|json]
        aidlc_status.py [--root aidlc/specs]      # overview: one line per feature folder
+       aidlc_status.py --worktrees               # the same for every git worktree, with the decisions waiting for a person
 
 Phases follow the framework (references/framework.md): 1 Analyze, 2 Ideate, 3 Develop, 4 Launch,
 5 Curate. Gates G1-G5 are read from the feature's gates.md. ADRs are read from the feature's
 construction/adr/ if it has one, otherwise from the shared system/adr/ next to the feature folders.
 Script results are evidence, not approval.
 """
-import argparse, glob, json, os, re, subprocess, sys
+import argparse, concurrent.futures, glob, json, os, re, subprocess, sys
 
 import aidlc_develop
 import aidlc_config  # project config: aidlc/config.toml (same folder)
@@ -21,26 +22,55 @@ FEATURE_DIR = re.compile(r"^\d{3}-")
 adr_dir = aidlc_config.adr_dir
 
 
-def overview(root, fmt):
-    """One line per NNN-slug feature folder: furthest approved gate and next step."""
+def every_worktree(cfg):
+    """One folder per feature across all worktrees. The branch named after the feature has its newest state;
+    otherwise the copy in this checkout counts, then any other."""
+    here = cfg["_repo_root"]
+    trees = S.worktrees(here)
+    found = {}
+    for tree in [here, *trees]:
+        for F in S.feature_folders(os.path.join(tree, cfg["specs"]["root"])):
+            name = os.path.basename(F)
+            own = re.search(rf"(?<!\d){name[:3]}-", trees.get(tree, "")) is not None
+            if name not in found or (own and not found[name][1]):
+                found[name] = (F, own, tree)
+    return [(F, os.path.basename(tree)) for _, (F, _, tree) in sorted(found.items())]
+
+
+def overview(folders, fmt, title):
+    """One line per NNN-slug feature folder: furthest approved gate and next step.
+    `folders` is [(feature folder, worktree name or "")]."""
     rows = []
-    for name in sorted(d for d in os.listdir(root) if FEATURE_DIR.match(d) and os.path.isdir(os.path.join(root, d))):
-        out = subprocess.run([sys.executable, os.path.abspath(__file__), "--root", os.path.join(root, name),
-                              "--format", "json"], capture_output=True, text=True).stdout
+    scan = lambda f: subprocess.run([sys.executable, os.path.abspath(__file__), "--root", f[0], "--format", "json"],
+                                    capture_output=True, text=True).stdout
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:  # a few at a time: other work shares the machine
+        scans = list(pool.map(scan, folders))
+    for (folder, tree), out in zip(folders, scans):
+        name = os.path.basename(folder)
         data = json.loads(out or "{}")
         gates_done = [s["step"].split()[0] for s in data.get("steps", [])
                       if s["phase"] == "Gate" and s["state"] == "validated"]
         nxt = data.get("next")
-        rows.append({"feature": name, "last_gate": gates_done[-1] if gates_done else "none",
+        rows.append({"feature": name, "worktree": tree, "built_early": data.get("built_early", ""), "last_gate": gates_done[-1] if gates_done else "none",
                      "next": f"{nxt['phase']} / {nxt['step']} ({nxt['state']})" if nxt else "done",
                      "stale": data.get("stale", [])})
     if fmt == "json":
         print(json.dumps({"features": rows}, indent=2))
         return
-    print(f"# AI-DLC features ({root})\n\n| Feature | Furthest gate approved | Next step | Stale |\n|---|---|---|---|")
+    trees = any(r["worktree"] for r in rows)
+    print(f"# AI-DLC features ({title})\n\n| Feature |" + (" Worktree |" if trees else "")
+          + " Furthest gate approved | Next step | Stale |\n|---|---|---|---|" + ("---|" if trees else ""))
     for r in rows:
-        print(f"| {r['feature']} | {r['last_gate']} | {r['next']} | {'; '.join(r['stale'])} |")
-    print(f"\nDetail: aidlc_status.py --root {os.path.join(root, '<feature>')}")
+        print(f"| {r['feature']} |" + (f" {r['worktree']} |" if trees else "")
+              + f" {r['last_gate']} | {r['next']} | {'; '.join(r['stale'])} |")
+    early = [r for r in rows if r["built_early"]]
+    if early:
+        print("\nBuilt before Spec Freeze (R1): " + "; ".join(f"{r['feature'][:3]} ({r['built_early']})" for r in early) + ".")
+    waiting = [r["feature"][:3] for r in rows if r["next"].startswith("Gate /")]
+    if waiting:
+        print(f"\nWaiting for a person's decision: {', '.join(waiting)}. One pack for all open gates of a feature, "
+              "run in its worktree: aidlc_gate.py all --root NNN")
+    print("\nDetail: aidlc_status.py --root <NNN or feature folder>")
 
 APPROVERS = {
     "G1": "Product Owner",
@@ -91,7 +121,7 @@ def table_rows(text, first_col_re):
 def tasks_progress(p):
     if not exists(p):
         return None
-    rows = [r for r in table_rows(read(p), r"^T-\w+") if "depends" in r or "est" in r]
+    rows = [r for r in table_rows(read(p), r"^T-\w+") if "depends" in r or "depends on" in r or "est" in r]
     H = {"S": 4, "M": 8, "L": 16, "XL": 32}
 
     def hrs(e):
@@ -105,7 +135,8 @@ def tasks_progress(p):
     return {"tasks": len(rows), "done": sum(1 for r in rows if st(r) == "done"),
             "blocked": sum(1 for r in rows if st(r) == "blocked"),
             "started": sum(1 for r in rows if st(r) in ("in-progress", "done")),
-            "done_hours": done, "total_hours": tot, "pct": round(100 * done / tot) if tot else 0}
+            "done_hours": done, "total_hours": tot, "pct": round(100 * done / tot) if tot else
+            round(100 * sum(st(r) == "done" for r in rows) / max(len(rows), 1))}  # no estimates: count tasks
 
 
 def gates(path):
@@ -152,16 +183,20 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=aidlc_config.specs_root(),
                     help="specs.root from aidlc/config.toml (overview) or one feature folder")
+    ap.add_argument("--worktrees", action="store_true", help="overview of the features in every git worktree")
     ap.add_argument("--format", default="md", choices=["md", "json"])
     a = ap.parse_args()
-    R = a.root
+    if a.worktrees:
+        overview(every_worktree(aidlc_config.load()), a.format, "every worktree")
+        return
+    R = a.root if os.path.isdir(a.root) else (S.resolve_feature(a.root, aidlc_config.specs_root()) or a.root)
     if not os.path.isdir(R):
         msg = f"No {R} folder found. Start Phase 1 Analyze with aidlc-requirements-analysis: describe the business intent."
         print(json.dumps({"steps": [], "next": None, "message": msg}) if a.format == "json" else msg)
         return
     if not exists(os.path.join(R, "gates.md")) and not exists(os.path.join(R, "inception")) and \
             any(FEATURE_DIR.match(d) for d in os.listdir(R)):
-        overview(R, a.format)
+        overview([(F, "") for F in S.feature_folders(R)], a.format, R)
         return
     J = lambda *p: os.path.join(R, *p)
     steps = []
@@ -308,7 +343,8 @@ def main():
     step(P, "Design review of the build", doc_state(J("qa", "design-review.md")), "", "aidlc-design-traceability (verify)",
          "Designer", "Design lead", not has_ui)
     m = re.search(r"Recommendation:\s*(GO(?: with accepted risks)?|NO-GO)", rr)
-    step(P, "Release readiness", "missing" if not m else ("draft" if m.group(1).startswith("NO") else "validated"),
+    # A GO is QA's recommendation; the report is validated when its Status line says so, like any document (R4)
+    step(P, "Release readiness", "missing" if not m else ("draft" if m.group(1).startswith("NO") else doc_state(J("qa", "release-readiness.md"))),
          m.group(1) if m else "", "aidlc-release-readiness", "QA", "PO + QA lead")
     gate("G4")
     step(P, "Observability and SLOs", doc_state(J("operations", "observability.md")), "", "aidlc-observability-slo",
@@ -350,8 +386,18 @@ def main():
     nxt = next((s for s in steps if not s["optional"] and s["state"] != "validated"
                 and not (s["state"] == "draft" and s.get("covered_by") in approved)), None)
 
+    # Drafts become Validated through their gate (R4). Once nothing required is missing before it, the next step
+    # is the gate, not another run of the skill that wrote the draft.
+    if nxt and nxt["state"] == "draft" and nxt.get("covered_by") in ("G1", "G2", "G4") \
+            and "NO-GO" not in nxt["detail"]:
+        at = next(i for i, s in enumerate(steps) if s["step"].startswith(nxt["covered_by"]))
+        if not any(s["state"] == "missing" and not s["optional"] for s in steps[:at] if s["phase"] != "Gate") \
+                and not (nxt["covered_by"] == "G4" and nxt["step"].startswith("Test execution")):
+            nxt = steps[at]
+    early = S.built_before_freeze(R)
+
     if a.format == "json":
-        print(json.dumps({"steps": steps, "stale": stale, "task_drift": drift, "next": nxt}, indent=2))
+        print(json.dumps({"steps": steps, "stale": stale, "task_drift": drift, "built_early": early, "next": nxt}, indent=2))
         return
     print(f"# AI-DLC status ({R})\n\n| Phase | Step | State | Detail | Skill | Role | Approves |\n|---|---|---|---|---|---|---|")
     for s in steps:
@@ -366,6 +412,9 @@ def main():
     if drift:
         print(f"\nTask status may have drifted: {'; '.join(drift)} still todo, but a commit on {branch} names it. "
               "The Developer confirms and sets the status (tasks_tool.py status).")
+    if early:
+        print(f"\nBuilt before Spec Freeze (R1): {early}. Tasks are done, so the approver decides on a spec that is already "
+              "code: say so when you present the gate, and note it in the gate row.")
     if stale:
         print("\nPossibly stale: " + "; ".join(stale) + ". Re-run the downstream skill or its check.")
     print()

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **New: see every decision that waits for a person.** `aidlc_gate.py all --root NNN` puts a feature's open gates up to G4 on one page, with only what needs attention; a fast-lane page counts as one decision. `aidlc_status.py --worktrees` lists the features of every git worktree. A finished draft now points to its gate, not back to the skill that wrote it.
+- **New: `aidlc_gate.py merge` lists what a branch still lacks**: gates, test results, readiness report, design review. The CI workflow prints it on each pull request; it informs and does not block (`--strict` does). New installs get the step; add it to an existing `aidlc.yml` by hand.
+- **New: features built before Spec Freeze are reported (R1)** by the status, the gate packs, the metrics and the audit.
+- **Changed: "do it all" in plain words is a run.** "Act as every role until it's done" follows `/aidlc-run` and stops at G1 and G2, and each step loads its skill.
+- **Fixed: a test proves only its own feature.** Criterion IDs repeat across features, so a test of another feature could count as proof. Name the feature in the test (`003/US-001.2`); a test that names none still counts, with a warning.
+- **Fixed: feature and ADR numbers are free in every worktree and branch**, not only in this checkout. `aidlc_config.py next` prints them, with a free service port.
+- **Fixed: the audit** counts a forked session once, reads the sessions and specs of every worktree, lists spec work done without a skill, and estimates the cost of sessions that have no cost record yet.
+- **Fixed: gate evidence.** G2 lists only the proposed ADRs the feature cites, G3 reads every folder in `--tests`, and G4 warns when results come from another build. A readiness report shows as validated only when its `Status:` says so.
+- **Changed: `tc_check.py`, `tasks_check.py` and `design_trace.py` take `--root NNN`**, like the other checkers.
 - **New: install without a clone.** `install.py` works on its own: it downloads the package from GitHub (with `gh`, a token, or no sign-in for a public repository), runs that version's installer and cleans up. `--ref` chooses a branch, tag or commit; `status` says where the installed version came from. It now stops before writing anything when Python is older than 3.11.
 - **New: the fast lane.** `/aidlc-fast` takes one small, Tier 1-2 change from intent to G3 on a single page, `change.md`: one approval covers G1 and G2, then tests, code and pre-review run without a stop. The approval carries the page's fingerprint, so an edit voids it, and G3 fails when the diff leaves the page or touches Tier 3. It replaces the old small-change lane, which skipped G2 and then failed G3 for the lack of it. A one-story change on Tier 3 files is a feature.
 - **Fixed: tests are found in more stacks by default.** `[develop.levels]` now knows the usual Python, Go, Rust, JVM and JavaScript test files, so `test_first.py` works there without configuration.
