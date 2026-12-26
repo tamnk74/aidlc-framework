@@ -526,6 +526,7 @@ def cmd_upgrade(a):
     old = load_manifest(target)
     if not old:
         sys.exit(f"{target} has no {MANIFEST}: run `install` first")
+    was = old.get("version")                     # `old` takes the new version below, before the summary is printed
     profile = a.profile or old["profile"]
     files = payload(profile)
     # Version 0.1.0 also recorded the bytecode of a clone whose scripts had been run. It is nobody's file: Python rewrites it.
@@ -593,7 +594,7 @@ def cmd_upgrade(a):
     elif "guard" not in old or a.restore:
         guard_note = "would add the guard hook to .claude/settings.json"
     tag = "would be" if a.dry_run else "were"
-    print(f"AI-DLC framework {old.get('version')} -> {version()} ({profile}): {len(updated)} file(s) {tag} updated, "
+    print(f"AI-DLC framework {was} -> {version()} ({profile}): {len(updated)} file(s) {tag} updated, "
           f"{same} unchanged, {len(removed)} removed, {len(kept)} kept")
     for rel, why in updated[:15]:
         print(f"  {why:8} {rel}")
