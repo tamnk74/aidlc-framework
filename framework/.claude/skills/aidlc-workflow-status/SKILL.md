@@ -36,7 +36,24 @@ the artifact layout, the IDs, the roles and rules R1-R12 that every other skill 
    role you are acting as. Switch persona when the step changes owner.
 5. **Run the skill** only after the user agrees to the next step. For "continue", restate the
    position in two lines and proceed with the recommended skill once they say go. To go all the way to the
-   next gate with one round of questions at a time, the user types `/aidlc-run <NNN>` (framework section 3, Runs).
+   next gate with one round of questions at a time, the user types `/aidlc-run <NNN>` (framework section 3, Runs). Load the
+   skill with the Skill tool even when you know the step: its questions, templates and checks live there,
+   and a step done from memory is a step where some of them are skipped.
+
+## "Do it all" requests
+
+"Act as every role", "build it until it's done", typed in plain words, is a run (framework section 3, Runs).
+The user wants fewer interruptions, not fewer decisions.
+
+1. Say in one or two lines that you will stop at G1 and G2, before any code (R1), and why.
+2. Follow the steps of `.claude/commands/aidlc-run.md` with `aidlc_run.py plan`, as if they had typed `/aidlc-run`.
+   A one-story, low-risk change takes the fast lane instead: one page, one approval.
+3. If they tell you to build ahead of the approval, "Don't skip gates" below applies. That is a choice about
+   order, not an approval: write no gate row, and say in the final report that the build rests on a draft spec.
+4. After G2 every phase still runs its skill. Test execution, the design review and release readiness are the
+   ones that get lost when a build runs long: `aidlc_gate.py merge` lists what is missing.
+5. Gates still open at the end go on one page: `aidlc_gate.py all --root NNN`. One message may decide several
+   gates, but it has to name them; "looks good" is not four approvals. Ask.
 
 ## Gates
 
@@ -46,7 +63,8 @@ At the end of a phase, prepare the gate:
    ```bash
    python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_gate.py G2 --root aidlc/specs/NNN-slug --scope "UOW-1"
    ```
-   `--base <ref>` and `--tests <folder>` for G3; `--allow-open-tasks` for G4 and G5 when one unit ships
+   `all` instead of a gate name prints every gate still open up to G4 on one page, showing only what needs
+   attention. `--base <ref>` and `--tests <folder>` for G3; `--allow-open-tasks` for G4 and G5 when one unit ships
    while others are still open. Rows marked MANUAL are yours to do and attach.
 2. Present it: what is being approved, the evidence (each check with PASS, WARN or FAIL), open
    questions, conditions still open from earlier gates, accepted risks, and who must approve. Do not
@@ -72,7 +90,7 @@ for the PO's (and for contracts the Architect's) decision, then re-runs the down
 
 ## Starting from nothing
 
-For a new feature: run `aidlc_config.py new-feature <slug> --title "..."` (next free number, folders, gate log, row in the specs README), then ask for the business intent in a sentence or two and route to
+For a new feature: run `aidlc_config.py new-feature <slug> --title "..."` (next number free in every worktree and branch, folders, gate log, row in the specs README), then ask for the business intent in a sentence or two and route to
 aidlc-requirements-analysis (Analyst persona). With existing code or documents, offer to use them as
 inputs: architecture notes feed aidlc-architecture-design, a backlog feeds aidlc-task-breakdown, and
 for a brownfield repo read the README and `CLAUDE.md` first.
@@ -83,6 +101,8 @@ for a brownfield repo read the README and `CLAUDE.md` first.
 |---|---|
 | Is every criterion covered from requirement to test result? | `aidlc_trace.py --root NNN` (`--gaps-only`, `--tests <folders>`) |
 | What breaks if this ID changes? | `aidlc_trace.py --root NNN --id US-004.2` |
+| Where is every feature, also in other git worktrees, and which decisions wait for a person? | `aidlc_status.py --worktrees` |
+| What does this branch lack before it merges? | `aidlc_gate.py merge` (`--base <ref>`, `--strict` to exit 1) |
 | How are the cycles doing in numbers? | `aidlc_metrics.py` |
 | Are the framework and the specs consistent? | `aidlc_doctor.py` (run it before a gate and after editing a skill) |
 

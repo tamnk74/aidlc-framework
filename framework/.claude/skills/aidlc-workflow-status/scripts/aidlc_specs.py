@@ -313,9 +313,11 @@ def tasks(feature):
     """[{id, title, unit, stories, nfrs, depends, est, status, refs}]"""
     out = []
     for r in table_rows(read(os.path.join(feature, "construction", "tasks.md")), r"^T-\d+$"):
-        if "est" not in r and "depends" not in r:
+        r.setdefault("depends", r.get("depends on"))  # the small-change lane's shorter table
+        if "est" not in r and r["depends"] is None:
             continue
-        out.append({"id": r.get("id", ""), "title": r.get("title", ""), "unit": r.get("unit", ""),
+        r["depends"] = r["depends"] or ""
+        out.append({"id": r.get("id", ""), "title": r.get("title") or r.get("task", ""), "unit": r.get("unit", ""),
                     "stories": ids("us", r.get("stories", "")), "nfrs": ids("nfr", r.get("nfrs", "")),
                     "depends": ids("task", r.get("depends", "")), "est": r.get("est", ""),
                     "status": r.get("status", "todo").lower().replace(" ", "-") or "todo",
@@ -371,6 +373,39 @@ def gates(feature, gate_log="gates.md"):
     return rows
 
 
+def built_before_freeze(feature, gate_log="gates.md"):
+    """Why this feature counts as built before Spec Freeze (R1), or "" when it was not. Built means a task is done.
+    Files hold dates, not times: on the same day only the gate row's own note can say the build came first."""
+    if not any(t["status"] == "done" for t in tasks(feature)):
+        return ""
+    g2 = [r for r in gates(feature, gate_log) if r["gate"] == "G2" and r["decision"].startswith("approved")]
+    if not g2:
+        return "no G2 approval"
+    runs = sorted(r["date"].strip()[:10] for r in results(feature).values() if (r.get("date") or "").strip())
+    if runs and runs[0] < g2[0].get("date", ""):
+        return f"G2 on {g2[0]['date']}, first test result on {runs[0]}"
+    first = next((r for r in gates(feature, gate_log) if r["decision"].startswith("approved")), {})
+    if re.search(r"(?i)after the (build|merge)", first.get("notes", "") + " " + g2[0].get("notes", "")):
+        return "the gate log says G2 came after the build"
+    return ""
+
+
+def worktrees(root):
+    """{folder: branch} for every git worktree of the repository, the main one first ({root: ""} without git)."""
+    try:
+        text = subprocess.run(["git", "-C", root, "worktree", "list", "--porcelain"], capture_output=True, text=True,
+                              timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        text = ""
+    out = {}
+    for block in text.split("\n\n"):
+        path = re.search(r"(?m)^worktree (.+)$", block)
+        branch = re.search(r"(?m)^branch refs/heads/(.+)$", block)
+        if path and os.path.isdir(path.group(1)):
+            out[path.group(1)] = branch.group(1) if branch else ""
+    return out or {root: ""}
+
+
 def change_requests(feature):
     """[{cr, date, change, driver, affects, status, approved by, notes}]"""
     return table_rows(read(os.path.join(feature, "inception", "change-requests.md")), r"^CR-\d+$")
@@ -381,19 +416,57 @@ def threats(feature):
     return table_rows(read(os.path.join(feature, "construction", "threat-model.md")), r"^TM-\d+$")
 
 
-def code_tests(dirs, exts=(".ts", ".tsx", ".js", ".mjs", ".py", ".sh", ".go", ".java", ".kt", ".rb", ".feature")):
-    """{AC id: [files]} for AC ids found in test-like files under the given folders."""
-    out = {}
+TEST_EXTS = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".py", ".sh", ".go", ".java", ".kt", ".rb", ".cs", ".php", ".rs",
+             ".swift", ".feature")
+SKIP_DIRS = ("node_modules", "dist", ".next", ".git", "coverage", "__pycache__")
+# `025/US-001.2` names a feature for its own line; `(025)`, `feature 025` and `025 US-` also for the lines below.
+OWN_LINE = re.compile(r"(?<![\w.-])(\d{3})/(?=[A-Z]+-?\d)")
+SCOPE = re.compile(r"\((\d{3})[),]|\b[Ff]eature (\d{3})\b|(?<![\w.-])(\d{3}) (?=US-)")
+AC_ID = re.compile(r"US[-_ ]?(\d{1,3})[._](\d+)")
+
+
+def test_refs(text, features):
+    """[(line, AC id, feature numbers or None)]. IDs repeat across features, so an ID alone proves nothing."""
+    out, scope = [], None
+    for i, line in enumerate(text.splitlines(), 1):
+        above = {n for m in SCOPE.findall(line) for n in m if n in features}
+        scope = above or scope
+        owners = above | {n for n in OWN_LINE.findall(line) if n in features} or scope
+        out += [(i, f"US-{int(a):03d}.{int(b)}", owners) for a, b in AC_ID.findall(line)]
+    return out
+
+
+def code_tests(dirs, feature=None, exts=TEST_EXTS, weak=None):
+    """{AC id: [file:line]} for the IDs in test-like files under `dirs`.
+
+    With `feature`, IDs that belong to another feature are left out. Pass a set as `weak` to collect the
+    criteria whose only proof names no feature.
+    """
+    mine = os.path.basename(os.path.normpath(feature))[:3] if feature else None
+    known = {os.path.basename(f)[:3] for f in feature_folders(os.path.dirname(os.path.normpath(feature)))} if feature else set()
+    named, unnamed = {}, {}
     for d in dirs:
         for base, sub, files in os.walk(d):
-            sub[:] = [s for s in sub if s not in ("node_modules", "dist", ".next", ".git", "coverage")]
-            for f in files:
-                if not f.endswith(exts) or not re.search(r"(test|spec|smoke|e2e)", os.path.join(base, f), re.I):
+            sub[:] = [s for s in sub if s not in SKIP_DIRS]
+            for f in sorted(files):
+                path = os.path.join(base, f)
+                if not f.endswith(exts) or not re.search(r"(test|spec|smoke|e2e)", path, re.I):
                     continue
-                t = read(os.path.join(base, f)).replace("_", ".")
-                for ac in set(re.findall(r"US[-.](\d+)\.(\d+)", t)):
-                    out.setdefault(f"US-{ac[0]}.{ac[1]}", []).append(os.path.join(base, f))
-    return out
+                for line, ac, owners in test_refs(read(path), known):
+                    if owners is None:
+                        unnamed.setdefault(ac, []).append(f"{path}:{line}")
+                    elif mine in owners:
+                        named.setdefault(ac, []).append(f"{path}:{line}")
+    if weak is not None:
+        weak.update(set(unnamed) - set(named))
+    return {ac: named.get(ac) or unnamed[ac] for ac in {*named, *unnamed}}
+
+
+def need_folders(parser, dirs):
+    """A mistyped tests folder must not look like "no tests"."""
+    gone = [d for d in dirs if not os.path.isdir(d)]
+    if gone:
+        parser.error(f"no such tests folder: {', '.join(gone)} (separate folders with spaces, relative to {os.getcwd()})")
 
 
 def feature_folders(specs_root):
@@ -412,3 +485,22 @@ def resolve_feature(arg, specs_root):
         if arg and (name == arg or name.startswith(arg.rstrip("-") + "-")):
             return f
     return None
+
+
+def root_defaults(parser, args, paths):
+    """Let a checker take `--root 003`: fill each path that was not given from the feature folder.
+
+    paths: {argument name: (path inside the feature, required)}. An optional file that does not exist stays unset.
+    """
+    if args.root:
+        import aidlc_config
+        feature = resolve_feature(args.root, aidlc_config.specs_root())
+        if not feature:
+            parser.error(f"no feature folder matches '{args.root}'")
+        for name, (rel, required) in paths.items():
+            path = os.path.join(feature, rel)
+            if not getattr(args, name) and (required or os.path.exists(path)):
+                setattr(args, name, path)
+    missing = [n for n, (_, required) in paths.items() if required and not getattr(args, n)]
+    if missing:
+        parser.error(f"give --root NNN, or: {', '.join(missing)}")

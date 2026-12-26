@@ -2,6 +2,7 @@
 """Check AI-DLC test cases against acceptance criteria and NFRs, and export a CSV.
 
 Usage:
+  tc_check.py --root NNN [--csv aidlc/specs/NNN-slug/qa/test-cases.csv]
   tc_check.py aidlc/specs/NNN-slug/qa/test-cases.md --stories aidlc/specs/NNN-slug/inception/user-stories.md \
       [--requirements aidlc/specs/NNN-slug/inception/requirements.md] [--csv aidlc/specs/NNN-slug/qa/test-cases.csv]
 
@@ -12,7 +13,10 @@ FAIL: duplicate TC IDs, unknown AC/NFR IDs, a TC that covers nothing, a TC with 
 WARN: Should/Could AC with no test case, Must story with no negative or boundary case, NFR with no case.
 Exit 1 on any FAIL.
 """
-import argparse, csv, re, sys
+import argparse, csv, os, re, sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "aidlc-workflow-status", "scripts"))
+import aidlc_specs  # shared readers
 
 
 def stories(path):
@@ -52,11 +56,14 @@ def test_cases(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cases")
-    ap.add_argument("--stories", required=True)
+    ap.add_argument("cases", nargs="?")
+    ap.add_argument("--root", help="feature folder, number (003) or name; fills in the paths below")
+    ap.add_argument("--stories")
     ap.add_argument("--requirements")
     ap.add_argument("--csv")
     a = ap.parse_args()
+    aidlc_specs.root_defaults(ap, a, {"cases": ("qa/test-cases.md", True), "stories": ("inception/user-stories.md", True),
+                                      "requirements": ("inception/requirements.md", False)})
 
     S = stories(a.stories)
     ac_story = {ac: sid for sid, s in S.items() for ac in s["acs"]}

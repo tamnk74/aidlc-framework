@@ -14,12 +14,10 @@ designer's judgment backed by evidence.
 
 1. **Run the check.**
    ```bash
-   python3 .claude/skills/aidlc-design-traceability/scripts/design_trace.py \
-     --stories aidlc/specs/NNN-slug/inception/user-stories.md --design aidlc/specs/NNN-slug/design \
-     --units aidlc/specs/NNN-slug/inception/units-of-work.md --unit UOW-1 \
+   python3 .claude/skills/aidlc-design-traceability/scripts/design_trace.py --root NNN --unit UOW-1 \
      --out aidlc/specs/NNN-slug/design/traceability.md
    ```
-   Drop `--units/--unit` to check every unit; add `--all-priorities` to include Should and Could
+   Drop `--unit` to check every unit; add `--all-priorities` to include Should and Could
    stories. It reads the screen specs, the `data-screen` and `data-ac` attributes in the HTML, and
    stories marked "no screen" or "no UI" in `flows.md` or the brief. It writes a matrix
    (AC → screen spec → HTML) ending with `Result: PASS` or `Result: FAIL`.

@@ -21,8 +21,7 @@ Inception said what to build, design and architecture said how it should look an
 6. **Write** `aidlc/specs/NNN-slug/construction/tasks.md` with the table format in `references/task-checklist.md`, a Mermaid dependency graph, and the bolt plan.
 7. **Check**:
    ```bash
-   python3 .claude/skills/aidlc-task-breakdown/scripts/tasks_check.py aidlc/specs/NNN-slug/construction/tasks.md \
-     --stories aidlc/specs/NNN-slug/inception/user-stories.md --requirements aidlc/specs/NNN-slug/inception/requirements.md \
+   python3 .claude/skills/aidlc-task-breakdown/scripts/tasks_check.py --root NNN \
      --csv aidlc/specs/NNN-slug/construction/tasks.csv
    ```
    It validates IDs and dependencies, detects cycles, checks that every story and NFR is covered by tasks, flags oversized tasks, computes the critical path and bolt waves, and exports a CSV for importing into a tracker. Fix errors and re-run.

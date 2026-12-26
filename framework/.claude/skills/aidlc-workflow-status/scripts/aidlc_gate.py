@@ -4,6 +4,8 @@
 Usage:
   aidlc_gate.py G2 --root aidlc/specs/NNN-slug [--scope "UOW-1"] [--base main] [--tests e2e services/orders]
                    [--allow-open-tasks] [--format md|json]
+  aidlc_gate.py merge [--base origin/main] [--strict]   # what the features this branch touches still lack
+  aidlc_gate.py all --root NNN        # every gate still open up to G4, in one page: only what needs attention
 
 G1 Requirements Signoff, G2 Spec Freeze, G3 Code Review, G4 Release Readiness, G5 Deployment Approval
 (framework section 3). The pack lists each check as PASS, WARN or FAIL, then the open questions, the
@@ -123,7 +125,11 @@ def g2(p, F, a):
     adr = aidlc_config.adr_dir(F)
     proposed = [f[:4] for f in sorted(os.listdir(adr)) if f[:4].isdigit()
                 and re.search(r"(?mi)^Status:\s*proposed", S.read(os.path.join(adr, f)))] if os.path.isdir(adr) else []
-    p.ok("No ADR still proposed", not proposed, "proposed: " + ", ".join("ADR-" + n for n in proposed) if proposed else "", warn=True)
+    # The ADR log is shared: this gate accepts the ones this feature cites, not another feature's.
+    cited = {i[4:] for f in glob.glob(J("**", "*.md"), recursive=True) for i in S.ids("adr", S.read(f))}
+    mine = [n for n in proposed if n in cited]
+    p.ok("No ADR of this feature still proposed", not mine,
+         "proposed: " + ", ".join("ADR-" + n for n in mine) if mine else "", warn=True)
     un = S.units(F)
     missing = [u for u in un if not os.path.isfile(J("construction", u, "domain-model.md"))]
     p.ok("Every unit has a design", not missing, f"no domain model for {', '.join(missing)}" if missing else f"{len(un)} units",
@@ -213,10 +219,11 @@ def g3(p, F, a):
     if fast:
         pass                                          # test_first.py has matched each criterion to its tests
     elif a.tests:
+        # All folders together: a criterion is often proven in another component than the one that changed most
         p.run("Criteria have tests in code", "aidlc-tdd-acceptance", "ac_test_coverage.py",
-              ["--stories", os.path.join(F, "inception", "user-stories.md"), "--tests", a.tests[0]], warn=True)
+              ["--stories", os.path.join(F, "inception", "user-stories.md"), "--tests", *a.tests], warn=True)
     else:
-        p.add("Criteria have tests in code", "WARN", "pass --tests <folder> to run ac_test_coverage.py")
+        p.add("Criteria have tests in code", "WARN", "pass --tests with every folder that holds this change's tests")
     doing = [t["id"] for t in S.tasks(F) if t["status"] == "in-progress"]
     p.ok("The change names its task", bool(doing) or bool(a.scope) or fast, f"in progress: {', '.join(doing)}" if doing else
          "no task is in progress; say which task or defect this change serves (R12)", warn=True)
@@ -234,6 +241,27 @@ def g3(p, F, a):
 
 def launch_args(a):
     return ["--root", a._F] + (["--base", a.base] if a.base else [])
+
+
+NOT_CODE = re.compile(r"^(aidlc|docs|\.claude)/|\.md$")
+
+
+def results_match_code(F):
+    """(ok, detail): were the latest results taken from the code this checkout has? The build cell starts with a commit."""
+    rows = S.results(F).values()
+    if not rows:
+        return False, "no results"
+    build = max(rows, key=lambda r: r.get("date", "")).get("build", "")
+    m = re.search(r"\b[0-9a-f]{7,40}\b", build)
+    if not m:
+        return False, f"the build '{build}' names no commit"
+    git = lambda *x: subprocess.run(["git", "-C", F, *x], capture_output=True, text=True)
+    if git("merge-base", "--is-ancestor", m.group(0), "HEAD").returncode:
+        return False, f"build {build} is not in this branch's history (rebased?): run the tests again"
+    if "uncommitted" in build:
+        return False, f"build {build}: tested before the commit; confirm the commit holds the same code"
+    since = [f for f in git("diff", "--name-only", "--no-relative", m.group(0), "HEAD").stdout.splitlines() if not NOT_CODE.search(f)]
+    return not since, f"{len(since)} code file(s) changed since build {build}" if since else f"build {build}"
 
 
 def g4(p, F, a):
@@ -256,6 +284,7 @@ def g4(p, F, a):
              warn=bool(dr))
     res_t, rr_t = (os.path.getmtime(x) if os.path.isfile(x) else 0 for x in (J("qa", "results.csv"), J("qa", "release-readiness.md")))
     p.ok("Readiness report is newer than the results", rr_t >= res_t - 1, "" if rr_t >= res_t - 1 else "results changed after the report", warn=True)
+    p.ok("Results are from this code", *results_match_code(F), warn=True)
     accepted = [d["id"] for d in S.defects(F) if d["status"] == "accepted"]
     if accepted:
         p.add("Accepted defects have a named owner", "MANUAL", ", ".join(accepted) + ": check each names who accepted it (R4)")
@@ -289,37 +318,182 @@ def g5(p, F, a):
          else "a person runs the deploy command after approval")
 
 
+def build(gate, F, a, rows):
+    """The finished evidence pack of one gate."""
+    a._repo = getattr(a, "_repo", None) or aidlc_config.load().get("_repo_root", ".")
+    fast = aidlc_develop.is_fast(F) and gate in ("G1", "G2")  # one page, one approval for both
+    p, prior = Pack(), None if fast else PRIOR.get(gate)
+    if prior:
+        got = approved(rows, prior)
+        p.ok(f"{prior} {NAMES[prior]} approved", bool(got),
+             f"{got[-1].get('date', '')} by {got[-1].get('approver', '?')}" if got else f"no approved {prior} row in the gate log")
+    (fast_page if fast else {"G1": g1, "G2": g2, "G3": g3, "G4": g4, "G5": g5}[gate])(p, F, a)
+    if gate in ("G1", "G2"):
+        early = S.built_before_freeze(F)
+        if early and not approved(rows, gate):
+            p.add("Decided before the build (R1)", "WARN", f"{early}: tasks are already done. Say so when presenting, and note it in the row")
+    return p
+
+
+ONE_PERSON = "one named person, for G1 and G2 together"
+
+
+def fast_rows(F):
+    """The two rows of a fast-lane page. They carry the page's fingerprint, so a later edit voids the approval."""
+    page = subprocess.run([sys.executable, os.path.join(SKILLS, "aidlc-fast-lane", "scripts", "change_check.py"), "--root", F],
+                          capture_output=True, text=True)
+    mark = (re.search(r"page [0-9a-f]{12}", page.stdout) or ["page ?"])[0]
+    return [f"| {g} | {datetime.date.today().isoformat()} | <approved / approved-with-conditions / rejected> | <name (role)> | "
+            f"fast lane, T-001 | change.md, {mark} | <conditions> |" for g in ("G1", "G2")]
+
+
+def approvers(gate, people):
+    return [k.replace("_", " ") + (f" ({people[k]})" if people.get(k) else "") for k in APPROVERS[gate]] or \
+           ["a developer who did not write the change"]
+
+
+def gate_row(gate, scope, notes="<conditions, accepted risks>"):
+    return (f"| {gate} | {datetime.date.today().isoformat()} | <approved / approved-with-conditions / rejected> | <name (role)> | "
+            f"{scope or '<scope>'} | <evidence from the table above> | {notes} |")
+
+
+def every_open_gate(F, a, rows, people):
+    """One page for a feature that reached the end with its gates still open. Each gate stays its own decision:
+    a person may approve the first and reject the second. G5 is left out: it needs a release and a build."""
+    name = os.path.basename(os.path.normpath(F))
+    todo = [g for g in ("G1", "G2", "G3", "G4") if not approved(rows, g)]
+    page = aidlc_develop.is_fast(F) and "G2" in todo  # the fast lane's page is approved once, for both gates
+    if page:
+        todo = [g for g in todo if g != "G1"]
+    print(f"# Open gates: {name}\n")
+    if not todo:
+        print("G1 to G4 are approved. Next: aidlc_gate.py G5")
+        return 0
+    early = S.built_before_freeze(F)
+    if early:
+        print(f"Built before Spec Freeze (R1): {early}. The spec is already code, so rejecting G1 or G2 means rework, not redrafting.\n")
+    bad = 0
+    for g in todo:
+        p = build(g, F, a, rows)
+        # An earlier gate on this same page is decided first: its missing row is not a second problem.
+        p.rows = [r for r in p.rows if not (PRIOR.get(g) in todo and r["check"].startswith(f"{PRIOR[g]} "))]
+        n = {k: sum(r["result"] == k for r in p.rows) for k in ("PASS", "WARN", "FAIL", "MANUAL")}
+        bad += n["FAIL"]
+        one = page and g == "G2"
+        print(f"## {'G1 and G2 Change page' if one else f'{g} {NAMES[g]}'}\n\nDecides: {ONE_PERSON if one else ', '.join(approvers(g, people))}. "
+              f"{n['PASS']} pass, {n['WARN']} warn, {n['FAIL']} fail, {n['MANUAL']} to check by hand.\n")
+        rest = [r for r in p.rows if r["result"] not in ("PASS", "N/A")]
+        if rest:
+            print("| Needs attention | Result | Detail |\n|---|---|---|")
+            print("\n".join(f"| {r['check']} | {r['result']} | {r['detail']} |" for r in rest) + "\n")
+        if g == "G1":
+            qs = S.open_questions(F)
+            print("Open questions: " + ("; ".join(" | ".join(v for v in q.values() if v) for q in qs) or "none") + ".\n")
+    print("## Rows for the gate log, once a named person has decided each one (R4)\n")
+    late = "after the build; <conditions, accepted risks>"
+    out = fast_rows(F) if page else []
+    out += [gate_row(g, a.scope, late if early and g in ("G1", "G2") else "<conditions, accepted risks>")
+            for g in todo if not (page and g == "G2")]
+    print("\n".join(out))
+    print("\n(Evidence only. One message may decide several gates, but it has to name them.)")
+    return 1 if bad else 0
+
+
+def changed_files(top, base):
+    """Files this branch changes against `base`, committed or not. None when git can't compare them."""
+    git = lambda *x: subprocess.run(["git", "-C", top, *x], capture_output=True, text=True)
+    diff = git("diff", "--name-only", f"{base}...HEAD")
+    if diff.returncode:
+        return None
+    # -uall: a new folder is listed file by file; the first three characters are the state
+    return sorted(set(diff.stdout.splitlines()) | {l[3:] for l in git("status", "--porcelain", "-uall").stdout.splitlines()})
+
+
+def before_merge(cfg, base, strict):
+    """What each feature this branch touches still lacks: gates and phase evidence. It informs; whether a missing
+    gate blocks a merge is for the people who approve gates, so it exits 1 only with --strict."""
+    files = changed_files(cfg["_repo_root"], base)
+    if files is None:
+        sys.exit(f"cannot compare with '{base}': fetch it first, or pass --base")
+    spec = cfg["specs"]["root"].rstrip("/") + "/"
+    names = sorted({m.group(1) for f in files if (m := re.match(re.escape(spec) + r"(\d{3}-[^/]+)/", f))})
+    code = [f for f in files if not NOT_CODE.search(f)]
+    print(f"# Before merging ({len(files)} changed files against {base})\n")
+    missing = 0
+    if code and not names:
+        missing += 1
+        print(f"{len(code)} code file(s) change, but no feature folder does. Which lane is this (framework section 9)? "
+              "A small change has one story and one task; a bug fix has a DEF.\n")
+    # A fast-lane page has no task list: code on its branch means it is being built
+    done = lambda name: bool(code and aidlc_develop.is_fast(os.path.join(aidlc_config.specs_root(cfg), name))) or \
+        any(t["status"] == "done" for t in S.tasks(os.path.join(aidlc_config.specs_root(cfg), name)))
+    on_pr = aidlc_develop.review_source(cfg["_repo_root"], base, cfg) == "pull_request"
+    if code and names and not any(done(n) for n in names):
+        missing += 1
+        print(f"{len(code)} code file(s) change, but no task of {', '.join(n[:3] for n in names)} is done. Set the status in "
+              "construction/tasks.md: the checks below only judge finished work.\n")
+    for name in names:
+        F = os.path.join(aidlc_config.specs_root(cfg), name)
+        if not os.path.isdir(F):
+            continue
+        rows, lacks = S.gates(F, cfg["specs"]["gate_log"]), []
+        fast = aidlc_develop.is_fast(F)
+        built = done(name)
+        if built:
+            lacks += [f"{g} {NAMES[g]} is not approved" for g in (("G1", "G2") if on_pr else ("G1", "G2", "G3")) if not approved(rows, g)]
+        if built and not fast:  # the fast lane keeps its criteria and tests on its page; change_check.py judges them at G3
+            cases, res = S.test_cases(F), S.results(F)
+            not_run = [t["id"] for t in cases if t["id"] not in res]
+            if not cases:
+                lacks.append("no test cases (qa/test-cases.md)")
+            elif not_run:
+                lacks.append(f"{len(not_run)} of {len(cases)} test cases have no result (qa/results.csv)")
+            if not os.path.isfile(os.path.join(F, "qa", "release-readiness.md")):
+                lacks.append("no release readiness report")
+            if os.path.isdir(os.path.join(F, "design", "html")) and not os.path.isfile(os.path.join(F, "qa", "design-review.md")):
+                lacks.append("no design review of the build (qa/design-review.md)")
+        missing += len(lacks)
+        state = "no task done yet" if not built else ("complete" if not lacks else "built")
+        print(f"- **{name}**: {state}" + "".join(f"\n  - {x}" for x in lacks))
+    if not names and not code:
+        print("No feature and no code changes.")
+    if on_pr and names:
+        print("\nG3 is read from the approval on the pull request (pr_review_check.py), so no G3 row is asked for here.")
+    print("\n(Evidence only. A person decides whether to merge.)")
+    return 1 if strict and missing else 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("gate", choices=list(NAMES))
-    ap.add_argument("--root", required=True, help="feature folder, number (003) or name")
+    ap.add_argument("gate", choices=[*NAMES, "all", "merge"])
+    ap.add_argument("--root", help="feature folder, number (003) or name")
     ap.add_argument("--scope", default="", help="what is being approved, e.g. 'UOW-1' or 'T-012, PR #42'")
-    ap.add_argument("--base", help="G3: git ref the change is compared with; G4/G5: the release base (default: last v* tag, else the default branch)")
+    ap.add_argument("--base", help="G3 and merge: git ref the change is compared with; G4/G5: the release base (default: last v* tag, else the default branch)")
+    ap.add_argument("--strict", action="store_true", help="merge: exit 1 when something is missing")
     ap.add_argument("--tests", nargs="*", default=[], help="G3: folder with the change's tests")
     ap.add_argument("--allow-open-tasks", action="store_true", help="G4/G5: releasing one unit while others are open")
     ap.add_argument("--format", default="md", choices=["md", "json"])
     a = ap.parse_args()
     cfg = aidlc_config.load()
+    if a.gate == "merge":
+        sys.exit(before_merge(cfg, a.base or f"origin/{cfg['project'].get('default_branch') or 'main'}", a.strict))
+    if not a.root:
+        ap.error("--root is required")
     F = S.resolve_feature(a.root, aidlc_config.specs_root(cfg))
     if not F:
         sys.exit(f"no feature folder matches '{a.root}'")
     rows = S.gates(F, cfg["specs"]["gate_log"])
-    p = Pack()
+    people = cfg.get("people", {})
+    a._repo = cfg.get("_repo_root", ".")
+    if a.gate == "all":
+        sys.exit(every_open_gate(F, a, rows, people))
     fast = aidlc_develop.is_fast(F) and a.gate in ("G1", "G2")
-    prior = None if fast else PRIOR.get(a.gate)
-    if prior:
-        got = approved(rows, prior)
-        p.ok(f"{prior} {NAMES[prior]} approved", bool(got),
-             f"{got[-1].get('date', '')} by {got[-1].get('approver', '?')}" if got else f"no approved {prior} row in the gate log")
-    a._repo = aidlc_config.load().get("_repo_root", ".")
-    (fast_page if fast else {"G1": g1, "G2": g2, "G3": g3, "G4": g4, "G5": g5}[a.gate])(p, F, a)
+    p = build(a.gate, F, a, rows)
 
     questions = S.open_questions(F)
     conditions = open_conditions(rows)
     crs = [r for r in S.change_requests(F) if r.get("status", "").lower().startswith("proposed")]
-    people = cfg.get("people", {})
-    who = ["one named person, for G1 and G2 together"] if fast else [f"{k.replace('_', ' ')}" + (f" ({people[k]})" if people.get(k) else "") for k in APPROVERS[a.gate]] or \
-          ["a developer who did not write the change"]
+    who = [ONE_PERSON] if fast else approvers(a.gate, people)
     fails = [r for r in p.rows if r["result"] == "FAIL"]
     name = os.path.basename(os.path.normpath(F))
     if a.format == "json":
@@ -345,15 +519,10 @@ def main():
           + ("**Not ready: fix the FAIL rows or have the approver accept them by name.**" if fails else "Ready to present."))
     print("\nRow to add to the gate log once a named person has decided (R4):\n")
     if fast:
-        page = subprocess.run([sys.executable, os.path.join(SKILLS, "aidlc-fast-lane", "scripts", "change_check.py"), "--root", F], capture_output=True, text=True)
-        mark = (re.search(r"page [0-9a-f]{12}", page.stdout) or ["page ?"])[0]
-        for g in ("G1", "G2"):
-            print(f"| {g} | {datetime.date.today().isoformat()} | <approved / approved-with-conditions / rejected> | <name (role)> | "
-                  f"fast lane, T-001 | change.md, {mark} | <conditions> |")
+        print("\n".join(fast_rows(F)))
         print("\n(Both rows in one edit, on one person's words. This pack is evidence, not an approval.)")
         sys.exit(1 if fails else 0)
-    print(f"| {a.gate} | {datetime.date.today().isoformat()} | <approved / approved-with-conditions / rejected> | <name (role)> | "
-          f"{a.scope or '<scope>'} | <evidence from the table above> | <conditions, accepted risks> |")
+    print(gate_row(a.gate, a.scope))
     print("\n(This pack is evidence. Only a row in the gate log is an approval.)")
     sys.exit(1 if fails else 0)
 

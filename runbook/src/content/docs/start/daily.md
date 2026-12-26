@@ -10,6 +10,7 @@ description: The handful of commands you use most, and the habits that keep the 
 | Go to the next gate, answering one round of questions at a time | `/aidlc-run 003` |
 | Do only the next step, as its owning role | `/aidlc-next 003` |
 | Prepare a gate | `/aidlc-gate G2 003` |
+| See every gate still open on one page | `/aidlc-gate all 003` |
 | Check a ticket against its Phase 3 checks and the G3 pack | `/aidlc-develop-check 003 T-001` |
 | Make one small, low-risk change | `/aidlc-fast <what you want>` |
 | Start something new | `/aidlc-new <who wants what outcome>` |

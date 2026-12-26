@@ -176,6 +176,8 @@ def check_system(cfg, rep):
                 rep.error("ADR", f"{f}: Status must start with one of {', '.join(ADR_STATES)}")
         index = S.read(os.path.join(adr, "README.md"))
         for f in files:
+            if index.count(f"({f})") > 1:
+                rep.warn("ADR", f"{f} is in the ADR index twice; run `adr_new.py {os.path.relpath(adr)} --reindex`")
             if f not in index:
                 rep.warn("ADR", f"{f} is not in the ADR index; run `adr_new.py {os.path.relpath(adr)} --reindex`")
     readme = S.read(os.path.join(root, "README.md"))
@@ -186,9 +188,28 @@ def check_system(cfg, rep):
     for name in re.findall(r"\]\((\d{3}-[\w-]+)/\)", readme):
         if not os.path.isdir(os.path.join(root, name)):
             rep.error("index", f"the specs README lists {name}, which has no folder")
+    rows = re.findall(r"(?m)^\|\s*\[\d{3}\]\((\d{3}-[\w-]+)/\)", readme)
+    for name in sorted({r for r in rows if rows.count(r) > 1}):
+        rep.error("index", f"{name} has more than one row in the specs README (a merge kept both); keep the newer one")
     nums = [os.path.basename(F)[:3] for F in S.feature_folders(root)]
     for n in sorted({n for n in nums if nums.count(n) > 1}):
         rep.error("index", f"feature number {n} is used by more than one folder")
+
+
+def check_parallel(cfg, rep):
+    """A number this checkout uses that another worktree or branch gave to something else."""
+    specs = cfg["specs"]["root"]
+    for what, rel, digits in (("feature", specs, 3), ("ADR", os.path.join(specs, cfg["specs"]["adr_dir"]), 4)):
+        by_number = {}
+        for name, where in aidlc_config.names_everywhere(rel, cfg).items():
+            if re.match(rf"\d{{{digits}}}-", name):
+                by_number.setdefault(name[:digits], {})[name] = where
+        for n, names in sorted(by_number.items()):
+            here = [x for x, where in names.items() if "here" in where]
+            away = [f"{x} ({where[0]})" for x, where in names.items() if "here" not in where]
+            if here and away:
+                rep.warn("parallel", f"{what} {n} is {here[0]} here but also {', '.join(away)}; renumber the one not on main "
+                         "before merging (`aidlc_config.py next`)")
 
 
 def check_feature(F, cfg, rep):
@@ -337,6 +358,7 @@ def main():
     if a.scope in ("specs", "all"):
         root = aidlc_config.specs_root(cfg)
         check_system(cfg, rep)
+        check_parallel(cfg, rep)
         feats = [S.resolve_feature(a.root, root)] if a.root else S.feature_folders(root)
         for F in feats:
             if not F:

@@ -635,6 +635,35 @@ class FastLane(Develop):
         self.write("src/list.py", "x = 1\n" * 201)
         self.assertIn("over the cap of 200", g3())
 
+    def test_the_open_gates_show_the_page_as_one_decision(self):
+        self.page()
+        out = self.ws("aidlc_gate.py", "all", "--root", "002")[1]
+        self.assertIn("## G1 and G2 Change page", out)
+        self.assertIn("one named person, for G1 and G2 together", out)
+        self.assertEqual(len([ln for ln in out.splitlines() if ln.startswith(("| G1 |", "| G2 |")) and "page " in ln]), 2, out)
+        self.approve()
+        out = self.ws("aidlc_gate.py", "all", "--root", "002")[1]
+        self.assertNotIn("Change page", out)
+        self.assertIn("## G3 Code Review", out)
+
+    def test_before_merging_asks_a_page_only_for_what_its_lane_has(self):
+        self.repo()
+        self.page()
+        self.write("src/list.py", "def newest(x):\n    return sorted(x, reverse=True)\n")
+        merge = lambda: self.ws("aidlc_gate.py", "merge", "--base", "main")[1]
+        out = merge()
+        for g in ("G1", "G2", "G3"):
+            self.assertIn(f"  - {g} ", out)
+        for no in ("no test cases", "readiness", "design review"):
+            self.assertNotIn(no, out)
+        self.approve()
+        self.assertNotIn("  - G2 ", merge())
+        self.assertIn("  - G3 ", merge())
+        self.edit("aidlc/config.toml", "[people]", '[review]\nsource = "pull_request"\n[people]')
+        out = merge()
+        self.assertNotIn("  - G3 ", out)
+        self.assertIn("G3 is read from the approval on the pull request", out)
+
     def test_an_approval_needs_a_person_both_gates_and_the_page(self):
         self.page()
         self.approve(who="Claude")

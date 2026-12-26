@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Validate and analyze an AI-DLC task breakdown.
 
-Usage: tasks_check.py tasks.md [--stories user-stories.md] [--requirements requirements.md] [--csv out.csv]
+Usage: tasks_check.py --root NNN [--csv out.csv], or tasks_check.py tasks.md [--stories user-stories.md] [--requirements requirements.md] [--csv out.csv]
 Exit 1 on errors (duplicate IDs, unknown dependencies, cycles, Must story with no task).
 """
-import argparse, csv, re, sys
+import argparse, csv, os, re, sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "aidlc-workflow-status", "scripts"))
+import aidlc_specs  # shared readers
 from collections import defaultdict
 
 HOURS = {"S": 4, "M": 8, "L": 16, "XL": 32}
@@ -45,11 +48,14 @@ def hours(est):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("tasks")
+    ap.add_argument("tasks", nargs="?")
+    ap.add_argument("--root", help="feature folder, number (003) or name; fills in the paths below")
     ap.add_argument("--stories")
     ap.add_argument("--requirements")
     ap.add_argument("--csv")
     a = ap.parse_args()
+    aidlc_specs.root_defaults(ap, a, {"tasks": ("construction/tasks.md", True), "stories": ("inception/user-stories.md", False),
+                                      "requirements": ("inception/requirements.md", False)})
     rows = parse(a.tasks)
     errors, warns = [], []
     if not rows:

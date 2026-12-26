@@ -33,8 +33,7 @@ case that proves the control, and the Architect cites your `TC-nnn` in its Verif
    results are observable facts (status code, text on screen, row in a table), never "works".
 4. **Check coverage:**
    ```bash
-   python3 .claude/skills/aidlc-test-case-design/scripts/tc_check.py aidlc/specs/NNN-slug/qa/test-cases.md \
-     --stories aidlc/specs/NNN-slug/inception/user-stories.md --requirements aidlc/specs/NNN-slug/inception/requirements.md \
+   python3 .claude/skills/aidlc-test-case-design/scripts/tc_check.py --root NNN \
      --csv aidlc/specs/NNN-slug/qa/test-cases.csv
    ```
    It fails on Must ACs without a case, unknown IDs, duplicate IDs and cases with no expected

@@ -10,6 +10,10 @@ Usage:
   aidlc_config.py validate                  # check the config and that the folders it names exist
   aidlc_config.py init [--name NAME] [--specs-root aidlc/specs]   # scaffold config and specs folders
   aidlc_config.py new-feature SLUG [--title "Title"] [--lane fast]  # next numbered feature folder
+  aidlc_config.py next                      # next free feature number, ADR number and service port
+
+Features are built in parallel, so "free" means free everywhere this clone can see: this checkout, every
+other git worktree (uncommitted files too) and every local and fetched branch. Run `git fetch` first.
 
 Lookup order (later wins): built-in defaults, `aidlc/config.toml`, `aidlc/config.local.toml`
 (personal, git-ignored), environment variables:
@@ -18,7 +22,7 @@ Lookup order (later wins): built-in defaults, `aidlc/config.toml`, `aidlc/config
 Config is TOML (Python 3.11+ standard library, no packages). Paths are relative to the repo root,
 the folder that holds `aidlc/` (found by walking up from the current directory).
 """
-import argparse, copy, json, os, re, sys
+import argparse, copy, json, os, re, subprocess, sys
 
 try:
     import tomllib
@@ -111,6 +115,75 @@ def feature_dirs(cfg=None):
     if not os.path.isdir(root):
         return []
     return sorted(d for d in os.listdir(root) if re.match(r"^\d{3}-", d) and os.path.isdir(os.path.join(root, d)))
+
+
+def git(root, *args, stdin=None):
+    """git's output, or "" outside a repository: numbering must also work without git."""
+    try:
+        p = subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, timeout=30, input=stdin)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return p.stdout if p.returncode == 0 else ""
+
+
+def on_branches(rel, cfg):
+    """{git object id: branch} for the versions of `rel` on every branch. Most branches share one, so this stays quick."""
+    root = cfg["_repo_root"]
+    prefix = git(root, "rev-parse", "--show-prefix").strip()
+    refs = git(root, "for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes").split()
+    found = git(root, "cat-file", "--batch-check=%(objectname)", stdin="".join(f"{r}:{prefix}{rel}\n" for r in refs)).splitlines()
+    out = {}
+    for ref, line in zip(refs, found):
+        if not line.endswith(" missing"):
+            out.setdefault(line, ref)
+    return out
+
+
+def checkouts(cfg):
+    """This repository's folder in every git worktree, this one first."""
+    root = cfg["_repo_root"]
+    prefix = git(root, "rev-parse", "--show-prefix").strip()
+    trees = [l[9:] for l in git(root, "worktree", "list", "--porcelain").splitlines() if l.startswith("worktree ")]
+    others = [os.path.normpath(os.path.join(t, prefix)) for t in trees]
+    return [root] + [o for o in others if os.path.isdir(o) and os.path.realpath(o) != os.path.realpath(root)]
+
+
+def names_everywhere(rel, cfg):
+    """{name: [where]} for the entries of folder `rel` in every worktree ("here" for this one) and branch."""
+    root, out = cfg["_repo_root"], {}
+    for d in checkouts(cfg):
+        folder = os.path.join(d, rel)
+        for n in os.listdir(folder) if os.path.isdir(folder) else []:
+            out.setdefault(n, []).append("here" if d == root else d)
+    for tree, ref in on_branches(rel, cfg).items():
+        for n in git(root, "ls-tree", "--name-only", "--full-tree", tree).splitlines():
+            out.setdefault(n, []).append(ref)
+    return out
+
+
+def next_number(rel, digits, cfg):
+    pattern = re.compile(rf"^(\d{{{digits}}})-")
+    nums = [int(m.group(1)) for m in map(pattern.match, names_everywhere(rel, cfg)) if m]
+    return f"{max(nums, default=0) + 1:0{digits}d}"
+
+
+def next_service_port(cfg, first=3001):
+    """Lowest port from `first` that no config, here or in another worktree or branch, gives to a service."""
+    root = cfg["_repo_root"]
+    texts = [git(root, "cat-file", "blob", blob) for blob in on_branches("aidlc/config.toml", cfg)]
+    for d in checkouts(cfg):
+        path = os.path.join(d, CONFIG_REL)
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                texts.append(f.read())
+    used = {int(p) for t in texts for p in re.findall(r"(?m)^\s*port\s*=\s*(\d+)", t)}
+    return next(p for p in range(first, 65536) if p not in used)
+
+
+def test_stack(nnn, cfg):
+    """Ports and compose project a feature's own test stack uses: the number makes them unique."""
+    base = 20000 + int(nnn) * 100
+    return f"compose project {cfg['project']['name'].lower() or 'project'}-{nnn}, host ports {base}-{base + 99}"
 
 
 def validate(cfg):
@@ -265,8 +338,7 @@ def cmd_new_feature(a):
     slug = re.sub(r"[^a-z0-9]+", "-", a.slug.lower()).strip("-")
     if not slug:
         sys.exit("slug must contain letters or digits")
-    nums = [int(d[:3]) for d in feature_dirs(cfg)]
-    nnn = f"{max(nums, default=0) + 1:03d}"
+    nnn = next_number(cfg["specs"]["root"], 3, cfg)
     folder = cfg["specs"]["feature_pattern"].format(nnn=nnn, slug=slug)
     path = os.path.join(sr, folder)
     fast = a.lane == "fast"
@@ -292,6 +364,7 @@ def cmd_new_feature(a):
             t = t[:i] + row + t[i:]
             open(readme, "w").write(t)
     print(f"created {os.path.relpath(path, cfg['_repo_root'])}/ ({', '.join(subs)}, {cfg['specs']['gate_log']}{', change.md' if fast else ''})")
+    print(f"its test stack: {test_stack(nnn, cfg)}")
 
 
 def main():
@@ -300,6 +373,7 @@ def main():
     sp.add_parser("show")
     g = sp.add_parser("get"); g.add_argument("key")
     sp.add_parser("validate")
+    sp.add_parser("next")
     i = sp.add_parser("init"); i.add_argument("--name"); i.add_argument("--specs-root", default="aidlc/specs")
     n = sp.add_parser("new-feature"); n.add_argument("slug"); n.add_argument("--title"); n.add_argument("--lane", choices=["feature", "fast"], default="feature")
     a = ap.parse_args()
@@ -308,7 +382,12 @@ def main():
     if a.cmd == "new-feature":
         return cmd_new_feature(a)
     cfg = load()
-    if a.cmd == "show":
+    if a.cmd == "next":
+        nnn = next_number(cfg["specs"]["root"], 3, cfg)
+        print(f"feature       {nnn}  ({test_stack(nnn, cfg)})")
+        print(f"ADR           {next_number(os.path.join(cfg['specs']['root'], cfg['specs']['adr_dir']), 4, cfg)}")
+        print(f"service port  {next_service_port(cfg)}")
+    elif a.cmd == "show":
         print(json.dumps(cfg, indent=2))
     elif a.cmd == "get":
         v = cfg

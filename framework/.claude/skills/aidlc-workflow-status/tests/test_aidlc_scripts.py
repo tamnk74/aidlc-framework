@@ -362,6 +362,100 @@ class Gate(Fixture):
         self.assertIn("| No open High threat | FAIL | TM-001 |", out)
 
 
+    def test_all_shows_the_open_gates_on_one_page(self):
+        code, out = self.ws("aidlc_gate.py", "all", "--root", "001")
+        self.assertNotIn("## G1", out)  # already approved
+        self.assertIn("## G3 Code Review", out)
+        self.assertIn("## G4 Release Readiness", out)
+        self.assertNotIn("Built before", out)
+
+    def test_a_build_without_g2_is_reported_everywhere(self):
+        self.write("aidlc/specs/001-demo/gates.md", "# Gate log\n\n| Gate | Date | Decision | Approver | Scope | Evidence | Notes |\n|---|---|---|---|---|---|---|\n")
+        self.write("aidlc/specs/001-demo/construction/tasks.md",
+                   "# Tasks\n\n| ID | Task | Stories | Depends on | Status |\n|---|---|---|---|---|\n| T-001 | Cancel | US-001 | - | done |\n")
+        self.assertEqual(S.built_before_freeze(self.F), "no G2 approval")  # also in the small-change table
+        self.assertIn("Built before Spec Freeze", self.ws("aidlc_status.py", "--root", "001")[1])
+        self.assertIn("| Built before Spec Freeze (R1) | no G2 approval |", self.ws("aidlc_metrics.py", "--root", "001")[1])
+        code, out = self.ws("aidlc_gate.py", "all", "--root", "001")
+        self.assertIn("Decided before the build (R1)", out)
+        self.assertIn("after the build;", out)
+
+    def test_g2_after_the_first_result_or_the_build_is_late(self):
+        self.write("aidlc/specs/001-demo/construction/tasks.md",
+                   "# Tasks\n\n| ID | Task | Depends on | Status |\n|---|---|---|---|\n| T-001 | Cancel | - | done |\n")
+        self.write("aidlc/specs/001-demo/qa/results.csv", "run,date,tc,result\nR1,2026-01-03,TC-001,PASS\n")
+        self.assertEqual(S.built_before_freeze(self.F), "")  # same day: files can't tell, so no claim
+        self.write("aidlc/specs/001-demo/qa/results.csv", "run,date,tc,result\nR1,2026-01-02,TC-001,PASS\n")
+        self.assertIn("first test result on 2026-01-02", S.built_before_freeze(self.F))
+
+    def test_g2_names_only_the_proposed_adrs_this_feature_cites(self):
+        self.write("aidlc/specs/system/adr/0002-other.md", "# ADR-0002: Other\n\nStatus: proposed\n")
+        self.assertNotIn("ADR-0002", self.ws("aidlc_gate.py", "G2", "--root", "001")[1])
+        self.write("aidlc/specs/001-demo/construction/notes.md", "See ADR-0002.\n")
+        self.assertIn("proposed: ADR-0002", self.ws("aidlc_gate.py", "G2", "--root", "001")[1])
+
+    def git(self, *args):
+        subprocess.run(["git", "-C", self.tmp, "-c", "user.name=t", "-c", "user.email=t@example.com", *args], check=True, capture_output=True)
+
+    def test_merge_lists_what_the_branch_lacks_and_blocks_only_when_strict(self):
+        self.git("init", "-q", "-b", "main"); self.git("add", "-A"); self.git("commit", "-qm", "base")
+        self.git("checkout", "-qb", "feature/001-demo")
+        out = self.ws("aidlc_gate.py", "merge", "--base", "main")[1]
+        self.assertIn("(0 changed files against main)", out)
+        self.assertIn("No feature and no code changes", out)
+        self.write("services/orders/a.ts", "x\n")
+        code, out = self.ws("aidlc_gate.py", "merge", "--base", "main")
+        self.assertEqual(code, 0, out)
+        self.assertIn("no feature folder does", out)
+        self.write("aidlc/specs/001-demo/construction/tasks.md",
+                   "# Tasks\n\n| ID | Task | Depends on | Status |\n|---|---|---|---|\n| T-001 | Cancel | - | done |\n")
+        code, out = self.ws("aidlc_gate.py", "merge", "--base", "main")
+        self.assertEqual(code, 0, out)
+        self.assertIn("G3 Code Review is not approved", out)
+        self.assertNotIn("G2 Spec Freeze is not approved", out)
+        self.assertEqual(self.ws("aidlc_gate.py", "merge", "--base", "main", "--strict")[0], 1)
+        self.assertEqual(self.ws("aidlc_gate.py", "merge", "--base", "nowhere")[0], 1)
+
+    def test_merge_says_when_code_changes_but_no_task_is_done(self):
+        self.git("init", "-q", "-b", "main"); self.git("add", "-A"); self.git("commit", "-qm", "base")
+        self.git("checkout", "-qb", "feature/002-two")
+        self.write("services/orders/a.ts", "x\n")
+        self.write("aidlc/specs/002-two/construction/tasks.md",
+                   "# Tasks\n\n| ID | Task | Depends on | Status |\n|---|---|---|---|\n| T-001 | Two | - | todo |\n")
+        self.assertIn("no task of 002 is done", self.ws("aidlc_gate.py", "merge", "--base", "main")[1])
+
+    def test_g3_reads_every_tests_folder(self):
+        self.write("a/x.spec.ts", "it('US-001.1 cancels')\n")
+        self.write("b/y.spec.ts", "it('US-001.2 is not found')\n")
+        one = self.ws("aidlc_gate.py", "G3", "--root", "001", "--tests", "a")[1]
+        self.assertIn("Covered 1/2 criteria", one)
+        both = self.ws("aidlc_gate.py", "G3", "--root", "001", "--tests", "a", "b")[1]
+        self.assertIn("| Criteria have tests in code | PASS |", both)
+
+    def test_g4_says_when_results_are_from_other_code(self):
+        self.git("init", "-q", "-b", "main"); self.git("add", "-A"); self.git("commit", "-qm", "base")
+        sha = subprocess.run(["git", "-C", self.tmp, "rev-parse", "--short=7", "HEAD"], capture_output=True, text=True).stdout.strip()
+        def pack(build):
+            self.write("aidlc/specs/001-demo/qa/results.csv", f"run,date,tc,result,build\nR1,2026-01-04,TC-001,PASS,{build}\n")
+            return next(l for l in self.ws("aidlc_gate.py", "G4", "--root", "001")[1].splitlines() if "Results are from this code" in l)
+        self.assertIn("| PASS |", pack(sha))
+        self.assertIn("not in this branch's history", pack("abcdef1"))
+        self.assertIn("tested before the commit", pack(sha + "+uncommitted"))
+        self.write("services/orders/a.ts", "x\n"); self.git("add", "-A"); self.git("commit", "-qm", "more")
+        self.assertIn("1 code file(s) changed since", pack(sha))
+
+    def test_status_reads_the_features_of_other_worktrees(self):
+        self.git("init", "-q", "-b", "main"); self.git("add", "-A"); self.git("commit", "-qm", "base")
+        other = self.tmp + "-002"
+        self.addCleanup(shutil.rmtree, other, True)
+        self.git("worktree", "add", "-q", "-b", "feature/002-two", other)
+        shutil.copytree(os.path.join(other, "aidlc", "specs", "001-demo"), os.path.join(other, "aidlc", "specs", "002-two"))
+        self.assertNotIn("002-two", self.ws("aidlc_status.py")[1])
+        out = self.ws("aidlc_status.py", "--worktrees")[1]
+        self.assertIn(f"| 002-two | {os.path.basename(other)} |", out)
+        self.assertEqual(out.count("| 001-demo |"), 1)
+
+
 class Doctor(Fixture):
     def test_clean_specs_pass(self):
         code, out = self.ws("aidlc_doctor.py", "--scope", "specs")
@@ -437,6 +531,115 @@ class ChangeRequest(Fixture):
         self.assertEqual(code, 0, out)
         self.assertIn("TC-003", out)
         self.assertIn("the Architect co-approves", out)
+
+
+class TestProof(Fixture):
+    """IDs repeat in every feature: a test proves only the feature it names."""
+
+    def setUp(self):
+        super().setUp()
+        self.write("aidlc/specs/002-other/gates.md", "# Gate log\n")
+
+    def refs(self, text):
+        self.write("e2e/a.spec.ts", text)
+        weak = set()
+        return set(S.code_tests([os.path.join(self.tmp, "e2e")], self.F, weak=weak)), weak
+
+    def test_an_id_belongs_to_the_feature_its_line_names(self):
+        self.assertEqual(self.refs("it('001/US-001.1 US-001.2 cancels')\n"), ({"US-001.1", "US-001.2"}, set()))
+        self.assertEqual(self.refs("it('002/US-001.1 other')\n"), (set(), set()))
+
+    def test_a_feature_named_above_covers_the_lines_below_until_the_next_one(self):
+        text = "describe('other (002)')\n it('US-001.1')\ndescribe('cancel (001)')\n it('US-001.2')\n"
+        self.assertEqual(self.refs(text), ({"US-001.2"}, set()))
+
+    def test_a_link_to_another_feature_does_not_move_the_lines_below(self):
+        self.assertEqual(self.refs("// (001)\n// see 002/DEF-0001\nit('US-001.1')\n"), ({"US-001.1"}, set()))
+
+    def test_no_feature_named_counts_but_is_reported(self):
+        self.assertEqual(self.refs("it('TC-002 US-001.1 (404)')\n"), ({"US-001.1"}, {"US-001.1"}))
+        _, out = self.ws("aidlc_trace.py", "--root", "001", "--tests", "e2e")
+        self.assertIn("Weak proof: 1 criteria", out)
+
+    def test_the_g3_checker_reads_several_folders_and_follows_the_same_rule(self):
+        self.write("e2e/a.spec.ts", "it('001/US-001.1')\n")
+        self.write("smoke/b.sh", "# 002/US-001.2\n")
+        args = ("--stories", "aidlc/specs/001-demo/inception/user-stories.md", "--tests", "e2e", "smoke")
+        code, out = self.run_script("aidlc-tdd-acceptance", "ac_test_coverage.py", *args)
+        self.assertEqual(code, 1, out)
+        self.assertIn("Covered 1/2", out)
+        self.write("smoke/b.sh", "# 001/US-001.2\n")
+        self.assertEqual(self.run_script("aidlc-tdd-acceptance", "ac_test_coverage.py", *args)[0], 0)
+
+    def test_a_mistyped_tests_folder_is_an_error_not_a_gap(self):
+        code, out = self.ws("aidlc_trace.py", "--root", "001", "--tests", "e2e,smoke")
+        self.assertEqual(code, 2)
+        self.assertIn("no such tests folder: e2e,smoke", out)
+
+
+class Numbering(Fixture):
+    """Features are built in parallel: a number is free only if no worktree and no branch has it."""
+
+    def git(self, *args, cwd=None):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], cwd=cwd or self.tmp,
+                       check=True, capture_output=True)
+
+    def setUp(self):
+        super().setUp()
+        self.git("init", "-q", "-b", "main")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "start")
+        # a branch with feature 004 and ADR-0006, and a worktree with an uncommitted 007 and port 3001
+        self.git("checkout", "-qb", "feature/004-wish")
+        self.write("aidlc/specs/004-wish/gates.md", "# Gate log\n")
+        self.write("aidlc/specs/system/adr/0006-wish.md", "# ADR-0006: Wish\n\nStatus: proposed\n")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "wish")
+        self.git("checkout", "-q", "main")
+        self.other = self.tmp + "-other"
+        self.addCleanup(shutil.rmtree, self.other, ignore_errors=True)
+        self.git("worktree", "add", "-q", "-b", "feature/007-gift", self.other)
+        os.makedirs(os.path.join(self.other, "aidlc", "specs", "007-gift"))
+        with open(os.path.join(self.other, "aidlc", "config.toml"), "a") as f:
+            f.write('[[services]]\nname = "gift"\nport = 3001\n')
+
+    def test_next_looks_at_worktrees_and_branches(self):
+        _, out = self.ws("aidlc_config.py", "next")
+        self.assertRegex(out, r"feature\s+008 .*demo-008, host ports 20800-20899")
+        self.assertRegex(out, r"ADR\s+0007")
+        self.assertRegex(out, r"service port\s+3002")
+
+    def test_a_new_feature_and_a_new_adr_take_the_free_numbers(self):
+        self.ws("aidlc_config.py", "new-feature", "gift card")
+        self.assertTrue(os.path.isdir(os.path.join(self.tmp, "aidlc", "specs", "008-gift-card")))
+        self.run_script("aidlc-adr-records", "adr_new.py", "aidlc/specs/system/adr", "Use a queue")
+        self.assertTrue(os.path.isfile(os.path.join(self.tmp, "aidlc", "specs", "system", "adr", "0007-use-a-queue.md")))
+
+    def test_doctor_warns_about_a_number_another_branch_uses(self):
+        self.assertNotIn("**parallel**", self.ws("aidlc_doctor.py", "--scope", "specs")[1])
+        self.write("aidlc/specs/system/adr/0006-queue.md", "# ADR-0006: Queue\n\nStatus: proposed\n")
+        self.write("aidlc/specs/007-queue/gates.md", "# Gate log\n")
+        _, out = self.ws("aidlc_doctor.py", "--scope", "specs")
+        self.assertIn("ADR 0006 is 0006-queue.md here but also 0006-wish.md (feature/004-wish)", out)
+        self.assertIn("feature 007 is 007-queue here but also 007-gift", out)
+
+
+class RootOption(Fixture):
+    def test_every_checker_takes_the_feature_number(self):
+        for skill, script in (("aidlc-test-case-design", "tc_check.py"), ("aidlc-task-breakdown", "tasks_check.py")):
+            code, out = self.run_script(skill, script, "--root", "001")
+            self.assertEqual(code, 0, out)
+        out = self.run_script("aidlc-design-traceability", "design_trace.py", "--root", "001")[1]
+        self.assertIn("US-001.1", out)
+
+    def test_paths_still_work_and_a_missing_one_is_named(self):
+        F = "aidlc/specs/001-demo/"
+        code, out = self.run_script("aidlc-test-case-design", "tc_check.py", F + "qa/test-cases.md",
+                                    "--stories", F + "inception/user-stories.md")
+        self.assertEqual(code, 0, out)
+        code, out = self.run_script("aidlc-test-case-design", "tc_check.py", F + "qa/test-cases.md")
+        self.assertEqual(code, 2)
+        self.assertIn("give --root NNN, or: stories", out)
 
 
 class ThreatModel(Fixture):
@@ -542,6 +745,34 @@ class Audit(Fixture):
         sess = next(__import__("csv").DictReader(open(os.path.join(self.tmp, "aidlc", "audit", "sessions.csv"))))
         self.assertEqual(sess["cost_usd"], "6.07")
         self.assertEqual(sess["framework_cost_usd"], "0.51")  # the .claude/ edit outside any run (AR-5)
+
+    def rows(self):
+        with open(os.path.join(self.tmp, "aidlc", "audit", "runs.csv")) as f:
+            return list(__import__("csv").DictReader(f))
+
+    def test_a_forked_session_counts_once(self):
+        d = self.transcript()
+        shutil.copy(os.path.join(d, "s1.jsonl"), os.path.join(d, "s2.jsonl"))
+        code, out = self.audit("collect", "--transcripts", d)
+        self.assertIn("1 only copies of another", out)
+        self.assertEqual(len(self.rows()), 2)
+
+    def test_spec_work_without_a_skill_is_a_run_and_not_part_of_the_share(self):
+        rec = lambda t, kind, content, mid=None: {"type": kind, "timestamp": f"2026-01-06T10:{t:02d}:00Z", "gitBranch": "feature/other",
+                                                  "message": {"role": kind, "content": content, **({"id": mid, "model": "m1", "usage": {
+                                                      "input_tokens": 0, "output_tokens": 100}} if mid else {})}}
+        edit = [{"type": "tool_use", "id": "e", "name": "Write", "input": {"file_path": "/r/aidlc/specs/001-demo/inception/intent.md"}}]
+        d = self.transcript()
+        self.write("transcripts/s3.jsonl", "\n".join(__import__("json").dumps(r) for r in [
+            rec(0, "user", "act as all roles and build it"), rec(1, "assistant", edit, "z1")]) + "\n")
+        self.audit("collect", "--transcripts", d)
+        run = next(r for r in self.rows() if r["name"] == "(no skill)")
+        self.assertEqual((run["feature"], run["phase"], run["cost_usd"]), ("001", "No skill", ""))
+        self.assertAlmostEqual(float(run["cost_est_usd"]), 0.5, places=1)  # m1's rate from the session that has a cost record
+        code, out = self.audit("report")
+        self.assertIn("on spec folders without a skill: $0.00", out)  # recorded cost only; the estimate is in Total
+        self.assertIn("~$", out)
+        self.assertNotIn("skills not loaded", out)  # 001 also has a run of an Ideate skill
 
     def test_report_and_review(self):
         self.audit("collect", "--transcripts", self.transcript())

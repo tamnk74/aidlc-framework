@@ -34,9 +34,13 @@ Acceptance criteria are the validated definition of "done" for a story. Turning 
    ```bash
    python3 .claude/skills/aidlc-tdd-acceptance/scripts/test_first.py check --root NNN --ticket T-003
    ```
-   (Adjust the tests folder.) `ac_test_coverage.py` lists, for the task's stories, which criteria have tests (found by their IDs in test names or comments) and which do not, plus test references to unknown IDs. Exit code 1 means at least one criterion in scope is untested.
+   (Name every folder that holds tests, separated by spaces.) `ac_test_coverage.py` lists, for the task's stories, which criteria have tests (found by their IDs in test names or comments) and which do not, plus test references to unknown IDs. Exit code 1 means at least one criterion in scope is untested.
 
 ## Tagging convention
+
+Criterion IDs repeat in every feature, so say which feature a test belongs to: `025/US-001.2` on the line, or
+`(025)` in the `describe` or the comment above, which covers the lines below it. An ID named for another
+feature does not count as proof; one that names no feature counts, with a warning.
 
 Put the criterion ID in the test name so reports and failures name the requirement. When the test automates a designed QA case, add its `TC-nnn` too (`it("TC-014 US-001.2 shows unavailable error")`), so QA's results map back: `test_US_001_2_shows_unavailable_error_when_slot_taken`, `it("US-001.2 shows unavailable error when slot is taken")`, or a comment `// AC: US-001.2` directly above the test. A test that covers several criteria lists them all.
 

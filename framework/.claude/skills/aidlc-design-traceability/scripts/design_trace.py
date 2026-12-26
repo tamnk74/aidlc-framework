@@ -2,6 +2,7 @@
 """Check that every acceptance criterion lands on a screen spec and on an element of the HTML design.
 
 Usage:
+  design_trace.py --root NNN [--unit UOW-1] [--out ...]
   design_trace.py --stories aidlc/specs/NNN-slug/inception/user-stories.md --design aidlc/specs/NNN-slug/design \
       [--units aidlc/specs/NNN-slug/inception/units-of-work.md --unit UOW-1 ...] [--all-priorities] \
       [--out aidlc/specs/NNN-slug/design/traceability.md]
@@ -12,6 +13,9 @@ Scope: Must stories by default (--all-priorities for all), limited to --unit uni
 Writes a matrix ending with "Result: PASS" or "Result: FAIL". Exit 1 on FAIL.
 """
 import argparse, datetime, glob, os, re, sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "aidlc-workflow-status", "scripts"))
+import aidlc_specs  # shared readers
 
 
 def stories(path):
@@ -46,13 +50,16 @@ def unit_stories(path, units):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--stories", required=True)
-    ap.add_argument("--design", required=True)
+    ap.add_argument("--root", help="feature folder, number (003) or name; fills in the paths below")
+    ap.add_argument("--stories")
+    ap.add_argument("--design")
     ap.add_argument("--units")
     ap.add_argument("--unit", action="append", default=[])
     ap.add_argument("--all-priorities", action="store_true")
     ap.add_argument("--out")
     a = ap.parse_args()
+    aidlc_specs.root_defaults(ap, a, {"stories": ("inception/user-stories.md", True), "design": ("design", True),
+                                      "units": ("inception/units-of-work.md", False)})
 
     S = stories(a.stories)
     known_acs = {ac for s in S.values() for ac in s["acs"]}
