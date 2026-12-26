@@ -312,6 +312,15 @@ class Batch(Develop):
         self.assertIn("over the cap of 10", out)
         self.assertIn("states no model", out)
 
+    def test_branch_behind_base_warns(self):
+        self.repo()
+        self.git("checkout", "-q", "main")
+        self.commit("docs: moved on", path="README.md")
+        self.git("checkout", "-q", "feat/001-cancel")
+        self.commit("feat: cancel\n\nTask: 001/T-002\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>")
+        code, out = self.bc()
+        self.assertIn("behind main", out)
+
     def test_on_main_fails(self):
         self.repo()
         self.git("checkout", "-q", "main")

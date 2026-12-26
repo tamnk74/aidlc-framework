@@ -99,6 +99,9 @@ class Assurance(Launch):
         self.git("commit", "-q", "-m", "chore: pkg\n\nTask: 001/T-002")
         code, out = self.skill("aidlc-release-assurance", "assurance_run.py", "--root", "001", "--base", "main", "--steps", "baseline,test_int")
         self.assertEqual(code, 0, out)
+        self.assertTrue(os.path.isfile(os.path.join(self.tmp, R, "assurance-baseline.log")), "each step streams to a log file")
+        with open(os.path.join(self.tmp, R, "assurance.json"), encoding="utf-8") as f:
+            self.assertIn("assurance-baseline.log", json.load(f)["steps"]["baseline"]["log"])
         code, out = self.skill("aidlc-release-assurance", "assurance_check.py", "--root", "001", "--base", "main")
         self.assertEqual(code, 1)
         self.assertIn("step scans was not run on the RC", out)

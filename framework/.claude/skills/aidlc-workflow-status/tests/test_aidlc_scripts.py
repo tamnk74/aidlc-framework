@@ -573,6 +573,24 @@ class TestProof(Fixture):
         self.write("smoke/b.sh", "# 001/US-001.2\n")
         self.assertEqual(self.run_script("aidlc-tdd-acceptance", "ac_test_coverage.py", *args)[0], 0)
 
+    def test_the_g3_checker_reads_criteria_written_without_the_heading(self):
+        stories = "aidlc/specs/001-demo/inception/user-stories.md"
+        self.edit(stories, "**Acceptance criteria**\n", "")
+        self.write("e2e/a.spec.ts", "it('001/US-001.1')\n")
+        code, out = self.run_script("aidlc-tdd-acceptance", "ac_test_coverage.py", "--stories", stories, "--tests", "e2e")
+        self.assertEqual(code, 1, out)
+        self.assertIn("Covered 1/2", out)
+
+    def test_the_g3_checker_fails_when_no_criterion_can_be_read(self):
+        stories = "aidlc/specs/001-demo/inception/user-stories.md"
+        self.edit(stories, "**Acceptance criteria**\n", "")
+        self.edit(stories, "1. Given an order", "1. An order")
+        self.edit(stories, "2. Given another", "2. Another")
+        self.write("e2e/a.spec.ts", "it('001/US-001.1')\n")
+        code, out = self.run_script("aidlc-tdd-acceptance", "ac_test_coverage.py", "--stories", stories, "--tests", "e2e")
+        self.assertEqual(code, 1, out)
+        self.assertIn("no criterion in scope could be read", out)
+
     def test_a_mistyped_tests_folder_is_an_error_not_a_gap(self):
         code, out = self.ws("aidlc_trace.py", "--root", "001", "--tests", "e2e,smoke")
         self.assertEqual(code, 2)

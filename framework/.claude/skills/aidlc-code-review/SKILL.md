@@ -15,6 +15,7 @@ A review in AI-DLC answers two questions: is the code good, and is it what was a
    python3 .claude/skills/aidlc-code-review/scripts/diff_guard.py --base main
    ```
    (Adjust the base branch; without `--base` it checks uncommitted changes including untracked files.) It flags secrets and private keys, merge-conflict markers, committed `.env` files, debug leftovers, TODOs without a task ID, and source changes with no test changes. Exit code 1 means a blocker (secret or conflict marker).
+   The guard reads the final diff. A secret scanner in CI usually reads every commit, so also run the project's scanner over the branch's commits (for example `gitleaks git --no-banner --redact --exit-code 1 --log-opts="main..HEAD" .`); if the project has none, say so in the report.
    Then run the **learned rules** (the review library that Curate grows from defects and incidents, `references/learned-rules.md`):
    ```bash
    python3 .claude/skills/aidlc-learn-loop/scripts/rule_eval.py --diff main

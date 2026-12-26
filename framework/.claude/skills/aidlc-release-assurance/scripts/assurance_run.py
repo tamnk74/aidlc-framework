@@ -96,9 +96,15 @@ def main():
     failed = False
     for s, c in plan:
         t0 = time.time()
-        p = subprocess.run(c, shell=True, cwd=repo, capture_output=True, text=True, stdin=subprocess.DEVNULL)
-        tail = "\n".join((p.stdout + p.stderr).splitlines()[-25:])
-        result["steps"][s] = {"command": c, "exit": p.returncode, "seconds": round(time.time() - t0), "tail": tail}
+        # stream to a log file so a stopped run keeps what it printed (the JSON below keeps finished steps)
+        log = L.release_dir(F, f"assurance-{s}.log")
+        os.makedirs(os.path.dirname(log), exist_ok=True)
+        with open(log, "w", encoding="utf-8") as lf:
+            p = subprocess.run(c, shell=True, cwd=repo, stdout=lf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        with open(log, encoding="utf-8", errors="replace") as lf:
+            tail = "\n".join(lf.read().splitlines()[-25:])
+        result["steps"][s] = {"command": c, "exit": p.returncode, "seconds": round(time.time() - t0), "tail": tail,
+                              "log": os.path.relpath(log, F)}
         print(f"{'PASS' if p.returncode == 0 else 'FAIL'}  {s}: {c} ({round(time.time() - t0)}s)")
         if p.returncode != 0:
             failed = True
