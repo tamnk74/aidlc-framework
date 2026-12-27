@@ -8,6 +8,9 @@ import json, os, re, shutil, subprocess, sys, tempfile, unittest
 PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANIFEST = "aidlc/.framework-manifest.json"
 CMD = ".claude/commands/aidlc-adr.md"
+# no network for the installer: Python obeys the proxy, Node.js's fetch does not, so there it is replaced
+OFFLINE = {"https_proxy": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9",
+           "NODE_OPTIONS": "--import \"data:text/javascript,globalThis.fetch = async () => { throw new Error('offline') }\""}
 
 
 def run(args, cwd, check=True):
@@ -24,6 +27,8 @@ class Project(unittest.TestCase):
         self.pkg = os.path.join(self.tmp, "pkg")
         top = lambda d, names: {".git", "tests", "runbook"} & set(names) if d == PKG else set()
         shutil.copytree(PKG, self.pkg, ignore=lambda d, n: top(d, n) | {x for x in n if x == "__pycache__"})
+        with open(os.path.join(self.pkg, "VERSION"), "w", encoding="utf-8") as f:
+            f.write("0.1.0\n")        # the tests compare versions: the checkout's own number moves with each release
         self.proj = os.path.join(self.tmp, "shop")
         os.makedirs(os.path.join(self.proj, "src"))
         self.write("package.json", json.dumps({"name": "shop", "description": "A small shop.",
@@ -314,7 +319,7 @@ class Installer(Project):
     def test_a_private_repository_is_read_through_gh_and_a_refusal_says_what_was_tried(self):
         bin_ = os.path.join(self.tmp, "bin")
         os.makedirs(bin_)
-        offline = {"https_proxy": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9", "AIDLC_REPO": "me/fork"}
+        offline = {**OFFLINE, "AIDLC_REPO": "me/fork"}
         def gh(body):
             with open(os.path.join(bin_, "gh"), "w") as f:
                 f.write("#!/bin/sh\n" + body)
@@ -350,7 +355,7 @@ class Installer(Project):
     def test_status_alone_downloads_no_package_and_with_a_ref_compares_with_that_version(self):
         self.released("v0.1.0")
         self.installed_as("0.2.0")
-        p = self.alone("status", ".", env={"https_proxy": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9"})
+        p = self.alone("status", ".", env=OFFLINE)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertNotIn("Fetching", p.stdout)
         self.assertIn("latest release is v0.1.0", p.stdout)
@@ -364,7 +369,7 @@ class Installer(Project):
         self.installed_as("0.2.0")
         bin_ = os.path.join(self.tmp, "bin")
         os.makedirs(bin_)
-        offline = {"https_proxy": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9", "AIDLC_REPO": "me/fork", "AIDLC_RELEASES": ""}
+        offline = {**OFFLINE, "AIDLC_REPO": "me/fork", "AIDLC_RELEASES": ""}
         def gh(body):
             with open(os.path.join(bin_, "gh"), "w") as f:
                 f.write("#!/bin/sh\n" + body)
@@ -390,7 +395,7 @@ class Installer(Project):
         self.write("gh", f'#!/bin/sh\necho "$@" >> "{self.tmp}/gh.log"\ncat "{served}"\n', bin_)
         os.chmod(os.path.join(bin_, "gh"), 0o755)
         env = {k: v for k, v in os.environ.items() if k not in ("GH_TOKEN", "GITHUB_TOKEN", "AIDLC_REPO", "AIDLC_ARCHIVE")}
-        env.update({"https_proxy": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9", "TMPDIR": self.scratch(),
+        env.update({**OFFLINE, "TMPDIR": self.scratch(),
                     "PATH": bin_ + os.pathsep + os.environ["PATH"]})
         return env
 
