@@ -2,7 +2,7 @@
 """Install the AI-DLC framework into a project, keep it up to date, and take it out again.
 
   python3 install.py install  <project> [--profile NAME] [--name N] [--ci] [--no-scaffold] [--no-guard] [--commit-hook] [--force] [--runtime R]
-  python3 install.py upgrade  <project> [--dry-run] [--profile P] [--restore] [--commit-hook] [--runtime R]
+  python3 install.py upgrade  <project> [--dry-run] [--profile P] [--restore] [--commit-hook] [--runtime R] [--local]
   python3 install.py status   <project>
   python3 install.py uninstall <project> [--keep-modified]
   python3 install.py list
@@ -10,14 +10,18 @@
 There are two versions of the framework's scripts with the same behaviour: Python and Node.js. install.py installs the Python ones and
 install.mjs the Node.js ones; --runtime python|node picks the other. `upgrade` keeps what a project has, and switches it with --runtime.
 
-`status` compares the installed version with the latest release, which is the highest vX.Y.Z tag on GitHub.
+`status` compares the installed version with the latest release, which is the highest vX.Y.Z tag on GitHub, and `upgrade`
+installs that release, from a clone too. It changes nothing when it cannot find it, or when the project has a newer version.
 
 It runs from a clone, or on its own: without the package beside it, it downloads the package from GitHub to a temporary
 folder, runs that version's installer with the same arguments, and deletes the folder. Then these apply:
-  --ref REF         the branch, tag or commit to install (default: main). In a clone it downloads that version instead of using yours.
+  --ref REF         the branch, tag or commit to use (default: main for `install`, the latest release for `upgrade`). In a clone
+                    it downloads that version instead of using yours.
+  --local           `upgrade` from the clone beside this script, as it is, released or not.
                     `status --ref REF` compares with that version instead of the latest release, which needs no download otherwise.
   AIDLC_REPO        owner/name of a fork (default: tamnk74/aidlc-framework)
-  AIDLC_ARCHIVE     a .tar.gz of the package to use instead of GitHub (no network needed); `status` then compares with it
+  AIDLC_ARCHIVE     a .tar.gz of the package to use instead of GitHub (no network needed); `status` compares with it, and
+                    `upgrade` installs it
   AIDLC_RELEASES    a file holding the tags as GitHub's API lists them, instead of asking GitHub
 A private repository needs the `gh` command line signed in, or GH_TOKEN / GITHUB_TOKEN with read access to its contents.
 
@@ -159,9 +163,58 @@ def fetch_and_run(argv, ref):
         unpack(download(ref), tmp)
         if not is_package(tmp) or not os.path.isfile(os.path.join(tmp, "install.py")):
             sys.exit(f"{REPO} at '{ref}' does not hold the framework (no VERSION, framework/.claude and install.py)")
+        if argv[:1] == ["upgrade"]:          # here, so that it holds for a release whose own installer does not check
+            no_profile(tmp, profile_of(argv))
         return subprocess.call([sys.executable, os.path.join(tmp, "install.py"), *argv], env={**os.environ, "AIDLC_FROM": f"{REPO}@{ref}", "AIDLC_REF": asked, "PYTHONDONTWRITEBYTECODE": "1"})
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def project_of(argv):
+    """The folder named to `upgrade`, read before the arguments are parsed: the release's own installer parses them."""
+    i = 1
+    while i < len(argv):
+        if argv[i] in ("--profile", "--runtime"):
+            i += 2
+            continue
+        if not argv[i].startswith("-"):
+            return argv[i]
+        i += 1
+    return ""
+
+
+def profile_of(argv):
+    """The profile `upgrade` would use: the one named, else the one the project has."""
+    for i, a in enumerate(argv):
+        if a.startswith("--profile="):
+            return a.split("=", 1)[1]
+        if a == "--profile" and i + 1 < len(argv):
+            return argv[i + 1]
+    target = project_of(argv)
+    m = load_manifest(os.path.abspath(target)) if target else None
+    return m.get("profile", "generic") if m else "generic"
+
+
+def no_profile(package, profile):
+    """Upgrading from a package that lacks the project's profile would remove the profile's files."""
+    if profile != "generic" and not os.path.isdir(os.path.join(package, "profiles", profile)):
+        sys.exit(f"this package has no profile '{profile}', which the project uses: nothing was changed. "
+                 "Run `upgrade --local` in the clone that holds profiles/" + profile + ".")
+
+
+def upgrade_to_latest(argv):
+    """Run the latest release's own installer. Nothing changes when there is none, or when the project is past it."""
+    latest, why = latest_release()
+    if not latest:
+        sys.exit("could not find the latest release, so nothing was changed:\n  " + "\n  ".join(why) +
+                 "\nName a version with --ref, or add --local in a clone to install its own files.")
+    target = project_of(argv)
+    m = load_manifest(os.path.abspath(target)) if target else None
+    have = version_key(m["version"]) if m else None
+    if have and have > version_key(latest[1:]):
+        sys.exit(f"{target} has {m['version']}, which is newer than the latest release {latest}: nothing was changed.\n"
+                 f"`--ref {latest}` goes back to the release. To move forward, name a --ref, or add --local in a clone.")
+    return fetch_and_run(argv, latest)
 
 
 def take_ref(argv):
@@ -667,6 +720,7 @@ def cmd_upgrade(a, work):
         sys.exit(f"{target} has no {MANIFEST}: run `install` first")
     was = old.get("version")                     # `old` takes the new version below, before the summary is printed
     profile = a.profile or old["profile"]
+    no_profile(PKG, profile)
     before = old.get("runtime", "python")        # versions before the Node.js scripts did not say
     runtime = a.runtime or before
     files = written_for(payload(profile, runtime), runtime, work)
@@ -872,6 +926,15 @@ def main():
                  "Run it with a newer one")
     argv, ref = take_ref(sys.argv[1:])
     asks_help = not argv or "-h" in argv or "--help" in argv
+    local = "--local" in argv
+    if local and not asks_help and (ref or not is_package(PKG)):
+        sys.exit("--local installs the package beside install.py: use it in a clone, without --ref")
+    # without --ref, `upgrade` takes the latest release; AIDLC_FROM says this is already the copy that was downloaded
+    newest = argv[:1] == ["upgrade"] and not (ref or local or os.environ.get("AIDLC_FROM"))
+    if newest and not asks_help:
+        if os.environ.get("AIDLC_ARCHIVE"):
+            sys.exit(fetch_and_run(argv, None))
+        sys.exit(upgrade_to_latest(argv))
     looks_up = argv[:1] == ["status"] and not os.environ.get("AIDLC_ARCHIVE")      # `status` needs no package to ask for the releases
     if (ref or not (is_package(PKG) or looks_up)) and not asks_help:
         sys.exit(fetch_and_run(argv, ref))
@@ -891,6 +954,7 @@ def main():
     u.add_argument("project")
     u.add_argument("--profile", choices=profiles())
     u.add_argument("--dry-run", action="store_true")
+    u.add_argument("--local", action="store_true", help="install the clone beside install.py, not the latest release")
     u.add_argument("--commit-hook", action="store_true", help="add the git commit-msg hook to this clone")
     u.add_argument("--restore", action="store_true", help="bring back framework files you deleted, and the guard hook")
     u.add_argument("--runtime", choices=sorted(START), help="switch the project to this version of the scripts (default: the one it has)")

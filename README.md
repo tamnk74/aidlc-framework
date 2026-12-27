@@ -90,11 +90,14 @@ Commit all of them, including the manifest. Add `aidlc/config.local.toml` and `_
 Without a clone, run the install command with `upgrade . --dry-run`, then `upgrade .`, in place of `install . --ci`. With one:
 
 ```bash
-cd ~/aidlc-framework && git pull
+cd ~/aidlc-framework && git pull                            # for the newest installer
 python3 install.py upgrade /path/to/your/project --dry-run   # see what would change
 python3 install.py upgrade /path/to/your/project
 python3 install.py status  /path/to/your/project
 ```
+
+`upgrade` installs the latest release, from a clone too. `--ref` picks another branch, tag or commit, and `--local` installs your
+clone's own files.
 
 For each framework file, `upgrade` does the following:
 

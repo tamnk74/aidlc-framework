@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Changed: `upgrade` installs the latest release.** Without `--ref` it installed `main` when downloaded, and whatever was checked out from a
+  clone, released or not. It now installs the highest `vX.Y.Z` tag in both cases.
+  - To install a clone's own files, as before, add **`--local`**. A project with a profile kept in a clone needs it.
+  - It changes nothing when the releases cannot be read, or when the project has a newer version than the latest release.
+  - A clone of a fork takes the releases of `AIDLC_REPO`, which defaults to this repository.
+- **Fixed: an upgrade from a package without the project's profile removed the profile's files.** It now stops and changes nothing.
 - **Fixed: `status` compares with the latest release.** It compared with whatever package it ran from, which without `--ref` was `main`, so a
   project on a release was told to upgrade to unreleased work. It now reads the highest `vX.Y.Z` tag from GitHub and names the command,
   `upgrade --ref vX.Y.Z`. It needs no download, and says so when it cannot read the releases. With `--ref`, or with `AIDLC_ARCHIVE`, it

@@ -65,7 +65,8 @@ class Project(unittest.TestCase):
         return os.path.exists(os.path.join(self.proj, rel))
 
     def inst(self, *args, check=True):
-        return run([sys.executable, os.path.join(self.pkg, "install.py"), *args], self.tmp, check)
+        local = ["--local"] if args[0] == "upgrade" else []      # these tests try the package at hand, not the latest release
+        return run([sys.executable, os.path.join(self.pkg, "install.py"), *args, *local], self.tmp, check)
 
     def release(self, rel, extra):
         """Simulate a new package version that changes one framework file."""
@@ -324,7 +325,7 @@ class Installer(Project):
         with open(os.path.join(self.tmp, "gh.log")) as f:
             self.assertEqual(f.read().strip(), "api repos/me/fork/tarball/feat/x")
         gh('echo "gh: Not Found (HTTP 404)" >&2\nexit 1\n')
-        p = self.alone("upgrade", ".", env={**offline, "GH_TOKEN": "secret-token"}, bin_=bin_)
+        p = self.alone("upgrade", ".", "--ref", "feat/x", env={**offline, "GH_TOKEN": "secret-token"}, bin_=bin_)
         self.assertEqual(p.returncode, 1)
         for part in ("without signing in:", "with GH_TOKEN / GITHUB_TOKEN:", "with gh: gh: Not Found (HTTP 404)", "gh auth login"):
             self.assertIn(part, p.stderr)
@@ -378,6 +379,89 @@ class Installer(Project):
         for part in ("installed 0.2.0", "the latest release could not be read", "with gh: gh: Not Found (HTTP 404)", "framework files:"):
             self.assertIn(part, p.stdout)
         self.assertNotIn("secret-token", p.stdout + p.stderr)
+
+    # upgrade: the latest release
+    def published(self, number, mark):
+        """What GitHub serves for the release `number`, through a `gh` that stands in for it. Returns how to run against it."""
+        self.write("VERSION", number + "\n", root=self.pkg)
+        self.release(CMD, mark)
+        served = shutil.move(self.archive(), os.path.join(self.tmp, "served.tar.gz"))
+        bin_ = os.path.join(self.tmp, "bin")
+        self.write("gh", f'#!/bin/sh\necho "$@" >> "{self.tmp}/gh.log"\ncat "{served}"\n', bin_)
+        os.chmod(os.path.join(bin_, "gh"), 0o755)
+        env = {k: v for k, v in os.environ.items() if k not in ("GH_TOKEN", "GITHUB_TOKEN", "AIDLC_REPO", "AIDLC_ARCHIVE")}
+        env.update({"https_proxy": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9", "TMPDIR": self.scratch(),
+                    "PATH": bin_ + os.pathsep + os.environ["PATH"]})
+        return env
+
+    def clone(self, env, *args):
+        """install.py run from a clone, as it is, with nothing added."""
+        return subprocess.run([sys.executable, os.path.join(self.pkg, "install.py"), *args], cwd=self.tmp, capture_output=True, text=True, env=env)
+
+    def test_upgrade_without_a_ref_installs_the_latest_release_and_not_the_clone(self):
+        self.inst("install", self.proj)
+        env = self.published("0.3.0", "<!-- released -->\n")
+        self.released("v0.2.0", "v0.3.0")
+        env["AIDLC_RELEASES"] = os.environ["AIDLC_RELEASES"]
+        self.write("VERSION", "0.4.0-dev\n", root=self.pkg)
+        self.release(CMD, "<!-- unreleased -->\n")
+        p = self.clone(env, "upgrade", self.proj)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("released", self.read(CMD))
+        self.assertNotIn("unreleased", self.read(CMD))
+        self.assertEqual(json.loads(self.read(MANIFEST))["from"], "tamnk74/aidlc-framework@v0.3.0")
+        self.assertIn("tarball/v0.3.0", self.read("gh.log", self.tmp))
+        p = self.clone(env, "upgrade", self.proj, "--local")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("unreleased", self.read(CMD))
+
+    def test_upgrade_does_not_move_a_project_back_from_a_newer_version(self):
+        self.installed_as("0.4.0-dev")
+        env = self.published("0.3.0", "<!-- released -->\n")
+        self.released("v0.3.0")
+        env["AIDLC_RELEASES"] = os.environ["AIDLC_RELEASES"]
+        p = self.clone(env, "upgrade", self.proj)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("has 0.4.0-dev, which is newer than the latest release v0.3.0", p.stderr)
+        self.assertNotIn("released", self.read(CMD))
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "gh.log")), "nothing was downloaded")
+        self.assertEqual(self.clone(env, "upgrade", self.proj, "--ref", "v0.3.0").returncode, 0)
+
+    def test_upgrade_changes_nothing_when_the_latest_release_is_not_known(self):
+        self.inst("install", self.proj)
+        before = self.read(MANIFEST)
+        env = self.published("0.3.0", "<!-- released -->\n")
+        self.released("nightly")                                     # no vX.Y.Z tag
+        env["AIDLC_RELEASES"] = os.environ["AIDLC_RELEASES"]
+        p = self.clone(env, "upgrade", self.proj)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        for part in ("could not find the latest release", "nothing was changed", "--ref", "--local"):
+            self.assertIn(part, p.stderr)
+        self.assertEqual(self.read(MANIFEST), before)
+
+    def test_a_package_without_the_projects_profile_removes_none_of_its_files(self):
+        self.write("profiles/acme/.claude/skills/acme-check/SKILL.md", "---\nname: acme-check\ndescription: x\n---\n", root=self.pkg)
+        self.inst("install", self.proj, "--profile", "acme")
+        shutil.rmtree(os.path.join(self.pkg, "profiles"))            # a release, or another clone, that never had it
+        env = self.published("0.3.0", "<!-- released -->\n")
+        self.released("v0.3.0")
+        env["AIDLC_RELEASES"] = os.environ["AIDLC_RELEASES"]
+        for args in ((), ("--ref", "v0.3.0"), ("--local",)):
+            p = self.clone(env, "upgrade", self.proj, *args)
+            self.assertEqual(p.returncode, 1, f"{args}: {p.stdout}{p.stderr}")
+            self.assertIn("no profile 'acme'", p.stderr)
+            self.assertTrue(self.exists(".claude/skills/acme-check/SKILL.md"), args)
+            self.assertNotIn("released", self.read(CMD))
+
+    def test_local_means_the_package_beside_the_installer(self):
+        self.inst("install", self.proj)
+        env = {"AIDLC_ARCHIVE": self.archive()}
+        p = self.alone("upgrade", ".", "--local", env=env)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("--local", p.stderr)
+        p = self.inst("upgrade", self.proj, "--ref", "v9", check=False)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("--local", p.stderr)
 
     # the guard hook
     SETTINGS = ".claude/settings.json"
@@ -694,7 +778,8 @@ class NodeVersion(Project):
         os.environ["PATH"] = os.pathsep.join([bin_, os.path.dirname(NODE), was])
 
     def node(self, *args, check=True):
-        return run([NODE, os.path.join(self.pkg, "install.mjs"), *args], self.tmp, check)
+        local = ["--local"] if args[0] == "upgrade" else []
+        return run([NODE, os.path.join(self.pkg, "install.mjs"), *args, *local], self.tmp, check)
 
     def files(self, root=None):
         root = root or self.proj

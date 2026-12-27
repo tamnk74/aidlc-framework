@@ -47,7 +47,7 @@ python3 /tmp/aidlc-install.py install . --ci
 
 ## Install a chosen version
 
-`--ref` takes a branch, a tag or a commit. Without it, `install` and `upgrade` give you `main` as it is now. For a team, name a tag or a commit, so everyone gets the
+`--ref` takes a branch, a tag or a commit. Without it, `install` gives you `main` as it is now, and `upgrade` the latest release. For a team, name a tag or a commit, so everyone gets the
 same files:
 
 ```sh
@@ -95,7 +95,8 @@ curl -fsSL https://raw.githubusercontent.com/tamnk74/aidlc-framework/main/instal
 **No network?** On a machine that has access, run `gh api repos/tamnk74/aidlc-framework/tarball/main > aidlc.tar.gz`. Copy it and
 `install.py` over, then run `AIDLC_ARCHIVE=aidlc.tar.gz python3 install.py install .`.
 
-**Your own fork?** Set `AIDLC_REPO=owner/name`, and use that name in the command.
+**Your own fork?** Set `AIDLC_REPO=owner/name`, and use that name in the command. Set it in a clone of the fork too: `upgrade` takes the
+releases of that repository.
 
 ## If it does not work
 
