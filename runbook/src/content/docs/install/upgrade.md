@@ -41,8 +41,10 @@ Project files (`aidlc/config.toml`, specs, the knowledge hub, the records) are n
 python3 install.py status <project>
 ```
 
-Prints the installed version against the package version, and lists the files you edited, the files that are
-missing and the `.new` files still to merge.
+Prints the installed version against the latest release, and lists the files you edited, the files that are
+missing and the `.new` files still to merge. The latest release is the highest `vX.Y.Z` tag on GitHub; when you are behind it, `status`
+names the command, `upgrade --ref vX.Y.Z`. An `upgrade` without `--ref` from a clone installs what you have checked out, released or not.
+To compare with one version instead, add `--ref`.
 
 ## Uninstall
 

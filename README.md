@@ -104,7 +104,7 @@ For each framework file, `upgrade` does the following:
 - **The package no longer ships it:** it is removed, unless you edited it.
 - **A file of yours sits at a path the package starts shipping:** your file is kept, and ours goes to `.new`.
 
-`status` lists the files you edited, the files that are missing and the `.new` files still to merge. `--profile` switches profiles during an upgrade.
+`status` says whether there is a newer release, and lists the files you edited, the files that are missing and the `.new` files still to merge. `--profile` switches profiles during an upgrade.
 
 ## Uninstall
 

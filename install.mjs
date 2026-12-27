@@ -2340,11 +2340,15 @@ const __doc__ = `Install the AI-DLC framework into a project, keep it up to date
 There are two versions of the framework's scripts with the same behaviour: Python and Node.js. install.mjs installs the Python ones and
 install.mjs the Node.js ones; --runtime python|node picks the other. \`upgrade\` keeps what a project has, and switches it with --runtime.
 
+\`status\` compares the installed version with the latest release, which is the highest vX.Y.Z tag on GitHub.
+
 It runs from a clone, or on its own: without the package beside it, it downloads the package from GitHub to a temporary
 folder, runs that version's installer with the same arguments, and deletes the folder. Then these apply:
   --ref REF         the branch, tag or commit to install (default: main). In a clone it downloads that version instead of using yours.
+                    \`status --ref REF\` compares with that version instead of the latest release, which needs no download otherwise.
   AIDLC_REPO        owner/name of a fork (default: tamnk74/aidlc-framework)
-  AIDLC_ARCHIVE     a .tar.gz of the package to use instead of GitHub (no network needed)
+  AIDLC_ARCHIVE     a .tar.gz of the package to use instead of GitHub (no network needed); \`status\` then compares with it
+  AIDLC_RELEASES    a file holding the tags as GitHub's API lists them, instead of asking GitHub
 A private repository needs the \`gh\` command line signed in, or GH_TOKEN / GITHUB_TOKEN with read access to its contents.
 
 What is installed:
@@ -2380,7 +2384,7 @@ const NODE_WORDS = $.tuple([
 ]);
 /** 'generic' (the core alone) plus every folder under profiles/ that holds files. */
 function profiles() {
-  const root = os.path.join(PKG, "profiles");
+  const root = (PKG ? os.path.join(PKG, "profiles") : "");  // `status` on its own has no package
   const found = (os.path.isdir(root) ? $.sorted($.arr(os.listdir(root)).filter((d) => $.arr(os.walk(os.path.join(root, d))).some(([, _, fs]) => $.T(fs)))) : []);
   return $.plus(["generic"], found);
 }
@@ -2390,13 +2394,13 @@ function is_package(folder) {
   return ($.bool(folder) && os.path.isfile(os.path.join(folder, "VERSION")) && os.path.isdir(os.path.join(folder, "framework", ".claude")));
 }
 
-function get(url, token = "") {
+function get(url, token = "", timeout = 60) {
   let r;
   const req = urllib.request.Request(url, { headers: $.dict({ "User-Agent": "aidlc-framework-installer" }) });
   if ($.T(token)) {
     req.add_unredirected_header("Authorization", `Bearer ${$.str(token)}`);  // GitHub redirects the download: the token stays behind
   }
-  const $$1 = urllib.request.urlopen(req, { timeout: 60 });
+  const $$1 = urllib.request.urlopen(req, { timeout: timeout });
   r = $.enter($$1);
   try {
     return r.read();
@@ -2405,27 +2409,17 @@ function get(url, token = "") {
   }
 }
 
-/** The package as .tar.gz bytes: a local archive, else GitHub without signing in, with a token, or through gh. */
-function download(ref) {
-  let f, e, p;
-  const local = $.get(os.environ, "AIDLC_ARCHIVE");
-  if ($.T(local)) {
-    const $$2 = $.open(local, "rb");
-    f = $.enter($$2);
-    try {
-      return f.read();
-    } finally {
-      $.exit($$2);
-    }
-  }
+/** (what GitHub answered, []), asked without signing in, then with a token, then through gh. (None, what was tried) when none worked. */
+function from_github(url, api_path, timeout = 60) {
+  let e, p;
   const [tried, token] = [[], $.or($.get(os.environ, "GH_TOKEN"), () => $.get(os.environ, "GITHUB_TOKEN"))];
-  const ways = [$.tuple(["without signing in", `https://codeload.github.com/${$.str(REPO)}/tar.gz/${$.str(ref)}`, ""])];
+  const ways = [$.tuple(["without signing in", url, ""])];
   if ($.T(token)) {
-    $.append(ways, $.tuple(["with GH_TOKEN / GITHUB_TOKEN", `https://api.github.com/repos/${$.str(REPO)}/tarball/${$.str(ref)}`, token]));
+    $.append(ways, $.tuple(["with GH_TOKEN / GITHUB_TOKEN", `https://api.github.com/${$.str(api_path)}`, token]));
   }
-  for (const [name, url, tok] of $.iter(ways)) {
+  for (const [name, where, tok] of $.iter(ways)) {
     try {
-      return get(url, tok);
+      return $.tuple([get(where, tok, timeout), []]);
     } catch ($$e) {
       if ($.is_error($$e, urllib.error.URLError, $.OSError)) {
         e = $$e;
@@ -2436,23 +2430,86 @@ function download(ref) {
     }
   }
   if ($.T(shutil.which("gh"))) {
-    p = subprocess.run(["gh", "api", `repos/${$.str(REPO)}/tarball/${$.str(ref)}`], { capture_output: true, stdin: subprocess.DEVNULL });
+    p = subprocess.run(["gh", "api", api_path], { capture_output: true, stdin: subprocess.DEVNULL });
     if ($.eq(p.returncode, 0)) {
-      return p.stdout;
+      return $.tuple([p.stdout, []]);
     }
     $.append(tried, $.plus("with gh: ", $.at($.or($.splitlines($.strip($.decode(p.stderr, { errors: "replace" }))), () => ["failed"]), 0)));
   } else {
     $.append(tried, "with gh: not installed");
   }
-  sys.exit(((`could not download ${$.str(REPO)} at '${$.str(ref)}':\n  ` + $.join("\n  ", tried)) + "\nFor a private repository run `gh auth login`, or set GH_TOKEN to a token that can read it. Check that the branch or tag exists."));
+  return $.tuple([null, tried]);
+}
+
+/** The package as .tar.gz bytes: a local archive, else GitHub. */
+function download(ref) {
+  let f;
+  const local = $.get(os.environ, "AIDLC_ARCHIVE");
+  if ($.T(local)) {
+    const $$2 = $.open(local, "rb");
+    f = $.enter($$2);
+    try {
+      return f.read();
+    } finally {
+      $.exit($$2);
+    }
+  }
+  const [data, tried] = $.unpack(from_github(`https://codeload.github.com/${$.str(REPO)}/tar.gz/${$.str(ref)}`, `repos/${$.str(REPO)}/tarball/${$.str(ref)}`), 2);
+  if (data == null) {
+    sys.exit(((`could not download ${$.str(REPO)} at '${$.str(ref)}':\n  ` + $.join("\n  ", tried)) + "\nFor a private repository run `gh auth login`, or set GH_TOKEN to a token that can read it. Check that the branch or tag exists."));
+  }
+  return data;
+}
+
+/** A version in the order of releases: 0.2.0 < 0.3.0-dev < 0.3.0 < 0.10.0. None when it is not one. */
+function version_key(number) {
+  const m = re.match(String.raw`(\d+)\.(\d+)\.(\d+)(-.+)?$`, number);
+  return ($.T(m) ? $.tuple([$.int(m.group(1)), $.int(m.group(2)), $.int(m.group(3)), ($.T(m.group(4)) ? 0 : 1)]) : null);
+}
+
+/** ("v0.2.0", []), the highest vX.Y.Z tag of the repository, or ("", why it is not known). */
+function latest_release() {
+  let f, data, path, tried, names;
+  const local = $.get(os.environ, "AIDLC_RELEASES");
+  if ($.T(local)) {
+    const $$3 = $.open(local, "rb");
+    f = $.enter($$3);
+    try {
+      data = f.read();
+    } finally {
+      $.exit($$3);
+    }
+  } else {
+    path = `repos/${$.str(REPO)}/git/matching-refs/tags/v`;
+    [data, tried] = $.unpack(from_github(`https://api.github.com/${path}`, path, 10), 2);
+    if (data == null) {
+      return $.tuple(["", tried]);
+    }
+  }
+  try {
+    names = $.arr(json.loads($.decode(data))).map((row) => $.at($.split($.at(row, "ref"), "/"), -1));
+  } catch ($$e) {
+    if ($.is_error($$e, $.ValueError, $.KeyError, $.TypeError)) {
+      return $.tuple(["", ["the answer is not a list of tags"]]);
+    } else {
+      throw $$e;
+    }
+  }
+  let latest = "";
+  for (const name of $.iter(names)) {
+    if ($.T(re.match(String.raw`v\d+\.\d+\.\d+$`, name)) && (!$.T(latest) || $.gt(version_key($.slice(name, 1)), version_key($.slice(latest, 1))))) {
+      latest = name;
+    }
+  }
+  return $.tuple([latest, ($.T(latest) ? [] : [`${$.str(REPO)} has no vX.Y.Z tag`])]);
 }
 
 /** Write the files the installer needs. Only plain files, and only inside the folder. */
 function unpack(data, folder) {
   let tar, rel, dst, f, e;
   try {
-    const $$3 = tarfile.open({ fileobj: io.BytesIO(data), mode: "r:gz" });
-    tar = $.enter($$3);
+    const $$4 = tarfile.open({ fileobj: io.BytesIO(data), mode: "r:gz" });
+    tar = $.enter($$4);
     try {
       for (const m of $.iter(tar.getmembers())) {
         rel = ($.in_("/", m.name) ? $.at($.split(m.name, "/", 1), 1) : "");  // GitHub puts everything in one top folder
@@ -2461,16 +2518,16 @@ function unpack(data, folder) {
         }
         dst = os.path.join(folder, ...$.arr($.split(rel, "/")));
         os.makedirs(os.path.dirname(dst), { exist_ok: true });
-        const $$4 = $.open(dst, "wb");
-        f = $.enter($$4);
+        const $$5 = $.open(dst, "wb");
+        f = $.enter($$5);
         try {
           f.write(tar.extractfile(m).read());
         } finally {
-          $.exit($$4);
+          $.exit($$5);
         }
       }
     } finally {
-      $.exit($$3);
+      $.exit($$4);
     }
   } catch ($$e) {
     if ($.is_error($$e, tarfile.TarError, $.OSError, $.EOFError)) {
@@ -2483,7 +2540,8 @@ function unpack(data, folder) {
 }
 
 function fetch_and_run(argv, ref) {
-  ref = $.or(ref, () => "main");
+  let asked;
+  [asked, ref] = [$.or(ref, () => ""), $.or(ref, () => "main")];
   $.print(`Fetching ${$.str($.or($.get(os.environ, "AIDLC_ARCHIVE"), () => `${$.str(REPO)} at ${$.str(ref)} from GitHub`))} ...`, { flush: true });
   const tmp = tempfile.mkdtemp({ prefix: "aidlc-framework-" });
   try {
@@ -2491,7 +2549,7 @@ function fetch_and_run(argv, ref) {
     if (!$.T(is_package(tmp)) || !os.path.isfile(os.path.join(tmp, "install.mjs"))) {
       sys.exit(`${$.str(REPO)} at '${$.str(ref)}' does not hold the framework (no VERSION, framework/.claude and install.mjs)`);
     }
-    return subprocess.call([sys.executable, os.path.join(tmp, "install.mjs"), ...$.arr(argv)], { env: $.dict([...$.items(os.environ), ["AIDLC_FROM", `${$.str(REPO)}@${$.str(ref)}`], ["PYTHONDONTWRITEBYTECODE", "1"]]) });
+    return subprocess.call([sys.executable, os.path.join(tmp, "install.mjs"), ...$.arr(argv)], { env: $.dict([...$.items(os.environ), ["AIDLC_FROM", `${$.str(REPO)}@${$.str(ref)}`], ["AIDLC_REF", asked], ["PYTHONDONTWRITEBYTECODE", "1"]]) });
   } finally {
     shutil.rmtree(tmp, { ignore_errors: true });
   }
@@ -2529,12 +2587,12 @@ function version() {
 function sha(path) {
   let f;
   const h = hashlib.sha256();
-  const $$5 = $.open(path, "rb");
-  f = $.enter($$5);
+  const $$6 = $.open(path, "rb");
+  f = $.enter($$6);
   try {
     $.update(h, f.read());
   } finally {
-    $.exit($$5);
+    $.exit($$6);
   }
   return h.hexdigest();
 }
@@ -2542,12 +2600,12 @@ function sha(path) {
 function read(path, default_ = "") {
   let f;
   try {
-    const $$6 = $.open(path, { encoding: "utf-8" });
-    f = $.enter($$6);
+    const $$7 = $.open(path, { encoding: "utf-8" });
+    f = $.enter($$7);
     try {
       return f.read();
     } finally {
-      $.exit($$6);
+      $.exit($$7);
     }
   } catch ($$e) {
     if ($.is_error($$e, $.OSError)) {
@@ -2561,12 +2619,12 @@ function read(path, default_ = "") {
 function write(path, text) {
   let f;
   os.makedirs(os.path.dirname(path), { exist_ok: true });
-  const $$7 = $.open(path, "w", { encoding: "utf-8" });
-  f = $.enter($$7);
+  const $$8 = $.open(path, "w", { encoding: "utf-8" });
+  f = $.enter($$8);
   try {
     f.write(text);
   } finally {
-    $.exit($$7);
+    $.exit($$8);
   }
 }
 
@@ -2619,12 +2677,12 @@ function written_for(files, runtime, work) {
       continue;
     }
     try {
-      const $$8 = $.open(src, { encoding: "utf-8", newline: "" });
-      f = $.enter($$8);
+      const $$9 = $.open(src, { encoding: "utf-8", newline: "" });
+      f = $.enter($$9);
       try {
         old = f.read();
       } finally {
-        $.exit($$8);
+        $.exit($$9);
       }
     } catch ($$e) {
       if ($.is_error($$e, $.ValueError)) {
@@ -2639,12 +2697,12 @@ function written_for(files, runtime, work) {
       $.put(out, rel, os.path.join(work, ...$.arr($.split(rel, "/"))));
       os.makedirs(os.path.dirname($.at(out, rel)), { exist_ok: true });
       shutil.copy2(src, $.at(out, rel));
-      const $$9 = $.open($.at(out, rel), "w", { encoding: "utf-8", newline: "" });
-      f = $.enter($$9);
+      const $$10 = $.open($.at(out, rel), "w", { encoding: "utf-8", newline: "" });
+      f = $.enter($$10);
       try {
         f.write(new_);
       } finally {
-        $.exit($$9);
+        $.exit($$10);
       }
     }
   }
@@ -2982,12 +3040,12 @@ function commit_script(target, runtime) {
 function hook_text(path) {
   let f;
   try {
-    const $$10 = $.open(path, { encoding: "utf-8", errors: "replace" });
-    f = $.enter($$10);
+    const $$11 = $.open(path, { encoding: "utf-8", errors: "replace" });
+    f = $.enter($$11);
     try {
       return f.read();
     } finally {
-      $.exit($$10);
+      $.exit($$11);
     }
   } catch ($$e) {
     if ($.is_error($$e, $.OSError)) {
@@ -3296,6 +3354,30 @@ function cmd_upgrade(a, work) {
   }
 }
 
+/** (how the installed version stands, to end status's first line; why, when that is not known) */
+function standing(installed) {
+  let hint, note;
+  const ref = $.get(os.environ, "AIDLC_REF");
+  if ($.T(ref) || ($.T($.get(os.environ, "AIDLC_ARCHIVE")) && !$.T($.get(os.environ, "AIDLC_RELEASES")))) {
+    // compare with the package at hand
+    hint = ($.T(ref) ? `upgrade --ref ${$.str(ref)}` : "upgrade");
+    return $.tuple([(`package is ${$.str(version())}` + (!$.eq(installed, version()) ? `  -> run \`${hint}\`` : "  (current)")), []]);
+  }
+  const [latest, why] = $.unpack(latest_release(), 2);
+  if (!$.T(latest)) {
+    return $.tuple(["the latest release could not be read", why]);
+  }
+  const mine = version_key(installed);
+  if ($.eq(installed, $.slice(latest, 1))) {
+    note = "(current)";
+  } else if ($.T(mine) && $.gt(mine, version_key($.slice(latest, 1)))) {
+    note = "(yours is newer: not released yet)";
+  } else {
+    note = `-> run \`upgrade --ref ${$.str(latest)}\``;
+  }
+  return $.tuple([`latest release is ${$.str(latest)}  ${note}`, []]);
+}
+
 function cmd_status(a, _work) {
   let p;
   const target = os.path.abspath(a.project);
@@ -3316,7 +3398,11 @@ function cmd_status(a, _work) {
       $.append(pending, $.plus(rel, ".new"));
     }
   }
-  $.print((`installed ${$.str($.at(m, "version"))} (${$.str($.at(m, "profile"))} profile, ${$.str($.at(START, runtime))} scripts) on ${$.str($.slice($.at(m, "installed"), null, 10))} from ${$.str($.get(m, "from", "a clone"))}; package is ${$.str(version())}` + (!$.eq($.at(m, "version"), version()) ? "  -> run `upgrade`" : "  (current)")));
+  const [stands, why] = $.unpack(standing($.at(m, "version")), 2);
+  $.print(`installed ${$.str($.at(m, "version"))} (${$.str($.at(m, "profile"))} profile, ${$.str($.at(START, runtime))} scripts) on ${$.str($.slice($.at(m, "installed"), null, 10))} from ${$.str($.get(m, "from", "a clone"))}; ${$.str(stands)}`);
+  for (const line of $.iter(why)) {
+    $.print(`  ${$.str(line)}`);
+  }
   $.print(`${$.str($.len($.at(m, "files")))} framework files: ${$.str($.len(modified))} edited by you, ${$.str($.len(missing))} missing, ${$.str($.len(pending))} .new file(s) to merge`);
   $.print(("guard: " + ($.T(guard_on(target)) && os.path.isfile(os.path.join(target, script(".claude/hooks/aidlc_guard", runtime))) ? "active, in Claude Code sessions started in this folder" : "NOT active (`upgrade --restore` turns it on)")));
   $.print(("commit check: " + ($.T(commit_check_on(target, runtime)) ? "on in this clone" : "off (`upgrade --commit-hook` turns it on)")));
@@ -3399,7 +3485,8 @@ function main() {
   }
   const [argv, ref] = $.unpack(take_ref($.slice(sys.argv, 1)), 2);
   const asks_help = (!$.T(argv) || $.in_("-h", argv) || $.in_("--help", argv));
-  if (($.T(ref) || !$.T(is_package(PKG))) && !asks_help) {
+  const looks_up = ($.eq($.slice(argv, null, 1), ["status"]) && !$.T($.get(os.environ, "AIDLC_ARCHIVE")));  // `status` needs no package to ask for the releases
+  if (($.T(ref) || !($.T(is_package(PKG)) || looks_up)) && !asks_help) {
     sys.exit(fetch_and_run(argv, ref));
   }
   const ap = argparse.ArgumentParser({ description: __doc__, formatter_class: argparse.RawDescriptionHelpFormatter });
@@ -3428,12 +3515,12 @@ function main() {
   x.add_argument("--keep-modified", { action: "store_true", help: "keep framework files you edited" });
   sp.add_parser("list");
   const a = ap.parse_args(argv);
-  const $$11 = tempfile.TemporaryDirectory({ prefix: "aidlc-write-" });
-  work = $.enter($$11);
+  const $$12 = tempfile.TemporaryDirectory({ prefix: "aidlc-write-" });
+  work = $.enter($$12);
   try {
     ($.at($.dict({ install: cmd_install, upgrade: cmd_upgrade, status: cmd_status, uninstall: cmd_uninstall, list: cmd_list }), a.cmd))(a, work);
   } finally {
-    $.exit($$11);
+    $.exit($$12);
   }
 }
 
