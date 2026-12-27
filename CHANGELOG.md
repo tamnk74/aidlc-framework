@@ -1,6 +1,30 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-27)
+
+**After you upgrade**
+
+`upgrade` replaces the framework's files and its managed block in `CLAUDE.md`, and the first one adds the guard hook. It does not change the
+rest of your project. If your project keeps copies of the skills and agents (`mirror_dirs`), run `aidlc_doctor.py --sync-mirror` afterwards: the
+doctor fails until the copies match.
+
+What can now fail or be refused, in a project that passed on 0.1.0:
+
+- `tc_check.py`, `release_gate.py` and `ac_test_coverage.py` fail when they can read no acceptance criterion.
+- G2 fails a feature with no stories, and G4 a readiness report that does not exist.
+- A changed Tier 3 source file that no mutation tool covers fails G3 and G4, until `[develop] mutation_command` is set or the approver accepts
+  it by name.
+- `batch_check.py` refuses a task that does not exist or is already done. `release_gate.py` and `predeploy_check.py` refuse an unknown feature.
+- A commit that names no model counts as written by hand, so its author cannot sign the review record.
+- The doctor fails when a document names an `/aidlc...` command that is not installed.
+- The guard refuses an agent's pushes, version tags and pull request merges. `--no-guard` leaves it out.
+
+What to add by hand, if you want it:
+
+- In your CI workflow: the step "What this change still lacks before it merges" from `templates/ci/aidlc.yml`.
+- In `aidlc/config.toml`: `[commands] baseline`, `[gates] strict` (off by default) and `[review] source = "pull_request"` (needs `gh`; without it
+  G3 keeps the signed review record).
+- `docs/aidlc/policy.md`: copy `templates/policy.md` and decide its lines. Until then the defaults hold.
 
 - **New: a blueprint for building the framework.** `BLUEPRINT.md` sets out what to build, which formats to fix first, the order to build in and
   how to know each step is done, for someone who has not worked on it. It is not installed, so projects see no change.
