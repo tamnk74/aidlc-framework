@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **New:** "Try it early": the first bolt of anything a person uses is a thin path they can run, handed to them before its
+  full test round and review. Each task still starts with a failing test, and no gate changes.
+- **New:** a limit on agents that build, test or run models: one per 4 cores and 8 GB of memory, and more than one only
+  while the computer's load is below its core count.
+
 - **Changed: `upgrade` installs the latest release.** Without `--ref` it installed `main` when downloaded, and whatever was checked out from a
   clone, released or not. It now installs the highest `vX.Y.Z` tag in both cases.
   - To install a clone's own files, as before, add **`--local`**. A project with a profile kept in a clone needs it.

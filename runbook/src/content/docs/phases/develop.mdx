@@ -58,6 +58,16 @@ Side tasks, any time: `/aidlc-refactor` (green before and after), `/aidlc-debug`
 test, then `/aidlc-fix`), `/aidlc-explain` (read-only), `/aidlc-mutate` (do the tests really catch it?).
 </Aside>
 
+## Pace of a build
+
+- **Try it early.** When there is something you can see or use, the first bolt is a thin path you can run yourself, from your
+  input to a result. You get it before its full test round and review, and before more is built on it; so does a feature you
+  add on the way. Each task still starts with a failing test, a fault that could lose or expose your data is repaired first
+  (or you try a copy), and no gate changes.
+- **Agents fit the computer.** Claude runs at most one agent that builds, tests or runs a model for every 4 cores and every
+  8 GB of memory, whichever is fewer, and more than one only while the load is below the number of cores. It says how many
+  are waiting.
+
 ## Gate G3
 
 <GateTable only="G3" />
