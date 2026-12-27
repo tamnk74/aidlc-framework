@@ -58,13 +58,21 @@ export function* added_lines(diff) {
 }
 
 export function main() {
-  let c, key, n;
+  let known, ref, c, key, n;
   const ap = argparse.ArgumentParser();
   ap.add_argument("--repo", { default: "." });
   ap.add_argument("--base");
   ap.add_argument("--commits", { nargs: "*", default: [] });
   const a = ap.parse_args();
   git(a.repo, "rev-parse", "--is-inside-work-tree");
+  if ($.T(a.base)) {
+    known = (r) => $.eq(subprocess.run(["git", "-C", a.repo, "rev-parse", "-q", "--verify", $.plus(r, "^{commit}")], { capture_output: true }).returncode, 0);
+    ref = $.first($.tuple([a.base, $.plus("origin/", a.base)]), (r) => ($.T(known(r))), (r) => r, "");
+    if (!$.T(ref)) {
+      sys.exit(`cannot compare with '${$.str(a.base)}': no commit named ${$.str(a.base)} or origin/${$.str(a.base)} here. Fetch it, or pass --base <ref>`);
+    }
+    a.base = ref;
+  }
   let [changed, items] = [$.set(), []];
   const diffs = $.plus([git(a.repo, "diff", "HEAD", "--unified=0")], $.arr(a.commits).map((c) => git(a.repo, "show", "--format=", "--unified=0", c)));
   if ($.T(a.base)) {

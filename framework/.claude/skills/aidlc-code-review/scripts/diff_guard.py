@@ -60,6 +60,12 @@ def main():
     ap.add_argument("--commits", nargs="*", default=[])
     a = ap.parse_args()
     git(a.repo, "rev-parse", "--is-inside-work-tree")
+    if a.base:
+        known = lambda r: subprocess.run(["git", "-C", a.repo, "rev-parse", "-q", "--verify", r + "^{commit}"], capture_output=True).returncode == 0
+        ref = next((r for r in (a.base, "origin/" + a.base) if known(r)), "")
+        if not ref:
+            sys.exit(f"cannot compare with '{a.base}': no commit named {a.base} or origin/{a.base} here. Fetch it, or pass --base <ref>")
+        a.base = ref
     changed, items = set(), []
     diffs = [git(a.repo, "diff", "HEAD", "--unified=0")] + [git(a.repo, "show", "--format=", "--unified=0", c) for c in a.commits]
     if a.base:

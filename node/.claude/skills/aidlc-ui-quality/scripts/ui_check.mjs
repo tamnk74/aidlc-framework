@@ -313,7 +313,7 @@ export function ui_files(repo) {
 
 /** {file: the lines the change added}. Uncommitted lines are counted in the file as it is now. */
 export function added(repo, base) {
-  const point = git(repo, "merge-base", base, "HEAD");
+  const point = $.or(git(repo, "merge-base", base, "HEAD"), () => git(repo, "merge-base", $.plus("origin/", base), "HEAD"));
   if (point == null) {
     sys.exit(`no merge base with ${$.str(base)}: name the branch this change will merge into with --base`);
   }
