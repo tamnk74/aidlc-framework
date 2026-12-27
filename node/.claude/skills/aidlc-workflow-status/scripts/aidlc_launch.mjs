@@ -9,7 +9,8 @@ Not a command. Imported by release_manifest.mjs, assurance_run.mjs, assurance_ch
 rollback_rehearse.mjs, smoke.mjs and delivery_metrics.mjs. Standard library only.
 
 The framework's reading of a release: the release candidate (RC) is a git ref, normally the feature branch with
-every ticket merged into it; the base is the last `v*` tag, else the default branch. The release is the
+every ticket merged into it; the base is the last `v*` tag before it, else the default branch, else (the work is
+already merged and nothing was ever tagged) the commit that brought the framework in. The release is the
 merge or deploy the owner asks for (G5), then optionally a `v*` tag. Evidence for
 one release lives in `<feature>/operations/release/`, keyed by the RC's commit so a stale result shows. */
 
@@ -19,13 +20,27 @@ export function release_dir(feature, ...parts) {
   return os.path.join(feature, "operations", "release", ...$.arr(parts));
 }
 
-export function last_tag(repo) {
-  const tags = $.split(D.git(repo, "tag", "--list", "v*", "--sort=-v:refname")).filter((t) => $.T(t));
-  return (tags.length > 0 ? $.at(tags, 0) : null);
+/** The newest v* tag; with `rc`, the newest one that is not the release candidate itself. */
+export function last_tag(repo, rc = null) {
+  const tip = ($.T(rc) ? sha(repo, rc) : "");
+  return $.first($.split(D.git(repo, "tag", "--list", "v*", "--sort=-v:refname")), (t) => (!$.T(tip) || !$.eq(sha(repo, t), tip)), (t) => t, null);
 }
 
-export function default_base(repo, cfg) {
-  return $.or(last_tag(repo), () => $.get($.get($.or(cfg, () => $.dict()), "project", $.dict()), "default_branch", "main"));
+/** What the release is compared with. Once the work is merged, the default branch differs from the release in nothing,
+ * and every check of an empty release passes: then it is everything since the framework came in. */
+export function default_base(repo, cfg, rc = "HEAD") {
+  const main = $.get($.get($.or(cfg, () => $.dict()), "project", $.dict()), "default_branch", "main");
+  const ref = D.base_ref(repo, main);
+  const ahead = ($.T(ref) ? $.strip(D.git(repo, "rev-list", "--count", `${$.str(ref)}..${$.str(rc)}`)) : "0");
+  return $.or(last_tag(repo, rc), () => (!$.in_(ahead, $.tuple(["", "0"])) ? ref : $.or(D.adopted(repo, cfg), () => $.or(ref, () => main))));
+}
+
+/** Why there is nothing to release between base and rc, or "". */
+export function empty_release(repo, base, rc) {
+  if ($.T(sha(repo, base)) && $.T(sha(repo, rc)) && $.strip(D.git(repo, "rev-list", "--count", `${$.str(base)}..${$.str(rc)}`)) === "0") {
+    return `no commits in ${$.str(base)}..${$.str(rc)}: there is nothing in this release to check. Pass --base with the version it is compared with`;
+  }
+  return "";
 }
 
 export function sha(repo, ref) {

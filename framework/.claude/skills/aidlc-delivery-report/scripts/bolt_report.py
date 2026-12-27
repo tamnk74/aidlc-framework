@@ -4,8 +4,11 @@
 Usage: bolt_report.py tasks.md [--set T-003 done|in-progress|blocked|todo [--note "text"]]
 Reads optional Status and Notes columns (status defaults to todo). Est: S=4h, M=8h, L=16h, XL=32h or a number.
 """
-import argparse, re, sys
+import argparse, os, re, sys
 from collections import defaultdict
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "aidlc-workflow-status", "scripts"))
+import aidlc_specs as S  # shared readers
 
 HOURS = {"S": 4, "M": 8, "L": 16, "XL": 32}
 STATUSES = ["todo", "in-progress", "done", "blocked"]
@@ -51,7 +54,7 @@ def hrs(e):
 
 
 def st(r):
-    s = r.get("status", "").strip().lower().replace(" ", "-")
+    s = S.task_status(r.get("status"))
     return s if s in STATUSES else "todo"
 
 

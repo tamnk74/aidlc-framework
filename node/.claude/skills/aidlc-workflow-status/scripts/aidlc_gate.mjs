@@ -6,7 +6,7 @@ import * as aidlc_config from "./aidlc_config.mjs";
 import * as aidlc_develop from "./aidlc_develop.mjs";
 import * as aidlc_launch from "./aidlc_launch.mjs";
 import * as aidlc_trace from "./aidlc_trace.mjs";
-const { argparse, datetime, glob, json, os, re, subprocess, sys } = $.std;
+const { argparse, concurrent, datetime, glob, json, os, re, subprocess, sys } = $.std;
 const __file__ = $.file(import.meta.url);
 const __doc__ = `Prepare the evidence pack for one gate: run that gate's checks and print them in one table.
 
@@ -16,6 +16,9 @@ Usage:
   aidlc_gate.mjs merge [--base origin/main] [--strict]   # what the features this branch touches still lack: in strict mode a
                                       # missing gate exits 1; --strict also fails on missing evidence, in either mode
   aidlc_gate.mjs all --root NNN        # every gate still open up to G4, in one page: only what needs attention
+The feature may also stand beside the gate, in either order: aidlc_gate.mjs G4 001.
+G3 without a ticket in --scope checks every finished task that no approved G3 row names, one row per check. A ticket that shares its
+branch with others, or is merged already, is judged by its own commits.
 
 G1 Requirements Signoff, G2 Spec Freeze, G3 Code Review, G4 Release Readiness, G5 Deployment Approval
 (framework section 3). The pack lists each check as PASS, WARN or FAIL, then the open questions, the
@@ -61,6 +64,7 @@ export class Pack {
   /** Run another skill's checker. Its exit code decides; its last line is the detail. */
   run(name, skill, script, args, warn = false) {
     const self = this;
+    let after, end, listed;
     const path = os.path.join(SKILLS, skill, "scripts", script);
     if (!os.path.isfile(path)) {
       return self.add(name, "WARN", `${$.str(skill)}/scripts/${$.str(script)} is not installed; do this check by hand`);
@@ -73,6 +77,15 @@ export class Pack {
     if ($.in_("## Blockers", lines)) {
       // diff_guard.mjs lists them under a heading, which itself says nothing
       detail = ($.T(p.returncode) ? $.slice($.lstrip($.at(lines, $.plus($.index(lines, "## Blockers"), 1)), "- "), null, 200) : "no blockers");
+    } else if ($.in_("## Failures", lines) && $.T(p.returncode)) {
+      after = $.slice(lines, $.plus($.index(lines, "## Failures"), 1));
+      end = $.first($.enumerate(after), ([i, l]) => ($.startswith(l, "#") || $.startswith(l, "Coverage:")), ([i, l]) => i, $.len(after));
+      listed = $.arr($.slice(after, null, end)).filter((l) => $.startswith(l, "- "));
+      detail = (listed.length > 0 ? $.slice(($.lstrip($.at(listed, 0), "- ") + ($.len(listed) > 1 ? ` (+${$.str(($.len(listed) - 1))} more)` : "")), null, 200) : detail);
+    }
+    const nothing = $.first(lines, (l) => ($.startswith(l, "Nothing to scan")), (l) => l, "");
+    if ($.T(nothing) && $.eq(p.returncode, 0)) {
+      return self.add(name, "WARN", $.slice(`\`${$.str(script)}\`: ${$.str(nothing)}`, null, 200));
     }
     if (!$.eq(p.returncode, 0) && first_fail.length > 0) {
       detail = $.slice($.plus($.at(first_fail, 0), ($.len(first_fail) > 1 ? ` (+${$.str(($.len(first_fail) - 1))} more)` : "")), null, 200);
@@ -150,7 +163,7 @@ export function g1(p, F, a) {
 }
 
 export function g2(p, F, a) {
-  let waiting, f, u, untraced, t, ui;
+  let waiting, f, u, untraced, ui;
   const J = (...x) => os.path.join(F, ...$.arr(x));
   const [stories, reqs] = [J("inception", "user-stories.md"), J("inception", "requirements.md")];
   const arch = $.arr($.tuple(["architecture.md", "design-note.md"])).filter((f) => os.path.isfile(J("construction", f)));
@@ -203,8 +216,7 @@ export function g2(p, F, a) {
     p.ok(`gRPC contracts name their stories (${$.str($.len(protos))} .proto)`, !(untraced.length > 0), (untraced.length > 0 ? `no story for: ${$.join(", ", $.slice(untraced, null, 10))}` : ""), true);
   }
   if (os.path.isdir(J("design")) && $.T(os.listdir(J("design")))) {
-    t = S.read(J("design", "traceability.md"));
-    p.ok("Design traceability", $.in_("Result: PASS", t), ("design/traceability.md " + ($.in_("Result: PASS", t) ? "Result: PASS" : "missing or FAIL; run design_trace.mjs")));
+    p.run("Design traceability", "aidlc-design-traceability", "design_trace.mjs", ["--root", F]);  // the file may be older than the design
     if (os.path.isfile(J("design", "visual-direction.md"))) {
       p.run("Visual direction chosen by a person, contrast checked", "aidlc-visual-direction", "direction_check.mjs", ["--root", F]);
     }
@@ -246,59 +258,124 @@ export function fast_page(p, F, a) {
   p.run("One page: complete, small, Tier 1-2", "aidlc-fast-lane", "change_check.mjs", ["--root", F]);
 }
 
-export function g3(p, F, a) {
-  let tk, rec, pr;
-  const args = ($.T(a.base) ? ["--base", a.base] : []);
-  const root = ["--root", F];
-  const tid = aidlc_develop.task_from_scope(F, a.scope);
-  const fast = aidlc_develop.is_fast(F);
+/** The Phase 3 checks of one ticket: (rows, the ticket's own change). */
+export function ticket_checks(F, tid, a, base, fast) {
+  const [p, root, tk, args] = [new Pack(), ["--root", os.path.basename(os.path.normpath(F))], ["--ticket", tid], ["--base", base]];
+  const own = ($.T(aidlc_develop.is_git(a._repo)) ? aidlc_develop.ticket_change(a._repo, base, F, tid, aidlc_config.load()) : null);
   if ($.T(fast)) {
     p.run("Page approved before the code, unchanged since; diff inside it", "aidlc-fast-lane", "change_check.mjs", $.plus($.plus(root, ["--require-approved"]), args));
   }
-  if ($.T(tid)) {
-    tk = ["--ticket", tid];
-    if ($.T(fast)) {
-
-    } else if (os.path.isfile(aidlc_develop.ticket_path(F, tid))) {
-      p.run(`Ticket contract (${$.str(tid)})`, "aidlc-ticket-contract", "ticket_check.mjs", $.plus(root, tk));
-    } else {
-      $.add(p, `Ticket contract (${$.str(tid)})`, "WARN", `no construction/tickets/${$.str(tid)}.md (aidlc-ticket-contract); light lanes may skip it`);
-    }
-    if (!$.T(fast)) {
-      p.run("Plan approved by a person before the code", "aidlc-task-plan", "plan_check.mjs", $.plus($.plus($.plus(root, tk), ["--require-approved"]), args));
-    }
-    p.run("Tests first, at each criterion's level", "aidlc-tdd-acceptance", "test_first.mjs", $.plus($.plus(["check"], root), tk));
-    p.run("Small batch: size cap, task and model trailers", "aidlc-agent-run", "batch_check.mjs", $.plus($.plus(root, tk), args));
-    rec = os.path.join(F, "construction", "reviews", `${$.str(tid)}.md`);
-    if (os.path.isfile(rec)) {
-      p.run("Review at the risk tier", "aidlc-tier-review", "tier_check.mjs", $.plus($.plus($.plus(root, tk), args), ["--review"]));
-    } else {
-      p.run("Risk tier of the change", "aidlc-tier-review", "tier_check.mjs", args);
-      $.add(p, "Review record at the tier", "MANUAL", `construction/reviews/${$.str(tid)}.md: a person who did not write it ticks the checklist (R6)`);
-    }
-    p.run("Mutation gate on critical modules", "aidlc-mutation-gate", "mutation_check.mjs", $.plus($.plus($.plus(root, tk), args), ["--verify"]));
-  } else {
-    $.add(p, "Ticket, plan, tests first, batch, tier, mutation", "WARN", "name the ticket in --scope (e.g. 'T-003, PR #42') to run the Phase 3 checks");
-  }
-  p.run("Diff guard (secrets, debug code, conflict markers)", "aidlc-code-review", "diff_guard.mjs", args);
-  const ui_base = $.or(a.base, () => $.get($.get(aidlc_config.load(), "project", $.dict()), "default_branch", "main"));
-  if ($.arr(aidlc_develop.changed(a._repo, ui_base)).some((f) => $.endswith($.lower(f), aidlc_develop.UI_FILES))) {
-    p.run("UI code: names, labels, focus, motion", "aidlc-ui-quality", "ui_check.mjs", ["--base", ui_base], true);
+  if (own != null) {
+    p.ok("There is a change to review", $.bool($.at(own, "how")), $.or($.at(own, "how"), () => aidlc_develop.nothing_to_review(F, tid, base)));
   }
   if ($.T(fast)) {
 
-  } else if ($.T(a.tests)) {
-    // All folders together: a criterion is often proven in another component than the one that changed most
-    p.run("Criteria have tests in code", "aidlc-tdd-acceptance", "ac_test_coverage.mjs", ["--stories", os.path.join(F, "inception", "user-stories.md"), "--tests", ...$.arr(a.tests)], true);
+  } else if (os.path.isfile(aidlc_develop.ticket_path(F, tid))) {
+    p.run("Ticket contract", "aidlc-ticket-contract", "ticket_check.mjs", $.plus(root, tk));
   } else {
-    $.add(p, "Criteria have tests in code", "WARN", "pass --tests with every folder that holds this change's tests");
+    $.add(p, "Ticket contract", "WARN", `no construction/tickets/${$.str(tid)}.md (aidlc-ticket-contract); light lanes may skip it`);
+  }
+  if (!$.T(fast)) {
+    p.run("Plan approved by a person before the code", "aidlc-task-plan", "plan_check.mjs", $.plus($.plus($.plus(root, tk), ["--require-approved"]), args));
+  }
+  p.run("Tests first, at each criterion's level", "aidlc-tdd-acceptance", "test_first.mjs", $.plus($.plus(["check"], root), tk));
+  if (own == null || $.T($.at(own, "how"))) {
+    // with nothing to review these say so once more each
+    p.run("Small batch: size cap, task and model trailers", "aidlc-agent-run", "batch_check.mjs", $.plus($.plus(root, tk), args));
+    if (os.path.isfile(os.path.join(F, "construction", "reviews", `${$.str(tid)}.md`))) {
+      p.run("Review at the risk tier", "aidlc-tier-review", "tier_check.mjs", $.plus($.plus($.plus(root, tk), args), ["--review"]));
+    } else {
+      p.run("Risk tier of the change", "aidlc-tier-review", "tier_check.mjs", $.plus($.plus(root, tk), args));
+      $.add(p, "Review record at the tier", "MANUAL", `construction/reviews/${$.str(tid)}.md: a person who did not write it ticks the checklist (R6)`);
+    }
+    p.run("Mutation gate on critical modules", "aidlc-mutation-gate", "mutation_check.mjs", $.plus($.plus($.plus(root, tk), args), ["--verify"]));
+  }
+  return $.tuple([p.rows, own]);
+}
+
+/** The finished tasks that no approved G3 row names. */
+export function unreviewed(F, rows) {
+  const named = $.join(" ", $.arr(approved(rows, "G3")).map((r) => $.get(r, "scope", "")));
+  return $.arr(S.tasks(F)).filter((t) => $.at(t, "status") === "done" && !$.T(re.search(`\\b${$.str($.at(t, "id"))}\\b`, named))).map((t) => $.at(t, "id"));
+}
+
+/** One row per check for several tickets: the worst result, and which tickets have it. */
+export function merge_rows(found) {
+  let r, worst, who, first, detail;
+  const [order, out] = [$.tuple(["FAIL", "WARN", "MANUAL", "PASS", "N/A"]), $.dict()];
+  for (const [tid, rows] of $.iter(found)) {
+    for (r of $.iter(rows)) {
+      $.append($.setdefault(out, $.at(r, "check"), []), $.tuple([tid, r]));
+    }
+  }
+  const merged = [];
+  for (const [check, got] of $.iter($.items(out))) {
+    worst = $.min($.arr(got).map(([_, r]) => $.at(r, "result")), { key: $.method(order, "index") });
+    who = $.arr(got).filter(([t, r]) => $.eq($.at(r, "result"), worst)).map(([t, r]) => t);
+    first = $.first(got, ([_, r]) => ($.eq($.at(r, "result"), worst)), ([_, r]) => $.at(r, "detail"));
+    detail = (worst === "PASS" ? `all ${$.str($.len(got))} tickets` : `${$.str($.len(who))} of ${$.str($.len(found))} (${$.join(", ", $.slice(who, null, 8))}${($.len(who) > 8 ? ", ..." : "")}), e.g. ${$.str($.at(who, 0))}: ${$.str(first)}`);
+    $.append(merged, $.dict({ check: check, result: worst, detail: $.slice(detail, null, 320) }));
+  }
+  return merged;
+}
+
+export function g3(p, F, a) {
+  let rows, change, pool, found, pr;
+  const cfg = aidlc_config.load();
+  let base = $.or(a.base, () => $.get($.get(cfg, "project", $.dict()), "default_branch", "main"));
+  const tid = aidlc_develop.task_from_scope(F, a.scope);
+  const fast = aidlc_develop.is_fast(F);
+  const git_here = aidlc_develop.is_git(a._repo);
+  const ref = ($.T(git_here) ? aidlc_develop.base_ref(a._repo, base) : base);
+  if ($.T(git_here) && !$.T(ref)) {
+    $.add(p, "The change can be compared with its base", "FAIL", `no commit named ${$.str(base)} or origin/${$.str(base)} here, so nothing about the change was checked: fetch it, or pass --base <ref>`);
+    return;
+  }
+  base = ref;  // a fresh clone may know only origin/main
+  let [todo, own] = [[], []];
+  if ($.T(tid)) {
+    [rows, change] = $.unpack(ticket_checks(F, tid, a, base, fast), 2);
+    p.rows = $.iadd(p.rows, $.arr(rows).map((r) => $.dict([...$.items(r), ["check", ($.at(r, "check") === "Ticket contract" ? `${$.str($.at(r, "check"))} (${$.str(tid)})` : $.at(r, "check"))]])));
+    own = ($.T(change) ? [change] : []);
+  } else {
+    // No ticket named: every finished task that nobody has reviewed yet, on one page.
+    todo = unreviewed(F, S.gates(F, $.at($.at(cfg, "specs"), "gate_log")));
+    if ($.T(todo)) {
+      const $$1 = concurrent.futures.ThreadPoolExecutor({ max_workers: 4 });
+      pool = $.enter($$1);
+      try {
+        found = $.list(pool.map((t) => ticket_checks(F, t, a, base, fast), todo));
+      } finally {
+        $.exit($$1);
+      }
+      $.add(p, "Finished tasks without a review", "WARN", `${$.join(", ", todo)}: a G3 row names each task it approves in its scope`);
+      p.rows = $.iadd(p.rows, merge_rows($.arr($.zip(todo, found)).map(([t, [rows, _]]) => $.tuple([t, rows]))));
+      own = found.filter(([_, c]) => $.T(c)).map(([_, c]) => c);
+    } else {
+      $.add(p, "Ticket, plan, tests first, batch, tier, mutation", "WARN", "no finished task is waiting for a review: name the ticket in --scope (e.g. 'T-003, PR #42') to run the Phase 3 checks on one");
+    }
+  }
+  const merged = $.list($.fromkeys(own.filter((o) => $.T($.at(o, "merged"))).flatMap((o) => $.arr($.at(o, "commits")).map((c) => $.at(c, "sha")))));
+  p.run("Diff guard (secrets, debug code, conflict markers)", "aidlc-code-review", "diff_guard.mjs", $.plus(["--repo", a._repo, "--base", base], (merged.length > 0 ? ["--commits", ...$.arr(merged)] : [])));
+  const files = $.bitor($.set(own.flatMap((o) => $.list($.at(o, "files")))), ($.T(git_here) ? $.set(aidlc_develop.changed(a._repo, base)) : $.set()));
+  const ui = $.sorted($.arr(files).filter((f) => $.endswith($.lower(f), aidlc_develop.UI_FILES) && os.path.isfile(os.path.join(a._repo, f))));
+  if (ui.length > 0) {
+    p.run("UI code: names, labels, focus, motion", "aidlc-ui-quality", "ui_check.mjs", (merged.length > 0 ? ui.map((f) => os.path.join(a._repo, f)) : ["--base", base]), true);
+  }
+  const tests = $.or(a.tests, () => $.arr(aidlc_develop.test_folders(a._repo)).map((d) => os.path.join(a._repo, d)));
+  if ($.T(fast)) {
+
+  } else if ($.T(tests)) {
+    // All folders together: a criterion is often proven in another component than the one that changed most
+    p.run("Criteria have tests in code", "aidlc-tdd-acceptance", "ac_test_coverage.mjs", ["--stories", os.path.join(F, "inception", "user-stories.md"), "--tests", ...$.arr(tests)], true);
+  } else {
+    $.add(p, "Criteria have tests in code", "WARN", "no test file is tracked in this repository; pass --tests with every folder that holds this change's tests");
   }
   const doing = $.arr(S.tasks(F)).filter((t) => $.at(t, "status") === "in-progress").map((t) => $.at(t, "id"));
-  p.ok("The change names its task", ($.bool(doing) || ($.bool(a.scope) || fast)), (doing.length > 0 ? `in progress: ${$.join(", ", doing)}` : "no task is in progress; say which task or defect this change serves (R12)"), true);
+  p.ok("The change names its task", $.bool($.or(tid, () => $.or(doing, () => $.or(a.scope, () => todo)))), (doing.length > 0 ? `in progress: ${$.join(", ", doing)}` : ($.T(a.scope) ? `scope: ${$.str(a.scope)}` : $.or(tid, () => ($.T(todo) ? ("finished, not reviewed: " + $.join(", ", todo)) : "no task is in progress; say which task or defect this change serves (R12)")))), true);
   $.add(p, "Reviewer sub-agent report", "MANUAL", "aidlc-code-review dispatches aidlc-reviewer-agent; attach its findings");
   $.add(p, "Project checks (build, tests, lint, CI)", "MANUAL", "paste the results; this script does not run them");
-  const base = $.or(a.base, () => $.get($.get(aidlc_config.load(), "project", $.dict()), "default_branch", "main"));
-  if (aidlc_develop.review_source(a._repo, base, aidlc_config.load()) === "pull_request") {
+  if (aidlc_develop.review_source(a._repo, base, cfg) === "pull_request") {
     pr = re.search(String.raw`(?i)\bPR\s*#?(\d+)|#(\d+)`, $.or(a.scope, () => ""));
     p.run("Approved on the pull request by someone who did not write it", "aidlc-tier-review", "pr_review_check.mjs", $.plus(["--base", base], ($.T(pr) ? ["--pr", $.or(pr.group(1), () => pr.group(2))] : [])));
   } else {
@@ -379,7 +456,7 @@ export function g5(p, F, a) {
   p.run("Pre-deploy check", "aidlc-deployment-plan", "predeploy_check.mjs", $.plus(["--root", F], ($.T(a.allow_open_tasks) ? ["--allow-open-tasks"] : [])));
   const plan = S.read(J("operations", "deployment-plan.md"));
   p.ok("Deployment plan has a rollback", $.bool(re.search("(?i)rollback|roll back|roll-forward", plan)), "operations/deployment-plan.md");
-  const rb = glob.glob(J("operations", "runbooks", "*.md"));
+  const rb = S.runbooks(F);
   p.ok("Runbooks written", $.bool(rb), `${$.str($.len(rb))} runbook(s)`, true);
   p.ok("Observability plan written", os.path.isfile(J("operations", "observability.md")), "operations/observability.md", true);
   const high = $.arr(S.threats(F)).filter((t) => $.lower($.get(t, "status", "")) === "open" && $.lower($.get(t, "risk", "")) === "high").map((t) => $.get(t, "id", ""));
@@ -641,10 +718,30 @@ export function uncommitted_code(top) {
   return $.splitlines(p.stdout).some((l) => $.T(aidlc_develop.is_code($.slice(l, 3))) && !$.T($.search(NOT_CODE, $.slice(l, 3))));
 }
 
+/** The gate, and the feature when it was not given with --root, from the words in either order: `G4 001`, `001 G4`. */
+export function read_words(ap, a) {
+  a.gate = "";
+  for (const w of $.iter(a.words)) {
+    if ($.in_($.lower(w), $.tuple(["pack", "gate", "check"]))) {
+      continue;
+    }
+    if (!$.T(a.gate) && ($.in_($.upper(w), NAMES) || $.in_($.lower(w), $.tuple(["all", "merge"])))) {
+      a.gate = ($.in_($.upper(w), NAMES) ? $.upper(w) : $.lower(w));
+    } else if (!$.T(a.root)) {
+      a.root = w;
+    } else {
+      ap.error(`'${$.str(w)}' is not a gate (G1 to G5, all, merge), and the feature is already ${$.str(a.root)}`);
+    }
+  }
+  if (!$.T(a.gate)) {
+    ap.error(`which gate? For example: aidlc_gate.mjs G4 --root ${$.str($.or(a.root, () => "001"))}`);
+  }
+}
+
 export function main() {
   let r;
   const ap = argparse.ArgumentParser({ description: __doc__, formatter_class: argparse.RawDescriptionHelpFormatter });
-  ap.add_argument("gate", { choices: [...$.arr(NAMES), "all", "merge"] });
+  ap.add_argument("words", { nargs: "+", metavar: "gate", help: "G1 to G5, all or merge; the feature's number may stand beside it" });
   ap.add_argument("--root", { help: "feature folder, number (003) or name" });
   ap.add_argument("--scope", { default: "", help: "what is being approved, e.g. 'UOW-1' or 'T-012, PR #42'" });
   ap.add_argument("--base", { help: "G3 and merge: git ref the change is compared with; G4/G5: the release base (default: last v* tag, else the default branch)" });
@@ -654,6 +751,7 @@ export function main() {
   ap.add_argument("--format", { default: "md", choices: ["md", "json"] });
   const a = ap.parse_args();
   const cfg = aidlc_config.load();
+  read_words(ap, a);
   if (a.gate === "merge") {
     sys.exit(before_merge(cfg, $.or(a.base, () => `origin/${$.str($.or($.get($.at(cfg, "project"), "default_branch"), () => "main"))}`), a.strict));
   }

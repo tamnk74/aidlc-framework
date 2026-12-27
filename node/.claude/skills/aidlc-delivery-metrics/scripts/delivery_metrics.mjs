@@ -58,8 +58,11 @@ export function main() {
   if (!$.T(D.is_git(repo))) {
     sys.exit(`${$.str(repo)} is not a git repository`);
   }
+  if (!$.T(D.base_ref(repo, br))) {
+    sys.exit(`cannot measure '${$.str(br)}': no branch named ${$.str(br)} or origin/${$.str(br)} here. Fetch it, or pass --branch`);
+  }
   const since = $.minus(datetime.date.today(), datetime.timedelta({ weeks: a.weeks }));
-  const raw = D.git(repo, "log", "--first-parent", "--format=%H%x1f%aI%x1f%s%x1f%b%x1e", br);
+  const raw = D.git(repo, "log", "--first-parent", "--format=%H%x1f%aI%x1f%s%x1f%b%x1e", D.base_ref(repo, br));
   const commits = [];
   for (const rec of $.iter($.split(raw, "\u001e"))) {
     f = $.split($.strip(rec, "\n"), "\u001f");
@@ -171,15 +174,16 @@ export function main() {
   $.print(`# Delivery metrics: last ${$.str(a.weeks)} weeks on ${$.str(br)} (since ${$.str(since)})\n`);
   $.print("| Metric | Value | How it is counted |\n|---|---|---|");
   $.print(`| Deployment frequency | ${$.str($.at(df, "per_week"))} per week (${$.str($.at(df, "deploys"))} deploys, ${$.str($.at(df, "tags"))} v* tags) | feat/fix/perf/refactor commits reaching ${$.str(br)} |`);
-  $.print(`| Change failure rate | ${$.str(($.at(cf, "strict") != null ? $.at(cf, "strict") : "-"))}% strict, ${$.str(($.at(cf, "loose") != null ? $.at(cf, "loose") : "-"))}% loose | strict: reverted, or a \`Fixes: DEF\` within ${$.str(a.fail_window)} days; loose: a fix touching the same code files |`);
+  const none = "no deploy in the window";
+  $.print(`| Change failure rate | ${($.at(cf, "strict") == null ? none : ((($.str($.at(cf, "strict")) + "% strict, ") + $.str($.at(cf, "loose"))) + "% loose"))} | strict: reverted, or a \`Fixes: DEF\` within ${$.str(a.fail_window)} days; loose: a fix touching the same code files |`);
   const ms = $.at(out, "mutation");
   const mtext = ($.join(", ", $.arr($.items(ms)).map(([f, v]) => `${os.path.basename(f)} ${$.str($.at(v, "score"))}%`)) || "not measured yet");
   $.print(`| Mutation score | ${mtext} | latest recorded per critical module |`);
   $.print(`| Cycle time, ticket to production | ${($.T($.at(ct, "tickets")) ? (((("median " + $.str($.at(ct, "median"))) + " d, p90 ") + $.str($.at(ct, "p90"))) + " d") : "not measured yet")} | ticket file added → first commit on ${$.str(br)} naming it (${$.str($.at(ct, "tickets"))} tickets) |`);
   const [be, fx, ag] = [$.at(out, "bug_escape"), $.at(out, "defect_fix_days"), $.at(out, "agent_share")];
-  $.print(`| Bug escape rate | ${($.T($.at(be, "defects")) ? ((($.str($.at(be, "per_10_deploys")) + " per 10 deploys, ") + $.str($.at(be, "share"))) + "% of defects") : "no defects recorded")} | defects with \`Escaped: yes\` or found on ${$.str(br)} or in production (${$.str($.at(be, "escaped"))} of ${$.str($.at(be, "defects"))}) |`);
+  $.print(`| Bug escape rate | ${(!$.T($.at(be, "defects")) ? "no defects recorded" : ((($.T($.at(df, "deploys")) ? ($.str($.at(be, "per_10_deploys")) + " per 10 deploys, ") : (none + ", ")) + $.str($.at(be, "share"))) + "% of defects"))} | defects with \`Escaped: yes\` or found on ${$.str(br)} or in production (${$.str($.at(be, "escaped"))} of ${$.str($.at(be, "defects"))}) |`);
   $.print(`| Defect fix time | ${($.T($.at(fx, "fixed")) ? (((("median " + $.str($.at(fx, "median"))) + " d, p90 ") + $.str($.at(fx, "p90"))) + " d") : "not measured yet")} | defect date → first \`Fixes: DEF\` on ${$.str(br)} (${$.str($.at(fx, "fixed"))} fixed) |`);
-  $.print(`| Agent share | ${$.str(($.at(ag, "deploys") != null ? $.at(ag, "deploys") : "-"))}% of deploys, ${$.str(($.at(ag, "failed") != null ? $.at(ag, "failed") : "-"))}% of failed deploys | commits with \`Co-Authored-By: Claude\` |`);
+  $.print(`| Agent share | ${($.at(ag, "deploys") == null ? none : (($.str($.at(ag, "deploys")) + "% of deploys") + ($.at(ag, "failed") == null ? "" : ((", " + $.str($.at(ag, "failed"))) + "% of failed deploys"))))} | commits with \`Co-Authored-By: Claude\` |`);
   if ($.T(weeks)) {
     $.print(("\nDeploys per week: " + $.join(", ", $.sorted($.items(weeks)).map(([k, v]) => `${$.str(k)} ${$.str(v)}`))));
   }

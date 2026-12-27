@@ -13,8 +13,10 @@ Usage:
   tier_check.mjs --root NNN --ticket T-003 [--base main] --review [construction/reviews/T-003.md]
 
 Each changed code file gets the highest tier whose glob matches in docs/aidlc/risk-tiers.md (Tier 2 when
-none does); the change takes the highest. The standard is in references/reviewer-checklist.md.
+none does); the change takes the highest. With --root and --ticket it is that ticket's own change: its commits, when the
+branch holds several tickets or the ticket is already merged. The standard is in references/reviewer-checklist.md.
 
+FAIL: --ticket, and nothing that belongs to it was found.
 --review FAIL: no record; its \`Tier:\` lower than the change's; an item of the checklist up to that tier
       missing or not ticked; no \`Reviewed by: <name> on <YYYY-MM-DD>\` line, or an AI name (R4); the
       reviewer wrote a commit of the change by hand (\`Model: none\`, or code with no model named; an agent's commit is
@@ -62,19 +64,29 @@ export function main() {
   if (!$.T(D.is_git(repo))) {
     sys.exit(`${$.str(repo)} is not a git repository`);
   }
+  const F = ($.T(a.root) ? S.resolve_feature(a.root, aidlc_config.specs_root(cfg)) : null);
+  if ($.T(a.root) && !$.T(F)) {
+    sys.exit(`no feature folder matches '${$.str(a.root)}'`);
+  }
+  const own = ($.T(F) && $.T(a.ticket) ? D.ticket_change(repo, base, F, a.ticket, cfg) : null);
+  if ($.T(own) && !$.T($.at(own, "how"))) {
+    $.print("FAIL:", D.nothing_to_review(F, a.ticket, base));
+    $.print("Result: FAIL");
+    sys.exit(1);
+  }
   const rows = D.tier_rows(repo);
-  const ch = $.arr(D.changed(repo, base)).filter((p) => $.T(D.is_code(p)));
+  const found = ($.T(own) ? $.at(own, "files") : D.changed(repo, base));
+  if (!$.T(found)) {
+    $.print(`Nothing changed against ${$.str(base)}, so there is no tier to give. For work that is already merged, pass --root and --ticket`);
+  }
+  const ch = $.arr(found).filter((p) => $.T(D.is_code(p)));
   const tiers = $.dict(ch.map((p) => [p, D.tier_of(p, rows)]));
   const tier = ($.T(tiers) ? $.max($.values(tiers)) : 1);
   const t3 = $.sorted($.arr($.items(tiers)).filter(([p, t]) => $.ge(t, 3)).map(([p, t]) => p));
   const [fails, warns] = [[], []];
-  $.print(`Change vs ${$.str(base)}: ${$.str($.len(ch))} file(s), Tier ${$.str(tier)}: ${$.str($.at(STANDARD, tier))}`);
+  $.print(`Change ${($.T(own) ? $.plus(($.plus("of ", a.ticket) + ", "), $.at(own, "how")) : $.plus("vs ", base))}: ${$.str($.len(ch))} file(s), Tier ${$.str(tier)}: ${$.str($.at(STANDARD, tier))}`);
   for (p of $.iter($.sorted(ch, { key: (x) => $.tuple([$.neg($.at(tiers, x)), x]) }))) {
     $.print(`  Tier ${$.str($.at(tiers, p))}  ${$.str(p)}  (${$.str(D.tier_reason(p, rows))})`);
-  }
-  const F = ($.T(a.root) ? S.resolve_feature(a.root, aidlc_config.specs_root(cfg)) : null);
-  if ($.T(a.root) && !$.T(F)) {
-    sys.exit(`no feature folder matches '${$.str(a.root)}'`);
   }
   if ($.T(F) && $.T(a.ticket)) {
     t = D.ticket(F, a.ticket);
@@ -116,7 +128,7 @@ export function main() {
         }
         // The author of a commit is who wrote the code: the git identity, unless the commit names the model that
         // wrote it. A commit that names none counts as written by hand when it changes code.
-        human = $.arr(D.commits(repo, base)).filter((c) => $.T(re.search(String.raw`(?im)^Model:\s*none\b`, $.at(c, "body"))) || (!$.T(D.by_agent(c)) && $.splitlines(D.git(repo, "show", "--name-only", "--format=", $.at(c, "sha"))).some((p) => ($.T(p)) && ($.T(D.is_code(p))))));
+        human = $.arr(($.T(own) ? $.at(own, "commits") : D.commits(repo, base))).filter((c) => $.T(re.search(String.raw`(?im)^Model:\s*none\b`, $.at(c, "body"))) || (!$.T(D.by_agent(c)) && $.splitlines(D.git(repo, "show", "--name-only", "--format=", $.at(c, "sha"))).some((p) => ($.T(p)) && ($.T(D.is_code(p))))));
         authors = $.bitor($.set(human.map((c) => $.lower($.at(c, "author")))), $.set(human.map((c) => $.lower($.at(c, "email")))));
         if ($.in_($.lower(who), authors) || $.arr(authors).some((x) => $.lower(who) === $.at($.split(x, "@"), 0))) {
           $.append(fails, `${who} wrote part of this change by hand (\`Model: none\`, or no model named); the reviewer must not be its author (R6)`);

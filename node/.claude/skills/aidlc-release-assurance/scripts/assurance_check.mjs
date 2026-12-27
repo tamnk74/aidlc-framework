@@ -36,7 +36,7 @@ export function main() {
   if (!$.T(F)) {
     sys.exit(`no feature folder matches '${$.str(a.root)}'`);
   }
-  const base = $.or(a.base, () => L.default_base(repo, cfg));
+  const base = $.or(a.base, () => L.default_base(repo, cfg, a.rc));
   const rc = L.sha(repo, a.rc);
   const [fails, warns] = [[], []];
   const ev = L.read_json(L.release_dir(F, "assurance.json"));

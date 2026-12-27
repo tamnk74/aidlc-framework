@@ -83,7 +83,7 @@ export function main() {
   if (!$.T(F)) {
     sys.exit(`no feature folder matches '${$.str(a.root)}'`);
   }
-  const base = $.or(a.base, () => L.default_base(repo, cfg));
+  const base = $.or(a.base, () => L.default_base(repo, cfg, a.rc));
   const rc = L.sha(repo, a.rc);
   if (!$.T(rc)) {
     sys.exit(`unknown ref ${$.str(a.rc)}`);

@@ -117,8 +117,8 @@ export function check_one(F, tid, repo, entry, fails, warns, cfg = null) {
     exists = os.path.exists(os.path.join(repo, f));
     if (action === "change" && !exists) {
       $.append(fails, `${$.str(tid)}: ${$.str(f)} is marked change, but it does not exist`);
-    } else if (action === "create" && exists && (built = D.built_since_g2(repo, F, $.at(t, "unit"), f)) == null) {
-      $.append(warns, `${$.str(tid)}: ${$.str(f)} is marked create and it exists; git cannot tell since when (a shallow clone, or the file is ignored)`);
+    } else if (action === "create" && exists && $.isinstance((built = D.built_since_g2(repo, F, $.at(t, "unit"), f, $.at(t, "path"))), $.str)) {
+      $.append(warns, `${$.str(tid)}: ${$.str(f)} is marked create and it exists; ${$.str(built)}`);
     } else if (action === "create" && exists && !$.T(built)) {
       $.append(fails, `${$.str(tid)}: ${$.str(f)} is marked create, but it already exists`);
     }

@@ -172,7 +172,7 @@ export function tasks_progress(p) {
     const m = re.match(String.raw`^([\d.]+)`, e);
     return $.get(H, e, ($.T(m) ? $.float(m.group(1)) : 0));
   }
-  const st = (r) => $.replace($.lower($.get(r, "status", "todo")), " ", "-");
+  const st = (r) => S.task_status($.get(r, "status"));
   const tot = $.sum(rows.map((r) => hrs($.get(r, "est", ""))));
   const done = $.sum(rows.filter((r) => st(r) === "done").map((r) => hrs($.get(r, "est", ""))));
   return $.dict({
@@ -373,7 +373,11 @@ export function main() {
   step(P, "Architecture", doc_state(($.T(by_note) ? note : arch)), ($.T(by_note) ? "design-note.md" : ""), "aidlc-architecture-design", "Architect", "Architect");
   const adrs = glob.glob(os.path.join(adr_dir(R), "[0-9][0-9][0-9][0-9]-*.md"));
   const prop = $.sum(adrs.filter((f) => $.T(re.search(String.raw`(?mi)^Status:\s*proposed`, read(f)))).map((f) => 1));
-  step(P, "Decision records (ADR)", (!(adrs.length > 0) ? "missing" : ($.T(prop) ? "draft" : "validated")), `${$.str($.len(adrs))} ADRs, ${$.str(prop)} proposed`, "aidlc-adr-records", "Architect", "Architect");
+  // A design note says for each decision whether it needs an ADR. When none does, or G2 has been approved on what is there,
+  // a missing one is not what comes next.
+  const wants_adr = $.arr(S.table_rows(read(note), String.raw`^D-\d+$`)).some((r) => $.startswith($.lower($.strip($.get(r, "adr needed", ""))), "yes"));
+  const no_adr = $.or($.and(by_note, () => !wants_adr), () => $.startswith($.lower($.get($.get(latest, "G2", $.dict()), "decision", "")), "approved"));
+  step(P, "Decision records (ADR)", (!(adrs.length > 0) ? "missing" : ($.T(prop) ? "draft" : "validated")), (`${$.str($.len(adrs))} ADRs, ${$.str(prop)} proposed` + ($.T(by_note) && !wants_adr && !(adrs.length > 0) ? "; no decision of the design note needs one" : "")), "aidlc-adr-records", "Architect", "Architect", $.and(no_adr, () => !(adrs.length > 0)));
   const oas = glob.glob(J("construction", "*", "openapi.y*ml"));
   const protos = glob.glob(J("construction", "*", "*.proto"));
   const dms = glob.glob(J("construction", "*", "domain-model.md"));
@@ -431,8 +435,8 @@ export function main() {
   step(P, "Release readiness", (!$.T(m) ? "missing" : ($.startswith(m.group(1), "NO") ? "draft" : doc_state(J("qa", "release-readiness.md")))), ($.T(m) ? m.group(1) : ""), "aidlc-release-readiness", "QA", "PO + QA lead");
   gate("G4");
   step(P, "Observability and SLOs", doc_state(J("operations", "observability.md")), "", "aidlc-observability-slo", "Operations", "SRE lead");
-  const rb = glob.glob(J("operations", "runbooks", "*.md"));
-  step(P, "Runbooks and incident process", (!(rb.length > 0) ? "missing" : doc_state(J("operations", "incident-process.md"))), `${$.str($.len(rb))} runbooks`, "aidlc-incident-response", "Operations", "SRE lead");
+  const rb = S.runbooks(R);
+  step(P, "Runbooks and incident process", (!$.T(rb) ? "missing" : doc_state(J("operations", "incident-process.md"))), `${$.str($.len(rb))} runbooks`, "aidlc-incident-response", "Operations", "SRE lead");
   step(P, "Deployment plan", doc_state(J("operations", "deployment-plan.md")), "", "aidlc-deployment-plan", "Operations", "release approver");
   gate("G5");
   // ---- Phase 5 Curate
@@ -481,7 +485,7 @@ export function main() {
   const cfg = aidlc_config.load();
   const early = ($.T(a.in_overview) ? "" : aidlc_develop.built_early(R, cfg));
   const code = ($.T(a.in_overview) ? [] : aidlc_develop.built(R, cfg));
-  if ($.T(code) && !$.T($.bitand(approved, $.set(["G2", "G3", "G4", "G5"]))) && $.T(nxt) && ($.in_($.at(nxt, "phase"), $.tuple(["1 Analyze", "2 Ideate", "3 Develop"])) || nxt === held)) {
+  if ($.T(code) && !$.T($.bitand(approved, $.set(["G2", "G3", "G4", "G5"]))) && $.T(nxt) && ($.in_($.at(nxt, "phase"), $.tuple(["1 Analyze", "2 Ideate", "3 Develop"])) || $.in_($.slice($.at(nxt, "step"), null, 2), $.tuple(["G1", "G2"])) || nxt === held)) {
     nxt = built_step($.len(code));
   }
   if ($.method(a, "format") === "json") {

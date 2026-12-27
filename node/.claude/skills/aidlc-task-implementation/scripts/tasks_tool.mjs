@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Made from framework/.claude/skills/aidlc-task-implementation/scripts/tasks_tool.py by tools/to_node.py. Do not edit it: change that file and run the tool.
 import $ from "../../aidlc-workflow-status/scripts/aidlc_rt.mjs";
+import * as S from "../../aidlc-workflow-status/scripts/aidlc_specs.mjs";
 import * as aidlc_config from "../../aidlc-workflow-status/scripts/aidlc_config.mjs";
 const { argparse, glob, os, re, sys } = $.std;
 /*Work with an AI-DLC tasks.md: list ready tasks, print task context, update status.
@@ -56,7 +57,7 @@ export function rows(lines, h, end) {
 }
 
 export function norm_status(r) {
-  const s = $.replace($.replace($.lower($.strip($.get(r, "status", ""))), " ", "-"), "_", "-");
+  const s = S.task_status($.get(r, "status"));
   return ($.in_(s, STATUSES) ? s : "todo");
 }
 

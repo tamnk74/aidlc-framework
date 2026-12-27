@@ -598,8 +598,12 @@ def cmd_install(a, work):
     for n in notes:
         print(f"  note: {n}")
     run_checks(target, a.runtime)
-    print("\nNext: open the project in Claude Code and run `/aidlc-adopt`: it retargets the framework's examples,\n"
-          "risk tiers and commands to this project, with you approving each file. Then `/aidlc-new <your first intent>`.")
+    print(f"\nNext: start Claude Code in {target} and run `/aidlc-adopt`: it retargets the framework's examples,\n"
+          "risk tiers and commands to this project, with you approving each file. Then `/aidlc-new <your first intent>`.\n\n"
+          "The commands, CLAUDE.md and the guard load only in a session started in that folder. An agent that works on it from\n"
+          "another folder has none of them" + ("" if a.commit_hook else "; `upgrade --commit-hook` adds a check that runs for every commit of this clone") + ".\n"
+          "Keep formatters, linters and test runners out of .claude/ and aidlc/: a tool that rewrites those files turns the next\n"
+          "upgrade into a merge.")
 
 
 def run_checks(target, runtime):
@@ -744,7 +748,7 @@ def cmd_status(a, _work):
     print(f"installed {m['version']} ({m['profile']} profile, {START[runtime]} scripts) on {m['installed'][:10]} from {m.get('from', 'a clone')}; package is {version()}"
           + ("  -> run `upgrade`" if m["version"] != version() else "  (current)"))
     print(f"{len(m['files'])} framework files: {len(modified)} edited by you, {len(missing)} missing, {len(pending)} .new file(s) to merge")
-    print("guard: " + ("active" if guard_on(target) and os.path.isfile(os.path.join(target, script(".claude/hooks/aidlc_guard", runtime))) else
+    print("guard: " + ("active, in Claude Code sessions started in this folder" if guard_on(target) and os.path.isfile(os.path.join(target, script(".claude/hooks/aidlc_guard", runtime))) else
                        "NOT active (`upgrade --restore` turns it on)"))
     print("commit check: " + ("on in this clone" if commit_check_on(target, runtime) else "off (`upgrade --commit-hook` turns it on)"))
     for label, rows in (("edited", modified), ("missing", missing), ("to merge", pending)):

@@ -41,11 +41,14 @@ def main():
     F = S.resolve_feature(a.root, aidlc_config.specs_root(cfg))
     if not F:
         sys.exit(f"no feature folder matches '{a.root}'")
-    base = a.base or L.default_base(repo, cfg)
+    base = a.base or L.default_base(repo, cfg, a.rc)
     pat = (cfg.get("develop", {}) or {}).get("state_file_pattern", "")
     STATE = re.compile(pat) if pat else None
     fails, warns = [], []
     tids = []
+    if D.is_git(repo):
+        empty = L.empty_release(repo, base, a.rc) or ("" if L.sha(repo, base) else f"cannot compare with '{base}': no such commit here. Fetch it, or pass --base")
+        fails += [empty] if empty else []
     for c in L.range_commits(repo, base, a.rc) if D.is_git(repo) else []:
         tids += [t for t in dict.fromkeys(L.own_tasks(c, F)) if t not in tids]
     rows = S.table_rows(S.read(L.release_dir(F, "migrations.md")), r"^MIG-\d+$")

@@ -24,10 +24,15 @@ Input: the repository, the base branch, and the task ID (`T-nnn`) or story IDs t
    rule's hit is a blocker citing its `LR-n`, a `proposed` one a should-fix. Judge the `review` rules by reading.
 2. Read the diff against the base branch (`git diff <base>...HEAD`, plus uncommitted changes if asked).
    Use Bash for read-only commands only.
+   When you can start the product, use it for each changed task the way a person would: by keyboard, at a phone's width, leaving halfway,
+   cancelling, pressing twice. The section "In use" of `.claude/skills/aidlc-code-review/references/review-checklist.md` is the list.
 3. Report, most serious first, each with `file:line`:
    - **Blocker:** behaviour that contradicts an AC, the contract or an ADR; an AC the change claims
      with no test tagged with its ID; a security or data-loss problem; an applicable NFR not met;
      a weakened or deleted test.
+   - **Weak test** (a blocker when nothing else proves the criterion, else should-fix): the test does or asserts less than its test case
+     (`qa/test-cases.md`) says, can skip itself, or calls the code the same way in both halves of a comparison. Ask of each one: which wrong
+     code would still pass? For the riskiest three, break the code in a throwaway copy and run them.
    - **Should fix:** unclear code, missing error handling, duplicated logic, missing observability the task names.
    - **Note:** anything the human reviewer should look at.
 4. End with one line: `blockers=<n> should_fix=<n>`.

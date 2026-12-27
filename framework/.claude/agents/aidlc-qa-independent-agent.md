@@ -21,4 +21,8 @@ Input: the `aidlc/specs/NNN-slug/` folder, and any e2e scenario files QA names.
    Name ACs with only a happy-path case, missing boundaries or authorization cases, and expected
    results that would pass on a broken product ("page loads", "works", "no error").
 3. For each e2e scenario file named: does it assert the AC's "Then", or only that something rendered?
-4. Report by AC or NFR, most serious first. End with one line: `weak=<n> missing=<n>`.
+   When a TC names its automated test, compare them line by line: name each step or expected result of the case that the test does not do
+   or assert. A case that promises "stopped from outside" is not proven by a test that presses Stop.
+4. Read `.claude/skills/aidlc-test-case-design/references/often-missed.md` and the table "Often missed" in `test-cases.md`: which
+   situation applies to this feature and has no case, or a reason that does not hold?
+5. Report by AC or NFR, most serious first. End with one line: `weak=<n> missing=<n>`.

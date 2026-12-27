@@ -27,6 +27,7 @@ from diff_guard import added_lines  # noqa: E402
 MARKUP, STYLES = (".html", ".htm", ".jsx", ".tsx", ".vue", ".svelte", ".astro"), (".css", ".scss", ".less")
 SKIP = re.compile(r"(^|/)(node_modules|dist|build|out|coverage|vendor|third_party|generated|\.[^/]+|aidlc|design-hub|storybook-static)/|"
                   r"\.min\.css$|\.(test|spec|stories)\.\w+$|(^|/)(__tests__|__mocks__|e2e)/")
+NO_CONTROL = {"h1", "h2", "h3", "h4", "h5", "h6", "main", "section", "article", "div", "p", "svg", "dialog", "table", "ul", "ol", "nav", "form", "body"}
 NATIVE = {"div", "span", "li", "td", "tr", "p", "section", "article", "img", "ul", "label", "h1", "h2", "h3", "h4"}
 EVENTS = {"@click": "onclick", "on:click": "onclick", "(click)": "onclick", "v-on:click": "onclick", "ng-click": "onclick",
           "@paste": "onpaste", "on:paste": "onpaste", "(paste)": "onpaste", "v-on:paste": "onpaste",
@@ -224,7 +225,13 @@ def scan(path, original, tokens_known):
         if m and not re.search(r"box-shadow|(?<!-)border|outline-color|background|text-decoration", body) \
                 and not re.search(r":focus:not\(:focus-visible\)|tabindex=[\"']?-1", sel):
             bare = [re.sub(r":focus(-visible|-within)?.*", "", s.strip()) for s in sel.split(",")]
-            if not all(b and any(f.startswith(b) and f != s.strip() for f in focus) for b, s in zip(bare, sel.split(","))):
+            lost = [b for b, s in zip(bare, sel.split(",")) if not (b and any(f.startswith(b) and f != s.strip() for f in focus))]
+            # A heading or a section gets focus from a script only, and `svg :focus` clears a default that the parts style one by one.
+            quiet = lambda b: re.split(r"[\s>+~]+", b.strip())[-1].split(".")[0].split("[")[0].lower() in NO_CONTROL or (focus and (not b or b.endswith(" ")))
+            if lost and all(quiet(b) for b in lost):
+                add("WARN", "focus-gone", pos + m.start(), pos + m.end(), f"`{sel.strip().splitlines()[-1][:50]}` removes the focus outline: fine when only "
+                    "a script puts the focus there; everything a person can tab to must show it")
+            elif lost:
                 add("FAIL", "focus-gone", pos + m.start(), pos + m.end(), f"`{sel.strip().splitlines()[-1][:50]}` removes the focus outline and nothing replaces it")
         for m in re.finditer(r"\btransition(?:-property)?\s*:([^;]*)", body):
             if re.search(r"(?<![\w-])all(?![\w-])", m.group(1)):

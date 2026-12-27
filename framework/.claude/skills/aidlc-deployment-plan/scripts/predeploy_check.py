@@ -73,7 +73,7 @@ def main():
     else:
         add("FAIL", "Deployment plan", "operations/deployment-plan.md not found")
 
-    rb = glob.glob(os.path.join(R, "operations", "runbooks", "*.md"))
+    rb = S.runbooks(R)
     add("PASS" if rb else "WARN", "Runbooks", f"{len(rb)} found" if rb else "none; on-call has nothing to follow")
     add("PASS" if os.path.exists(os.path.join(R, "operations", "observability.md")) else "WARN", "Observability / SLO document",
         "present" if os.path.exists(os.path.join(R, "operations", "observability.md")) else "operations/observability.md not found")

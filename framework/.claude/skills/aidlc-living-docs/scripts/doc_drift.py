@@ -90,6 +90,14 @@ def detect_pm(repo, dc):
     return None
 
 
+def in_code(repo, flag):
+    """Does a file that is neither documentation nor the framework's own hold this option? The usage file names the options of
+    one program; a parser in any other language or folder says the same."""
+    word = r"(^|[^[:alnum:]_-])" + re.escape(flag).replace("\\-", "-") + r"($|[^[:alnum:]_-])"
+    return subprocess.run(["git", "-C", repo, "grep", "--untracked", "-q", "-I", "-E", "-e", word, "--", ".", ":!*.md", ":!*.mdx", ":!.claude", ":!aidlc", ":!docs"],
+                          capture_output=True).returncode == 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--base")
@@ -117,7 +125,7 @@ def main():
         if re.search(r"\b(docker|git|helm|terraform|aws|az)\b", ln):
             continue  # another tool's options
         for f in re.findall(r"`(--[a-z][\w-]*)", ln):
-            if f not in known:
+            if f not in known and not in_code(repo, f):
                 fails.append(f"README.md:{i} names `{f}`, which no option or script accepts")
     pkg = os.path.join(repo, "package.json")
     scripts = set(json.load(open(pkg, encoding="utf-8")).get("scripts", {})) if os.path.isfile(pkg) else None

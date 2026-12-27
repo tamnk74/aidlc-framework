@@ -10,7 +10,7 @@ Task rows are markdown table rows starting with | T- ; optional Status and Notes
 import argparse, glob, os, re, sys
 import sys as _sys
 _sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "aidlc-workflow-status", "scripts"))
-import aidlc_config  # project config: aidlc/config.toml
+import aidlc_config, aidlc_specs as S  # project config: aidlc/config.toml
 
 
 adr_dir = aidlc_config.adr_dir
@@ -52,7 +52,7 @@ def rows(lines, h, end):
 
 
 def norm_status(r):
-    s = r.get("status", "").strip().lower().replace(" ", "-").replace("_", "-")
+    s = S.task_status(r.get("status"))
     return s if s in STATUSES else "todo"
 
 

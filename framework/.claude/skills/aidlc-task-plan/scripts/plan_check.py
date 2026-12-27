@@ -113,7 +113,10 @@ def main():
         if not D.is_git(repo):
             warns.append("--base given, but this is not a git repository")
         else:
-            changed = [p for p in D.changed(repo, a.base) if D.is_code(p)]
+            own = D.ticket_change(repo, a.base, F, a.ticket, cfg)
+            if not own["how"]:
+                warns.append(D.nothing_to_review(F, a.ticket, a.base))
+            changed = [p for p in own["files"] if D.is_code(p)]
             for p in changed:
                 if p in files or (t and p in t["files"]):
                     continue
@@ -122,7 +125,7 @@ def main():
                 else:
                     warns.append(f"{p} changed but is not in the plan")
             if date:
-                early = [c for c in D.commits(repo, a.base) if c["date"] < date and
+                early = [c for c in own["commits"] if c["date"] < date and
                          any(D.is_code(p) for p in D.git(repo, "show", "--name-only", "--format=", c["sha"]).split())]
                 for c in early:
                     fails.append(f"commit {c['sha']} ({c['date']}) changes code before the plan was approved on {date}")

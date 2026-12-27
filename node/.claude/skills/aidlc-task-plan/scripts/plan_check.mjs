@@ -24,7 +24,7 @@ Exit 1 on any FAIL. The result is evidence for Gate G3, not an approval.
 // shared readers
 export const SECTIONS = $.tuple(["Approach", "Files", "Interfaces", "Migrations", "Test surface", "Blast radius", "Rollback", "Agent and lane"]);
 export function main() {
-  let cid, b, clean, r, f, need, got, c, tf, changed, p, early;
+  let cid, b, clean, r, f, need, got, c, tf, own, changed, p, early;
   const ap = argparse.ArgumentParser({ description: __doc__, formatter_class: argparse.RawDescriptionHelpFormatter });
   ap.add_argument("--root", { required: true, help: "feature folder, number (003) or name" });
   ap.add_argument("--ticket", { required: true, help: "T-nnn" });
@@ -137,7 +137,11 @@ export function main() {
     if (!$.T(D.is_git(repo))) {
       $.append(warns, "--base given, but this is not a git repository");
     } else {
-      changed = $.arr(D.changed(repo, a.base)).filter((p) => $.T(D.is_code(p)));
+      own = D.ticket_change(repo, a.base, F, a.ticket, cfg);
+      if (!$.T($.at(own, "how"))) {
+        $.append(warns, D.nothing_to_review(F, a.ticket, a.base));
+      }
+      changed = $.arr($.at(own, "files")).filter((p) => $.T(D.is_code(p)));
       for (p of $.iter(changed)) {
         if ($.in_(p, files) || ($.T(t) && $.in_(p, $.at(t, "files")))) {
           continue;
@@ -149,7 +153,7 @@ export function main() {
         }
       }
       if ($.T(date)) {
-        early = $.arr(D.commits(repo, a.base)).filter((c) => $.lt($.at(c, "date"), date) && $.split(D.git(repo, "show", "--name-only", "--format=", $.at(c, "sha"))).some((p) => $.T(D.is_code(p))));
+        early = $.arr($.at(own, "commits")).filter((c) => $.lt($.at(c, "date"), date) && $.split(D.git(repo, "show", "--name-only", "--format=", $.at(c, "sha"))).some((p) => $.T(D.is_code(p))));
         for (c of $.iter(early)) {
           $.append(fails, `commit ${$.str($.at(c, "sha"))} (${$.str($.at(c, "date"))}) changes code before the plan was approved on ${$.str(date)}`);
         }

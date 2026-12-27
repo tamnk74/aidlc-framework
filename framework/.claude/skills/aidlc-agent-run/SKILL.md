@@ -28,7 +28,7 @@ The unattended agent never runs against real infrastructure, never starts or sto
 4. **Commit** in small steps, each ending with the trailers:
    ```
    Task: NNN/T-003
-   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+   Co-Authored-By: Claude <model> <noreply@anthropic.com>
    ```
    A commit a person wrote says `Model: none`.
 5. **Check the batch**:
@@ -37,12 +37,14 @@ The unattended agent never runs against real infrastructure, never starts or sto
    ```
    Over the cap (`[develop] max_code_lines`, default 400 lines of non-test code) means the ticket was too big: split it (`aidlc-ticket-contract`), do not raise the cap for one change.
    It also fails when the commits name a task that does not exist, or one that was already done when the change began: new work needs a
-   task of its own.
+   task of its own. It never passes on nothing: when no commit names the ticket, it says so.
 6. **Stop after two failed repair attempts** at the same check and report the failure log to the person.
 
 ## Rules
 
-- One ticket per branch or worktree. The worktree is discarded after merge.
+- One ticket per branch or worktree when several people or agents work at once; the worktree is discarded after merge. A feature branch may
+  hold several tickets, one after another, but never two in one commit: `batch_check.py`, `tier_check.py` and `mutation_check.py` then
+  measure the commits that name the ticket, also after the merge, and each ticket still gets its own review.
 - Several agents building several features: each diff gets the fresh-context review (`aidlc-reviewer-agent`) and passes the baseline check **before** it is stacked onto the others. A review left to the end finds the same mistake copied across features, and every fix then has to be carried through the stack.
 - One agent at a time uses a shared test environment (a test cluster, database or port); the others run unit tests only.
 - The size cap counts code, not records: `aidlc/` files, lockfiles and snapshots do not count.

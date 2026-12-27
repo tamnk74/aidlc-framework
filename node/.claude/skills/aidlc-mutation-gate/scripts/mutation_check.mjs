@@ -4,7 +4,7 @@ import $ from "../../aidlc-workflow-status/scripts/aidlc_rt.mjs";
 import * as D from "../../aidlc-workflow-status/scripts/aidlc_develop.mjs";
 import * as S from "../../aidlc-workflow-status/scripts/aidlc_specs.mjs";
 import * as aidlc_config from "../../aidlc-workflow-status/scripts/aidlc_config.mjs";
-const { argparse, datetime, hashlib, json, os, re, shlex, shutil, subprocess, sys, tempfile, time } = $.std;
+const { argparse, datetime, glob, hashlib, json, os, re, shlex, shutil, subprocess, sys, tempfile, time } = $.std;
 const __doc__ = `Mutation gate for critical modules: do the tests notice when the guard logic is broken on purpose?
 
 Usage:
@@ -31,7 +31,7 @@ as killed. Score = killed / mutants.
 FAIL: a file named with --tests that does not exist or that Vitest does not run (its kills would silently not count);
       a critical module that no tool covers; one with no sibling test; its tests fail before any mutation; a score below
       [develop] mutation_min (default 70); --verify: no recorded result for a critical module, or the
-      module changed since (sha256 differs), or the recorded score is below the minimum.
+      module changed since (sha256 differs; a later ticket's result for the module as it is now counts), or the recorded score is below the minimum.
 Extra folder names to leave out of the copy go in \`[develop] mutation_ignore\` (a list).
 With --root and --ticket the result is kept in construction/evidence/T-nnn-mutation.json (or in --out), survivors listed:
 each survivor is a test to add (or an equivalent mutant to name in the review).
@@ -196,8 +196,29 @@ export function external(command, repo, f) {
   return $.tuple([$.dict({ sha256: before, tool: command, score: $.float($.at(found, -1)), survived: [] }), ""]);
 }
 
+/** The result another ticket recorded for this module as it is now, or None. A later ticket that changed the module again
+ * was measured on today's code, and that is the score that counts. */
+export function newer(specs_root, f, now) {
+  let r;
+  for (const path of $.iter($.sorted(glob.glob(os.path.join(specs_root, "*", "construction", "evidence", "*-mutation.json"))))) {
+    try {
+      r = $.or($.get($.or($.get(json.loads($.or(S.read(path), () => "{}")), "files"), () => $.dict()), f), () => $.dict());
+    } catch ($$e) {
+      if ($.is_error($$e, $.ValueError)) {
+        continue;
+      } else {
+        throw $$e;
+      }
+    }
+    if ($.eq($.get(r, "sha256"), now)) {
+      return r;
+    }
+  }
+  return null;
+}
+
 export function main() {
-  let base, ev, f, r, why, sib, tests, ran, code, took, out, timeout, target, original, ms, killed, survived, lines, fh, rc, _, score;
+  let base, own, found, ev, f, r, why, sib, tests, ran, code, took, out, timeout, target, original, ms, killed, survived, lines, fh, rc, _, score;
   const ap = argparse.ArgumentParser({ description: __doc__, formatter_class: argparse.RawDescriptionHelpFormatter });
   ap.add_argument("--files", { nargs: "*", default: [] });
   ap.add_argument("--tests", { nargs: "*", default: [], help: "more test files to run with each module's sibling test" });
@@ -224,7 +245,17 @@ export function main() {
   let [files, left_out] = [a.files, []];
   if (!$.T(files) && $.T(D.is_git(repo))) {
     base = $.or(a.base, () => $.get($.get(cfg, "project", $.dict()), "default_branch", "main"));
-    [files, left_out] = $.unpack(D.critical_modules(repo, D.changed(repo, base), cfg), 2);
+    own = ($.T(F) && $.T(a.ticket) ? D.ticket_change(repo, base, F, a.ticket, cfg) : null);
+    if ($.T(own) && !$.T($.at(own, "how"))) {
+      $.print("FAIL:", D.nothing_to_review(F, a.ticket, base));
+      $.print("Result: FAIL");
+      sys.exit(1);
+    }
+    found = ($.T(own) ? $.at(own, "files") : D.changed(repo, base));
+    if (!$.T(found)) {
+      $.print(`Nothing changed against ${$.str(base)}, so nothing was measured. For work that is already merged, pass --root and --ticket`);
+    }
+    [files, left_out] = $.unpack(D.critical_modules(repo, found, cfg), 2);
   }
   const command = $.str($.or($.get(st, "mutation_command"), () => ""));
   let fails = [];
@@ -240,6 +271,9 @@ export function main() {
     ev = ($.T(ev_path) ? json.loads($.or(S.read(ev_path), () => "{}")) : $.dict());
     for (f of $.iter(files)) {
       r = $.get($.get(ev, "files", $.dict()), f);
+      if (!$.T(a.out) && (!$.T(r) || !$.eq($.get(r, "sha256"), sha(os.path.join(repo, f))))) {
+        r = $.or(newer(aidlc_config.specs_root(cfg), f, sha(os.path.join(repo, f))), () => r);
+      }
       if (!$.T(r) && !command && !$.T($.match(BUILT_IN, f))) {
         $.append(fails, `${$.str(f)}: ${NO_TOOL}`);
       } else if (!$.T(r)) {

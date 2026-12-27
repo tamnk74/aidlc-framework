@@ -2,7 +2,8 @@
 // Made from framework/.claude/skills/aidlc-test-case-design/scripts/tc_check.py by tools/to_node.py. Do not edit it: change that file and run the tool.
 import $ from "../../aidlc-workflow-status/scripts/aidlc_rt.mjs";
 import * as S from "../../aidlc-workflow-status/scripts/aidlc_specs.mjs";
-const { argparse, csv, re, sys } = $.std;
+const { argparse, csv, os, re, sys } = $.std;
+const __file__ = $.file(import.meta.url);
 /*Check AI-DLC test cases against acceptance criteria and NFRs, and export a CSV.
 
 Usage:
@@ -13,12 +14,19 @@ test-cases.md holds a table whose rows start with "| TC-". Required columns: ID,
 Type, Priority, Expected. Covers (or Proves) lists AC IDs (US-001.2) and/or NFR IDs.
 FAIL: duplicate TC IDs, unknown AC/NFR IDs, a TC that covers nothing, a TC with no expected result,
       a Must-story AC with no test case (a story with no priority counts as Must); no criterion that can be read.
-WARN: Should/Could AC with no test case, Must story with no negative or boundary case, NFR with no case.
+WARN: Should/Could AC with no test case, Must story with no negative or boundary case, NFR with no case; no "Often missed" table
+      (references/often-missed.md), or a situation in it with neither a known test case nor a reason (`none: ...`).
 Exit 1 on any FAIL. */
 
 // shared readers
+/** The names in the first column of often-missed.md. */
+export function situations() {
+  const text = S.read(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "references", "often-missed.md"));
+  return re.findall(String.raw`(?m)^\| \*\*(.+?)\*\* \|`, text);
+}
+
 export function main() {
-  let r, tid, cov, acs, ns, ac, sid, s, must, f, w;
+  let r, tid, cov, acs, ns, ac, sid, s, must, bare, f, w;
   const ap = argparse.ArgumentParser();
   ap.add_argument("cases", { nargs: "?" });
   ap.add_argument("--root", { help: "feature folder, number (003) or name; fills in the paths below" });
@@ -89,6 +97,16 @@ export function main() {
   }
   for (const n of $.iter($.sorted($.minus(nfrs, $.set(nfr_cov)), { key: (x) => $.int($.slice(x, 4)) }))) {
     $.append(warns, `${$.str(n)}: no test case (fine only if verified another way; say how in test-plan.md)`);
+  }
+  const asked = situations();
+  const said = $.dict($.arr(S.table_rows(S.section(S.read(a.cases), "often missed"), "^(?!Situation$)[A-Z*]")).map((r) => [$.lower($.strip($.get(r, "situation", ""), "* ")), $.first($.items(r), ([k, v]) => ($.startswith(k, "cases")), ([k, v]) => v, "")]));
+  if (!$.T(said)) {
+    $.append(warns, `no "Often missed" table: say for each of ${$.str($.len(asked))} situations which case covers it, or why none does (references/often-missed.md)`);
+  } else {
+    bare = $.arr(asked).filter((s) => !$.T(re.match(String.raw`(?i)none\s*:\s*\S`, $.get(said, $.lower(s), ""))) && !$.T($.bitand($.set(re.findall(String.raw`TC-\d+`, $.get(said, $.lower(s), ""))), seen)));
+    if (bare.length > 0) {
+      $.append(warns, `often missed, with no case and no reason: ${$.join(", ", bare)}`);
+    }
   }
   const n_ac = $.sum($.arr($.values(stories)).map((s) => $.len($.at(s, "acs"))));
   $.print(`# Test case check\n\n${$.str($.len(rows))} test cases; ${$.str($.len($.bitand($.set(covered), $.set(ac_story))))}/${$.str(n_ac)} acceptance criteria covered; ${$.str(($.T(nfrs) ? $.len($.bitand($.set(nfr_cov), nfrs)) : $.len(nfr_cov)))}/${$.str(($.len(nfrs) || "?"))} NFRs covered\n`);

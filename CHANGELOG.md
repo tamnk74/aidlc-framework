@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+- **Fixed: checks that passed on nothing.** Once a ticket was merged, its branch differed from `main` in nothing, so `tier_check.py`,
+  `mutation_check.py --verify`, `diff_guard.py` and the release checks compared nothing and passed.
+  - A ticket's change is now found by the commits that name it (`Task: NNN/T-nnn`), on a branch that holds several tickets and after the merge.
+    When no commit names it, the check fails and says so.
+  - A release that is already merged is compared with the tag before it, or with the commit that brought the framework in. An empty release fails
+    `release_manifest.py check`, `migration_check.py` and `rollback_rehearse.py`.
+  - `--base main` uses `origin/main` when there is no local branch, and stops when there is neither.
+  - The G3 pack compares with the default branch without being told to. Before, the diff guard read only uncommitted work.
+- **Changed: a feature branch may hold several tickets.** `batch_check.py` failed each ticket for the commits of the others, and held the whole branch
+  against one ticket's size cap. It now counts the ticket's own commits and lists the other tickets as a warning. A commit that names no task still fails.
+- **New: G3 for a whole feature.** `aidlc_gate.py G3 --root NNN` without a ticket checks every finished task that no G3 row names, one row per check, and
+  finds the test folders itself. The gate and the feature may stand in either order: `aidlc_gate.py G4 001`.
+- **New: ten situations that are often missed.** `often-missed.md` lists what reviewers and owners found in real products and the tests did not:
+  leaving while something is saved, cancelling at a bad moment, lost keyboard focus, small windows, a screen that promises something else. Test cases have a
+  table for them, `tc_check.py` warns about a situation with neither a case nor a reason, and the reviewer tries them in the running product.
+- **New: how to build ahead of the approvals.** The orchestrator and the runbook say what to keep when a person asks for everything at once, and the
+  build ends with `handover.md`: how to start it, what to try, what was decided for the owner, what is known to be wrong, which gates wait.
+- **Changed: the reviewer and the independent QA check compare each test with its test case**, step by step, and name what the test does not prove.
+- **Fixed: the commit message template** ended with `Refs: T-003`, which puts a commit in no lane. It now ends with `Task: NNN/T-003` and the model.
+- **Fixed: false failures.** "Marked create, but it already exists" for a file the feature itself built, also without a G2. `ui_check.py` on headings that only a
+  script focuses. `doc_drift.py` on an option that any program in the repository parses. A missing sibling test fails a spec only on Tier 3 or under
+  `[debt] sibling_test_roots`; elsewhere it is a warning.
+- **Fixed: the next step.** `aidlc_status.py` no longer asks for a decision record that no decision needs or after G2, and names one page with every open gate
+  for a feature that is built with no gate. A task marked `doing` counts as in progress everywhere, and `operations/runbook-*.md` counts as a runbook.
+- **Changed: design traceability is checked live at G2**, not read from an old file. A line `No HTML designs: <why>` in the design brief lets screen
+  specs suffice, for the design lead to accept.
+- **Changed: smaller reports.** `openapi_check.py` asks a unit only for its own stories, `debt_scan.py` lists a module once, and `delivery_metrics.py` says when
+  there was no deploy to measure. The installer says to start Claude Code in the project's folder, and to keep formatters out of `.claude/`.
 - **New: the runbook page "How the phases connect"**: the chain of files and who owns each, what the receiver checks at each seam, and how work goes back.
 - **New: a principles page.** `principles.md` explains the five core principles of the approach (iterative, composable, context-aware, AI-augmented, non-linear) and the rulebook's six working principles, with how each is held and broken. `theory.md` now compares the way of working with a traditional SDLC or Agile.
 - **New: a maturity model and a capability matrix.** `maturity.md` gives five levels, from ad-hoc to optimized, on four dimensions, with the evidence for each line and how to move up. `capabilities.md` sets twelve capability domains against the five phases, names the skill that covers each cell and marks what stays yours. Both are pages of the runbook, and the doctor checks the skill and script names they cite.

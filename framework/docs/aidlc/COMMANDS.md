@@ -212,7 +212,7 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 | Command | Answers |
 |---|---|
 | `python3 $S/aidlc_status.py [--root NNN] [--worktrees]` | Where is each feature, and what is next? `--worktrees`: also the features in other git worktrees, and which wait for a person |
-| `python3 $S/aidlc_gate.py G1..G5 --root NNN [--scope ...] [--base main --tests src e2e test]` | Is this gate ready to present? One evidence table; exit 1 on a FAIL; never writes the log |
+| `python3 $S/aidlc_gate.py G1..G5 --root NNN [--scope ...] [--base main]` | Is this gate ready to present? One evidence table; exit 1 on a FAIL; never writes the log. `G4 NNN` works too. G3 without a ticket in `--scope` checks every finished task that no G3 row names |
 | `python3 $S/aidlc_gate.py all --root NNN` | Which gates up to G4 are still open, and what needs attention in each? One page |
 | `python3 $S/aidlc_gate.py merge [--base origin/main] [--strict]` | What do the features this branch touches still lack? Informs; in strict mode it exits 1 when product code lacks a gate; `--strict` exits 1 when anything is missing |
 | `python3 $S/aidlc_trace.py --root NNN [--id US-004.2] [--gaps-only]` | Is every criterion and NFR covered end to end? `--id`: everything that cites one ID |
@@ -236,13 +236,13 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 | `aidlc-ticket-contract/scripts/ticket_check.py --root NNN --ticket T-nnn [--entry] \| --all` | criteria copied word for word with a test level; data classes; tier not below its files; flag and rollback; no criterion left out of every ticket |
 | `aidlc-task-plan/scripts/plan_check.py --root NNN --ticket T-nnn [--require-approved] [--base main]` | every criterion in the test surface at its level; tiers; a person approved before the first code commit; the diff stays inside the plan |
 | `aidlc-tdd-acceptance/scripts/test_first.py record-red\|record-green\|check --root NNN --ticket T-nnn` | the tests failed before the code (recorded), then passed; each criterion has a test at its level |
-| `aidlc-agent-run/scripts/batch_check.py --root NNN --ticket T-nnn --base main` | off main; under the size cap; every commit names its model and a ticket that exists and was still open when the change began |
+| `aidlc-agent-run/scripts/batch_check.py --root NNN --ticket T-nnn --base main` | off main; under the size cap; every commit names its model and a ticket that exists and was still open when the change began. On a branch with several tickets, or after the merge, it counts the ticket's own commits |
 | `aidlc-tier-review/scripts/tier_check.py [--root NNN --ticket T-nnn --review] --base main` | the change's tier per file; the review record ticks the checklist to that tier, signed by a person who did not write it |
 | `aidlc-tier-review/scripts/pr_review_check.py [--pr 42] [--base main]` | the approval on the GitHub pull request: by a person with write access who did not write the change, on the code as it is now (`[review] source = "pull_request"`) |
 | `aidlc-mutation-gate/scripts/mutation_check.py --root NNN --ticket T-nnn --base main [--verify] \| --files <f> [--tests <t>]` | the tests of each critical (Tier 3) module touched kill enough mutants; run in a temporary copy; a test file that cannot be run fails the check |
 | `aidlc-ui-quality/scripts/ui_check.py [--base main] [file or folder ...]` | UI code: missing alt, labels, names and `lang`, removed focus, blocked zoom or paste; warns on motion, click handlers on plain elements, colours that are no token |
-| `aidlc-code-review/scripts/diff_guard.py` | the diff: secrets, debug leftovers, untraced TODOs, missing tests |
-| `aidlc-test-case-design/scripts/tc_check.py` | every Must criterion and NFR has a test case |
+| `aidlc-code-review/scripts/diff_guard.py [--base main] [--commits SHA ...]` | the diff: secrets, debug leftovers, untraced TODOs, missing tests |
+| `aidlc-test-case-design/scripts/tc_check.py` | every Must criterion and NFR has a test case; the ten situations that are often missed have a case or a reason |
 | `aidlc-task-breakdown/scripts/tasks_check.py`, `aidlc-task-implementation/scripts/tasks_tool.py` | tasks trace to stories; a task's context |
 | `aidlc-design-decisions/scripts/decisions_check.py --root NNN` | every decision has two real options, a reason per rejection, a person's choice and its ADR; Tier 3 has a threat model |
 | `aidlc-technical-breakdown/scripts/breakdown_check.py --root NNN` | one owner per piece of data, no dependency cycle, a seam with a contract and failure behaviour per dependency; every component in a step, every step checkable and undoable, every step with tasks in order |
@@ -304,6 +304,7 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 | `python3 .claude/skills/aidlc-workflow-status/tests/test_ideate_scripts.py` | the Phase 2 Ideate checkers' tests (needs PyYAML) |
 | `python3 .claude/skills/aidlc-workflow-status/tests/test_develop_scripts.py` | the Phase 3 Develop checkers' tests |
 | `python3 .claude/skills/aidlc-workflow-status/tests/test_lane_scripts.py` | lanes, delegated gates, feature numbers, unpriced audits and the mutation runner |
+| `python3 .claude/skills/aidlc-workflow-status/tests/test_run_scripts.py` | what five apps built in one go showed to be wrong: merged and mixed branches, a missing base, an empty release, false alarms |
 | `python3 .claude/skills/aidlc-workflow-status/tests/test_field_scripts.py` | what a real project showed to be wrong: tables, red runs, specs after the build, empty features, forked sessions, the commit check |
 | `python3 .claude/skills/aidlc-workflow-status/tests/test_launch_scripts.py` | the Phase 4 Launch checkers' tests |
 | `python3 .claude/skills/aidlc-technical-breakdown/tests/test_breakdown_scripts.py` | the breakdown, spike and sequence checks, against the examples printed in those skills |

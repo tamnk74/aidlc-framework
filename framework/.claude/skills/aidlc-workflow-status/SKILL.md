@@ -55,11 +55,30 @@ The user wants fewer interruptions, not fewer decisions.
 2. Follow the steps of `.claude/commands/aidlc-run.md` with `aidlc_run.py plan`, as if they had typed `/aidlc-run`.
    A one-story, low-risk change takes the fast lane instead: one page, one approval.
 3. If they tell you to build ahead of the approval, "Don't skip gates" below applies. That is a choice about
-   order, not an approval: write no gate row, and say in the final report that the build rests on a draft spec.
+   order, not an approval: write no gate row, and follow "Building ahead" below.
 4. After G2 every phase still runs its skill. Test execution, the design review and release readiness are the
    ones that get lost when a build runs long: `aidlc_gate.py merge` lists what is missing.
 5. Gates still open at the end go on one page: `aidlc_gate.py all --root NNN`. One message may decide several
    gates, but it has to name them; "looks good" is not four approvals. Ask.
+
+### Building ahead
+
+The person said to build before they read the spec. What cannot be made up afterwards has to be kept while you build:
+
+1. **Work inside the project.** `CLAUDE.md`, the commands and the guard hook load only in a session started in the project's folder. If this
+   one was started elsewhere, say so once, read the project's `.claude/CLAUDE.md`, and hold the guard's rules yourself: no push, no tag, no
+   merge, no gate row. Sub-agents know none of this: give each one the skill file to follow, by path.
+2. **A branch, `feat/NNN-slug`, and one task per commit**, ending with `Task: NNN/T-nnn` and the model. Set the task's status in
+   the same commit. Fixes after a review are a new task or a `DEF-nnnn`, not more commits on a finished task.
+3. **Before the code of each task**: its ticket, its plan, and the failing run recorded with `test_first.py record-red`. The plan's `Approved by:`
+   stays empty.
+4. **After each task**: the baseline check, then `batch_check.py`, `tier_check.py` and, for Tier 3, `mutation_check.py`, with `--root` and
+   `--ticket`. Over the size cap: split the next task thinner.
+5. **After each feature, before the next one**: a fresh-context review (`aidlc-code-review`), and use the product as a person would. A mistake
+   found at the end has been copied into every feature by then.
+6. **At the end**: `aidlc_gate.py G3 --root NNN` without a ticket checks every finished task on one page. Write the
+   handover page (`aidlc-delivery-report`, "Hand over a build") and end with it. Say that the build rests on a draft spec.
+7. **When the person has tried it**, offer the retrospective (`aidlc-retrospective`): what they found becomes a rule, a test or a backlog item.
 
 ## Gates
 
@@ -70,7 +89,8 @@ At the end of a phase, prepare the gate:
    python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_gate.py G2 --root aidlc/specs/NNN-slug --scope "UOW-1"
    ```
    `all` instead of a gate name prints every gate still open up to G4 on one page, showing only what needs
-   attention. `--base <ref>` and `--tests <folder>` for G3; `--allow-open-tasks` for G4 and G5 when one unit ships
+   attention. For G3, name the ticket in `--scope`, or leave it out to check every finished task that no G3 row names; `--base <ref>` when it
+   is not the default branch; `--allow-open-tasks` for G4 and G5 when one unit ships
    while others are still open. Rows marked MANUAL are yours to do and attach.
 2. Present it: what is being approved, the evidence (each check with PASS, WARN or FAIL), open
    questions, conditions still open from earlier gates, accepted risks, and who must approve. Do not

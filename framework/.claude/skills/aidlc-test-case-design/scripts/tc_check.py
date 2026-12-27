@@ -10,13 +10,20 @@ test-cases.md holds a table whose rows start with "| TC-". Required columns: ID,
 Type, Priority, Expected. Covers (or Proves) lists AC IDs (US-001.2) and/or NFR IDs.
 FAIL: duplicate TC IDs, unknown AC/NFR IDs, a TC that covers nothing, a TC with no expected result,
       a Must-story AC with no test case (a story with no priority counts as Must); no criterion that can be read.
-WARN: Should/Could AC with no test case, Must story with no negative or boundary case, NFR with no case.
+WARN: Should/Could AC with no test case, Must story with no negative or boundary case, NFR with no case; no "Often missed" table
+      (references/often-missed.md), or a situation in it with neither a known test case nor a reason (`none: ...`).
 Exit 1 on any FAIL.
 """
 import argparse, csv, os, re, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "aidlc-workflow-status", "scripts"))
 import aidlc_specs as S  # shared readers
+
+
+def situations():
+    """The names in the first column of often-missed.md."""
+    text = S.read(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "references", "often-missed.md"))
+    return re.findall(r"(?m)^\| \*\*(.+?)\*\* \|", text)
 
 
 def main():
@@ -75,6 +82,16 @@ def main():
             warns.append(f"{sid} (Must): no negative, boundary, error or security case")
     for n in sorted(nfrs - set(nfr_cov), key=lambda x: int(x[4:])):
         warns.append(f"{n}: no test case (fine only if verified another way; say how in test-plan.md)")
+
+    asked = situations()
+    said = {r.get("situation", "").strip("* ").lower(): next((v for k, v in r.items() if k.startswith("cases")), "")
+            for r in S.table_rows(S.section(S.read(a.cases), "often missed"), r"^(?!Situation$)[A-Z*]")}
+    if not said:
+        warns.append(f"no \"Often missed\" table: say for each of {len(asked)} situations which case covers it, or why none does (references/often-missed.md)")
+    else:
+        bare = [s for s in asked if not re.match(r"(?i)none\s*:\s*\S", said.get(s.lower(), "")) and not set(re.findall(r"TC-\d+", said.get(s.lower(), ""))) & seen]
+        if bare:
+            warns.append(f"often missed, with no case and no reason: {', '.join(bare)}")
 
     n_ac = sum(len(s["acs"]) for s in stories.values())
     print(f"# Test case check\n\n{len(rows)} test cases; {len(set(covered) & set(ac_story))}/{n_ac} acceptance criteria covered; "

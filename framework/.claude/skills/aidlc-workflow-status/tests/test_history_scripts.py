@@ -133,7 +133,7 @@ class Packs(Develop):
         self.commit("feat: the branch below\n\nTask: 001/T-001" + MODEL)
         self.commit("feat: this one\n\nTask: 001/T-002" + MODEL)
         out = self.run_skill("aidlc-agent-run", "batch_check.py", "--root", "001", "--ticket", "T-002", "--base", "main")[1]
-        self.assertIn("1 of 2 commits do not name T-002", out)
+        self.assertIn("1 commit(s) of this branch belong to other work (001/T-001)", out)
         self.assertIn("--base <its branch>", out)
 
     def test_the_merge_page_lists_the_commits_in_no_lane(self):

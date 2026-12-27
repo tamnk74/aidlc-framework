@@ -105,6 +105,13 @@ export function detect_pm(repo, dc) {
   return null;
 }
 
+/** Does a file that is neither documentation nor the framework's own hold this option? The usage file names the options of
+ * one program; a parser in any other language or folder says the same. */
+export function in_code(repo, flag) {
+  const word = (("(^|[^[:alnum:]_-])" + $.replace(re.escape(flag), String.raw`\-`, "-")) + "($|[^[:alnum:]_-])");
+  return $.eq(subprocess.run(["git", "-C", repo, "grep", "--untracked", "-q", "-I", "-E", "-e", word, "--", ".", ":!*.md", ":!*.mdx", ":!.claude", ":!aidlc", ":!docs"], { capture_output: true }).returncode, 0);
+}
+
 export function main() {
   let rel, fenced, spans, own, path, paths, names, readme_changed, visible, old, m, old_flags, added, old_t, guards, ui, x;
   const ap = argparse.ArgumentParser({ description: __doc__, formatter_class: argparse.RawDescriptionHelpFormatter });
@@ -140,7 +147,7 @@ export function main() {
       continue;  // another tool's options
     }
     for (const f of $.iter(re.findall("`(--[a-z][\\w-]*)", ln))) {
-      if (!$.in_(f, known)) {
+      if (!$.in_(f, known) && !$.T(in_code(repo, f))) {
         $.append(fails, `README.md:${$.str(i)} names \`${$.str(f)}\`, which no option or script accepts`);
       }
     }

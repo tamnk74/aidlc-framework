@@ -4,10 +4,11 @@ import $ from "../../aidlc-workflow-status/scripts/aidlc_rt.mjs";
 const { argparse, re, subprocess, sys } = $.std;
 /*Scan a git change for common problems before review or PR.
 
-Usage: diff_guard.mjs [--repo PATH] [--base REF]
+Usage: diff_guard.mjs [--repo PATH] [--base REF] [--commits SHA ...]
   without --base: uncommitted changes (staged + unstaged) plus untracked files
   with --base:    commits since the merge base with REF (git diff REF...HEAD) plus uncommitted changes
-Exit 1 on blockers (secrets, private keys, conflict markers, committed .env). */
+  with --commits: what each of these commits added, e.g. a ticket that is already merged
+Exit 1 on blockers (secrets, private keys, conflict markers, committed .env). It says so when there was nothing to scan. */
 
 export const SECRETS = [
   $.tuple([re.compile("AKIA[0-9A-Z]{16}"), "AWS access key id"]),
@@ -57,14 +58,15 @@ export function* added_lines(diff) {
 }
 
 export function main() {
-  let key, n;
+  let c, key, n;
   const ap = argparse.ArgumentParser();
   ap.add_argument("--repo", { default: "." });
   ap.add_argument("--base");
+  ap.add_argument("--commits", { nargs: "*", default: [] });
   const a = ap.parse_args();
   git(a.repo, "rev-parse", "--is-inside-work-tree");
   let [changed, items] = [$.set(), []];
-  const diffs = [git(a.repo, "diff", "HEAD", "--unified=0")];
+  const diffs = $.plus([git(a.repo, "diff", "HEAD", "--unified=0")], $.arr(a.commits).map((c) => git(a.repo, "show", "--format=", "--unified=0", c)));
   if ($.T(a.base)) {
     $.append(diffs, git(a.repo, "diff", `${$.str(a.base)}...HEAD`, "--unified=0"));
   }
@@ -89,6 +91,9 @@ export function main() {
   let names = $.plus($.split(git(a.repo, "diff", "HEAD", "--name-only"), "\n"), $.split(git(a.repo, "ls-files", "--others", "--exclude-standard"), "\n"));
   if ($.T(a.base)) {
     names = $.iadd(names, $.split(git(a.repo, "diff", `${$.str(a.base)}...HEAD`, "--name-only"), "\n"));
+  }
+  for (c of $.iter(a.commits)) {
+    names = $.iadd(names, $.split(git(a.repo, "show", "--format=", "--name-only", c), "\n"));
   }
   changed = $.set(names.filter((n) => $.strip(n)));
   const [blockers, warns, seen] = [[], [], $.set()];
@@ -128,6 +133,9 @@ export function main() {
     $.append(warns, `${$.str($.len(src))} source file(s) changed but no test files changed`);
   }
   $.print("# Diff guard\n");
+  if (!$.T(changed)) {
+    $.print((("Nothing to scan: no uncommitted work" + ($.T(a.base) ? `, and no commit since ${$.str(a.base)}` : "; pass --base REF for the commits of a branch")) + "\n"));
+  }
   $.print(`Files in change: ${$.str($.len(changed))} | source: ${$.str($.len(src))} | tests: ${$.str($.len(tests))}\n`);
   $.print("## Blockers");
   $.print(($.join("\n", $.arr($.fromkeys(blockers)).map((b) => `- ${$.str(b)}`)) || "- None"));

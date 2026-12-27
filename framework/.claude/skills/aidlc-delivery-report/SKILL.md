@@ -21,13 +21,20 @@ Finishing a task is more than stopping coding. The trail that makes AI-DLC work 
    python3 .claude/skills/aidlc-delivery-report/scripts/bolt_report.py aidlc/specs/NNN-slug/construction/tasks.md --set T-003 done --note "PR #42"
    ```
    (`--set` accepts todo, in-progress, done, blocked.)
-3. **Draft the commit message and PR description** from `references/pr-template.md`, using real facts: what changed and why, the task, stories and criteria delivered (`US-001.1, US-001.2`), how it was tested (commands and results), deviations from the spec, risks and rollback. Commit messages follow the repo's own convention (see `CLAUDE.md`) with a `Refs: T-003, US-001` footer. Only create commits, push, or open a PR if the user asks; otherwise present the text for them to use.
+3. **Draft the commit message and PR description** from `references/pr-template.md`, using real facts: what changed and why, the task, stories and criteria delivered (`US-001.1, US-001.2`), how it was tested (commands and results), deviations from the spec, risks and rollback. Commit messages follow the repo's own convention (see `CLAUDE.md`) and end with the trailers `Task: NNN/T-003` and the model (`references/pr-template.md`): the lane, review and release checks find the work by them. Only create commits, push, or open a PR if the user asks; otherwise present the text for them to use.
 4. **Record deviations and discoveries.** Deviations from requirements, contract, or ADRs go in the PR and, if they change a decision, as an ADR proposal (aidlc-adr-records). New work found while implementing becomes proposed task rows with story/NFR links and estimates; don't add them to the plan without the user's agreement.
 5. **Report bolt progress** when asked, or after finishing a task:
    ```bash
    python3 .claude/skills/aidlc-delivery-report/scripts/bolt_report.py aidlc/specs/NNN-slug/construction/tasks.md
    ```
    It shows done vs remaining effort (overall and per unit), tasks by status, blocked items with notes, and the tasks that are ready next. Add a short narrative: what is on track, what is at risk, what decision is needed from whom.
+
+## Hand over a build
+
+When a feature, or several, was built in one go, the owner comes back later and has to decide with fresh eyes. Leave one page,
+`aidlc/specs/NNN-slug/handover.md`, from `references/handover-template.md`: how to start it, what to try first, what was decided for them,
+what is known to be wrong, and which gates wait. Try the start command yourself from a clean checkout before you write it down. In the
+message, give the page's first two parts and the link, not a list of files.
 
 ## Tone of reports
 

@@ -50,5 +50,7 @@ Put the criterion ID in the test name so reports and failures name the requireme
 - Deterministic: no real clocks, sleeps, network, or shared state; inject time and randomness.
 - Test through the public interface; mock only true boundaries (external services), not your own domain code.
 - One reason to fail per test; clear failure messages.
+- A test that carries a `TC-nnn` does every step of that case and asserts every expected result. If it cannot, split the case or say in
+  `qa/results.csv` what stays manual. A test that skips itself (no build, no device) is not a pass: make it fail, or run what it needs first.
 - Don't weaken or delete a failing test to get green. If a criterion looks wrong, report it to the analyst; don't reinterpret it silently.
 - If you can't run the tests (no shell), say so, write the tests anyway, and list the exact commands to run.

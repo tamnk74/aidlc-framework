@@ -41,9 +41,12 @@ any code, a risk-tiered pull request with tests of every criterion, and merged c
    **you** fill in. A Tier 3 file is read line by line. You may review what the agent wrote; not what you
    wrote by hand. On a team (`[review] source = "pull_request"`), someone else also approves the pull request on GitHub.
 6. **G3.** `/aidlc-develop-check 003 T-004`, then `/aidlc-gate G3 003 T-004`. After G3, the delivery
-   report; the merge happens when you ask for it.
+   report; the merge happens when you ask for it. `/aidlc-gate G3 003` without a ticket checks every finished task that nobody has reviewed yet.
 
 </Steps>
+
+A branch may hold several tickets, one commit or more each. The checks then judge a ticket by the commits that name it
+(`Task: 003/T-004`), also after the merge. A commit that names no task fails, and so does a ticket no commit names.
 
 <Aside type="caution">
 Never edit an assertion, delete a test or add a skip to make a check pass (R8). After two failed repair

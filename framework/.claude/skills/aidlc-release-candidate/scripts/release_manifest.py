@@ -18,7 +18,8 @@ check FAIL: a feat/fix/refactor/perf commit naming no ticket (`Task:`) or defect
       task, or has no approved G3 naming it (it ships with this release too).
 check WARN: a docs/chore/test commit naming no ticket; a rollout flag past its removal date; commits that name
       another feature (their tickets are checked with that feature's --root, never read as this one's).
-Base defaults to the last v* tag, else [project] default_branch. Exit 1 on any FAIL.
+Base defaults to the last v* tag before the RC, else [project] default_branch, else (all of it merged, nothing tagged) the commit
+that brought the framework in. An empty release FAILS: it proves nothing. Exit 1 on any FAIL.
 """
 import argparse, datetime, os, re, sys
 
@@ -121,7 +122,7 @@ def check(a, F, repo, base, rc):
     num, commits, tids, tickets, g3, reviews = collect(F, repo, base, rc)
     fails, warns = [], []
     if not commits:
-        warns.append(f"no commits in {base}..{rc}")
+        fails.append(L.empty_release(repo, base, rc) or f"no commits in {base}..{rc}")
     for c in commits:
         if not c["tasks"] and not c["defects"]:
             (fails if CODE_KINDS.match(c["subject"]) else warns).append(
@@ -194,7 +195,7 @@ def main():
         sys.exit(f"no feature folder matches '{a.root}'")
     if not D.is_git(repo):
         sys.exit(f"{repo} is not a git repository")
-    base = a.base or L.default_base(repo, cfg)
+    base = a.base or L.default_base(repo, cfg, a.rc)
     if not L.sha(repo, a.rc) or not L.sha(repo, base):
         sys.exit(f"unknown ref: {a.rc if not L.sha(repo, a.rc) else base}")
     (build if a.action == "build" else check)(a, F, repo, base, a.rc)

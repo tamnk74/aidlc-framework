@@ -4,8 +4,13 @@ feat(bookings): reject booking of an already taken slot
 
 Implements conflict detection with a 409 SLOT_UNAVAILABLE response.
 
-Refs: T-003, US-001 (US-001.1, US-001.2), NFR-001
+Refs: US-001 (US-001.1, US-001.2), NFR-001
+Task: 001/T-003
+Co-Authored-By: Claude <model> <noreply@anthropic.com>
 ```
+
+One task per commit. The checks find a ticket's change by its `Task: NNN/T-nnn` trailer, also after the merge; a defect's fix says
+`Fixes: DEF-nnnn`. A commit a person wrote says `Model: none` instead of the last line.
 
 # PR description
 **Task:** T-003 Implement POST /bookings with conflict check (UOW-1)

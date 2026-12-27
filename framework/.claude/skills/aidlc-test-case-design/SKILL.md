@@ -26,7 +26,9 @@ case that proves the control, and the Architect cites your `TC-nnn` in its Verif
    edges, time windows); authorization cases for each role on each operation; each screen state
    (empty, error, loading) the AC depends on. For each NFR: the case or method the plan names.
    Ask "what wrong implementation would still pass this?" and add the case that catches it.
-   Two kinds are easy to miss and have shipped wrong with every criterion covered:
+   Then read `references/often-missed.md`: ten situations no criterion mentions, such as leaving while something is being saved, cancelling
+   at a bad moment, or using a phone. Give each one a case, or the reason why it does not apply, in the table "Often missed".
+   Two more kinds are easy to miss and have shipped wrong with every criterion covered:
    - **A source that cannot be read, or answers in part.** For everything a screen, command or API reads: it is refused, it
      fails, it returns a next page or a warning, or one of several sources does. The result must say what was not checked.
      It never reads as empty, zero, unchanged, healthy or "passed", and an exit code a script uses is not success.

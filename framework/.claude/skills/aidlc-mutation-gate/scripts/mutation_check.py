@@ -25,13 +25,13 @@ as killed. Score = killed / mutants.
 FAIL: a file named with --tests that does not exist or that Vitest does not run (its kills would silently not count);
       a critical module that no tool covers; one with no sibling test; its tests fail before any mutation; a score below
       [develop] mutation_min (default 70); --verify: no recorded result for a critical module, or the
-      module changed since (sha256 differs), or the recorded score is below the minimum.
+      module changed since (sha256 differs; a later ticket's result for the module as it is now counts), or the recorded score is below the minimum.
 Extra folder names to leave out of the copy go in `[develop] mutation_ignore` (a list).
 With --root and --ticket the result is kept in construction/evidence/T-nnn-mutation.json (or in --out), survivors listed:
 each survivor is a test to add (or an equivalent mutant to name in the review).
 Exit 1 on any FAIL. Evidence for Gate G3 on Tier 3 changes.
 """
-import argparse, datetime, hashlib, json, os, re, shlex, shutil, subprocess, sys, tempfile, time
+import argparse, datetime, glob, hashlib, json, os, re, shlex, shutil, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "aidlc-workflow-status", "scripts"))
 import aidlc_config, aidlc_specs as S, aidlc_develop as D  # shared readers
@@ -160,6 +160,19 @@ def external(command, repo, f):
     return {"sha256": before, "tool": command, "score": float(found[-1]), "survived": []}, ""
 
 
+def newer(specs_root, f, now):
+    """The result another ticket recorded for this module as it is now, or None. A later ticket that changed the module again
+    was measured on today's code, and that is the score that counts."""
+    for path in sorted(glob.glob(os.path.join(specs_root, "*", "construction", "evidence", "*-mutation.json"))):
+        try:
+            r = (json.loads(S.read(path) or "{}").get("files") or {}).get(f) or {}
+        except ValueError:
+            continue
+        if r.get("sha256") == now:
+            return r
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--files", nargs="*", default=[])
@@ -186,7 +199,15 @@ def main():
     files, left_out = a.files, []
     if not files and D.is_git(repo):
         base = a.base or cfg.get("project", {}).get("default_branch", "main")
-        files, left_out = D.critical_modules(repo, D.changed(repo, base), cfg)
+        own = D.ticket_change(repo, base, F, a.ticket, cfg) if F and a.ticket else None
+        if own and not own["how"]:
+            print("FAIL:", D.nothing_to_review(F, a.ticket, base))
+            print("Result: FAIL")
+            sys.exit(1)
+        found = own["files"] if own else D.changed(repo, base)
+        if not found:
+            print(f"Nothing changed against {base}, so nothing was measured. For work that is already merged, pass --root and --ticket")
+        files, left_out = D.critical_modules(repo, found, cfg)
     command = str(st.get("mutation_command") or "")
     fails = []
     if left_out:
@@ -199,6 +220,8 @@ def main():
         ev = json.loads(S.read(ev_path) or "{}") if ev_path else {}
         for f in files:
             r = ev.get("files", {}).get(f)
+            if not a.out and (not r or r.get("sha256") != sha(os.path.join(repo, f))):
+                r = newer(aidlc_config.specs_root(cfg), f, sha(os.path.join(repo, f))) or r
             if not r and not command and not BUILT_IN.match(f):
                 fails.append(f"{f}: {NO_TOOL}")
             elif not r:

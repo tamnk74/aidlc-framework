@@ -3,10 +3,14 @@
 
 Usage: openapi_check.py openapi.yaml [--stories user-stories.md]
 Checks: operationId unique, x-story present and known, success + error responses,
-summary present, Must stories with no operation (when --stories given).
+summary present, Must stories with no operation (when --stories given; for a file in construction/UOW-n/, the stories of that unit,
+less those a "no API" note covers).
 Exit 1 on errors.
 """
-import argparse, json, re, sys
+import argparse, json, os, re, sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "aidlc-workflow-status", "scripts"))
+import aidlc_specs as S  # shared readers
 
 try:
     import yaml
@@ -71,8 +75,11 @@ def main():
                 errors.append(f"{where}: no success response")
             if not any(c[:1] in "45" or c == "default" for c in codes):
                 warns.append(f"{where}: no error responses declared")
+    feature = os.path.dirname(os.path.dirname(os.path.abspath(a.stories))) if a.stories else ""
+    unit = S.units(feature).get(os.path.basename(os.path.dirname(os.path.abspath(a.spec)))) if feature else None
+    quiet = S.not_applicable(feature)["operation"] if feature else {}
     for s, pr in stories.items():
-        if pr == "must" and s not in used:
+        if pr == "must" and s not in used and s not in quiet and (not unit or s in unit["stories"]):
             warns.append(f"Must story {s} has no operation (fine if it needs no API)")
     print(f"{count} operations checked")
     for e in errors:

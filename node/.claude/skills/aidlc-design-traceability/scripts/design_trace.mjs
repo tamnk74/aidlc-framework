@@ -11,6 +11,8 @@ Usage:
 
 Reads: screen specs (design/screens/** /SCR-*.md), HTML (design/html/SCR-*.html, data-screen / data-ac
 attributes), and "no screen" / "no UI" story notes in design/flows.md and design/design-brief.md.
+A project that goes from the screen specs straight to code says so in one of those two files, with the reason:
+`No HTML designs: <why>`. Then a criterion on a screen spec is enough, and the design lead accepts that at G2.
 Scope: Must stories by default (--all-priorities for all), limited to --unit units if given.
 Writes a matrix ending with "Result: PASS" or "Result: FAIL". Exit 1 on FAIL. */
 
@@ -29,7 +31,7 @@ export function unit_stories(path, units) {
 }
 
 export function main() {
-  let f, p, sid, scr, ac, t, m, scrs, built, res, missing_html;
+  let f, p, said, sid, scr, ac, t, m, scrs, built, res, missing_html;
   const ap = argparse.ArgumentParser();
   ap.add_argument("--root", { help: "feature folder, number (003) or name; fills in the paths below" });
   ap.add_argument("--stories");
@@ -52,11 +54,13 @@ export function main() {
     }
     scope = $.iand(scope, unit_stories(a.units, $.set(a.unit)));
   }
-  const no_ui = $.dict();
+  let [no_ui, specs_only] = [$.dict(), ""];
   for (const f of $.iter($.tuple(["flows.md", "design-brief.md"]))) {
     p = os.path.join(a.design, f);
     if (os.path.exists(p)) {
       for (const ln of $.iter($.open(p, { encoding: "utf-8" }))) {
+        said = re.match(String.raw`(?i)[\s>*_-]*no html designs?[\s*_]*[:,][\s*_]*(\S.+)`, ln);
+        specs_only = $.or(specs_only, () => ($.T(said) ? $.strip(said.group(1)) : ""));
         if ($.T(re.search(String.raw`no (screen|ui)\b`, ln, re.I))) {
           for (sid of $.iter(re.findall(String.raw`US-\d+`, ln))) {
             $.put(no_ui, sid, $.slice($.strip(ln), null, 80));
@@ -103,6 +107,8 @@ export function main() {
       built = $.sorted($.get(html_acs, ac, []));
       if (!(scrs.length > 0)) {
         res = "FAIL: no screen spec";
+      } else if (!(built.length > 0) && $.T(specs_only)) {
+        res = "PASS";
       } else if (!(built.length > 0)) {
         missing_html = scrs.filter((s) => !$.in_(s, html_files));
         res = (missing_html.length > 0 ? "FAIL: screen not built" : "FAIL: no data-ac element");
@@ -124,6 +130,11 @@ export function main() {
       $.append(warns, `${$.str(scr)}: screen spec serves no acceptance criterion`);
     }
   }
+  if ($.T(specs_only)) {
+    $.append(warns, `no HTML designs (${$.str($.slice(specs_only, null, 120))}): nobody has seen these screens before they are built, so the design lead accepts that by name`);
+  } else if (!$.T(html_files) && $.T(spec_files)) {
+    $.append(warns, "no HTML design exists for any screen. Build them (aidlc-html-design), or write `No HTML designs: <why>` in design/design-brief.md");
+  }
   const result = (fails.length > 0 ? "FAIL" : "PASS");
   let out = [
     `# Design traceability`, `Generated: ${$.str(datetime.date.today())} by design_trace.mjs`,
@@ -139,7 +150,7 @@ export function main() {
   }
   const total = $.len(rows.filter((r) => $.at(r, 4) !== "N/A"));
   const ok = $.len(rows.filter((r) => $.at(r, 4) === "PASS"));
-  out = $.iadd(out, ["", `Coverage: ${$.str(ok)}/${$.str(total)} criteria traced to a designed element`, `Result: ${result}`]);
+  out = $.iadd(out, ["", `Coverage: ${$.str(ok)}/${$.str(total)} criteria traced to a ${($.T(specs_only) ? "screen spec" : "designed element")}`, `Result: ${result}`]);
   const text = ($.join("\n", out) + "\n");
   if ($.T(a.out)) {
     $.open(a.out, "w", { encoding: "utf-8" }).write(text);

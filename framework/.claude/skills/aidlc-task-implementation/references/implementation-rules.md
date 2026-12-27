@@ -23,4 +23,4 @@
 - Small functions, clear names, no dead code or commented-out blocks, no TODO without a task ID (`TODO(T-012)`).
 - Match the surrounding style; run the formatter and linter the repo uses.
 
-**Commits** (only when asked): small, reversible, message in the form `type(scope): summary` with `Refs: T-003, US-001`.
+**Commits** (only when asked): small, reversible, message in the form `type(scope): summary` ending with the trailers `Task: NNN/T-003` and the model. One task per commit: the checks find a ticket's change by its trailer.
