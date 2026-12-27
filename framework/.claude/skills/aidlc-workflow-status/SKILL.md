@@ -12,7 +12,9 @@ routes to the next skill and role, and keeps the gate log. It never approves any
 Read `references/framework.md` once per session before routing: it defines the phases, gates G1-G5,
 the artifact layout, the IDs, the roles and rules R1-R12 that every other skill and persona cites.
 `references/skill-map.md` is the one-page index. When someone asks why a rule exists, whether something is allowed, or for an exception, read
-`references/rules.md` or `references/policy.md` (and the project's `docs/aidlc/policy.md`) before you answer; `references/theory.md` has the reasoning.
+`references/rules.md` or `references/policy.md` (and the project's `docs/aidlc/policy.md`) before you answer; `references/theory.md` has the reasoning and `references/principles.md` the principles.
+When someone asks how mature the team or project is, or what to improve next, read `references/maturity.md`; for which skill covers an area, or what
+the framework does not cover, read `references/capabilities.md`. An assessment needs evidence for every yes, and the people, not you, confirm it.
 
 ## Workflow
 

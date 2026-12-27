@@ -129,7 +129,7 @@ export function check_framework(cfg, rep) {
   $.update(docs, $.dict(agents.map((a) => [os.path.join(agents_dir, $.plus(a, ".md")), a])));
   $.put(docs, os.path.join(here, "..", "references", "framework.md"), "framework.md");
   $.put(docs, os.path.join(here, "..", "references", "skill-map.md"), "skill-map.md");
-  $.update(docs, $.dict($.arr($.tuple(["theory.md", "policy.md", "rules.md"])).map((n) => [os.path.join(here, "..", "references", n), n])));
+  $.update(docs, $.dict($.arr($.tuple(["theory.md", "principles.md", "policy.md", "rules.md", "maturity.md", "capabilities.md"])).map((n) => [os.path.join(here, "..", "references", n), n])));
   $.update(docs, $.dict(commands.map((c) => [os.path.join(commands_dir, $.plus(c, ".md")), `/${$.str(c)}`])));  // skills a command runs must exist
   const rules = $.set(re.findall(String.raw`(?m)^- \*\*R(\d+)\b`, fw_text).map((n) => $.int(n)));
   const scripts = $.set($.arr($.values(tree(skills_dir))).filter((p) => $.endswith(p, OURS)).map((p) => os.path.basename(p)));

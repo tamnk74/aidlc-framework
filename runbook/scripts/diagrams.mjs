@@ -3,6 +3,8 @@
 //   cycle.svg      the whole cycle: start, five phases, five gates, the loop back, every command and skill per phase
 //   handoffs.svg   who hands what to whom: roles down the side, phases across, gates between
 //   phase-1..5.svg one phase from its first step to its gate: role, command, skill and output of each step
+//   connect.svg    what each phase hands the next, and the ways work goes back (follows phases/connect.mdx)
+//   maturity.svg   the five maturity levels as a pyramid (the text of each follows references/maturity.md)
 // Command and skill names per phase are read from src/generated/catalog.json (written by sync.mjs), so they never
 // drift from the framework. The steps, roles and hand-offs are written here from framework.md section 2 and the role pages.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -469,7 +471,108 @@ function phase(p) {
   save(`phase-${p.n}.svg`, svgDoc(W, hy + 106, `Phase ${p.n} ${p.name}`, `${p.aim}. Steps in order, with the role, command, skill and output of each, ending at its gate.${steps.filter((s) => s.when).map((s) => ` Optional step: ${s.t}, only when ${s.when}.`).join('')}`, body));
 }
 
+// =====================================================================================================
+// 4. maturity.svg: the five levels, the highest at the top
+// =====================================================================================================
+const LEVELS = [
+  { id: 'L5', name: 'Optimized & Autonomous', fill: '#6d28d9', ai: 'Proposes what to build; carries approved work between gates', people: 'Set direction, judge ethics and risk', gives: 'A direction: mostly yours to build' },
+  { id: 'L4', name: 'Managed & Intelligent', fill: '#1d4ed8', ai: 'Works through most of the workflow', people: 'Govern and handle exceptions', gives: 'Measures, learn loop, audit; you bring the baseline' },
+  { id: 'L3', name: 'Defined & Standardized', fill: '#0f766e', ai: 'Drafts and checks in every phase', people: 'Lead design and every critical decision', gives: 'Lanes, gates, checkers, guard, context store' },
+  { id: 'L2', name: 'Initially Managed', fill: '#b45309', ai: 'Speeds up single tasks', people: 'Do most of the work and deciding', gives: 'Starting policy, definition of done, review' },
+  { id: 'L1', name: 'Ad-hoc & Reactive', fill: '#b91c1c', ai: 'Little, or each person on their own', people: 'Decide from personal experience', gives: 'Where everyone starts' },
+];
+
+function maturity() {
+  const W = 1320;
+  const top = 168;
+  const rowH = 96;
+  const gap = 8;
+  const cx = 330;
+  const half = (i) => 70 + i * 44; // half the width of the pyramid at the top edge of row i
+  const xAi = 660;
+  const xGives = 990;
+  let body = '';
+  body += text(40, 54, 'AI-DLC maturity model', { size: 34, weight: 700 });
+  body += text(40, 82, 'How well AI is built into the work, not how much of it is used. A person approves every gate at every level.', { size: 15, fill: MUTED });
+  body += text(xAi, top - 24, 'AI DOES / PEOPLE DO', { size: 11, weight: 700, fill: MUTED });
+  body += text(xGives, top - 24, 'WHAT THE FRAMEWORK GIVES', { size: 11, weight: 700, fill: MUTED });
+  LEVELS.forEach((l, i) => {
+    const y = top + i * (rowH + gap);
+    const a = half(i);
+    const b = half(i + 1) - (44 * gap) / (rowH + gap);
+    body += rect(cx + b + 16, y, W - 40 - cx - b - 16, rowH, { fill: '#fff', stroke: LINE, r: 12 });
+    body += `<polygon points="${cx - a},${y} ${cx + a},${y} ${cx + b},${y + rowH} ${cx - b},${y + rowH}" fill="${l.fill}"/>`;
+    body += text(cx, y + 42, l.id, { size: 26, weight: 700, fill: '#fff', anchor: 'middle' });
+    body += lines(cx, y + 66, wrap(l.name, i === 0 ? 14 : 30), { size: i === 0 ? 11 : 13, weight: 600, fill: '#fff', anchor: 'middle' });
+    body += lines(xAi, y + 28, wrap(l.ai, 44), { size: 12 });
+    body += lines(xAi, y + 66, wrap(l.people, 44), { size: 12, fill: MUTED });
+    body += lines(xGives, y + 40, wrap(l.gives, 38), { size: 12, weight: 600 });
+  });
+  const fy = top + LEVELS.length * (rowH + gap) + 16;
+  body += rect(40, fy, W - 80, 66, { fill: INK, r: 12 });
+  body += text(64, fy + 28, 'ASSESSED ON FOUR DIMENSIONS, ONE PROJECT AT A TIME', { size: 11, weight: 700, fill: '#94a3b8' });
+  body += text(64, fy + 50, 'Process · People · Technology · Data & Intelligence. The project is at its lowest dimension, and no level is skipped.', { size: 14, weight: 600, fill: '#fff' });
+  save('maturity.svg', svgDoc(W, fy + 106, 'AI-DLC maturity model', `Five levels, from the base up. ${[...LEVELS].reverse().map((l) => `${l.id} ${l.name}: AI ${l.ai.toLowerCase()}; people ${l.people.toLowerCase()}.`).join(' ')}`, body));
+}
+
+// =====================================================================================================
+// 5. connect.svg: forward by file, back by file
+// =====================================================================================================
+const FORWARD = [
+  { gate: 'G1', what: 'Requirements brief, stories, units' },
+  { gate: 'G2', what: 'Design note, ADRs, contracts, specs, test cases' },
+  { gate: 'G3', what: 'Reviewed changes, each with tier, flag and rollback' },
+  { gate: 'G4 G5', what: 'A running release and a way back' },
+];
+const BACK = [
+  { from: 1, to: 0, what: 'open question (OQ-n)' },
+  { from: 2, to: 1, what: 'change request (CR-nnn)' },
+  { from: 3, to: 2, what: 'defect (DEF-nnnn)' },
+  { from: 4, to: 0, what: 'next intent, and a rule for every later agent' },
+];
+
+function connect() {
+  const W = 1500;
+  const boxW = 180;
+  const gapW = 130;
+  const x = (i) => 40 + i * (boxW + gapW);
+  const top = 190;
+  const boxH = 84;
+  const mid = top + boxH / 2;
+  const bottom = top + boxH;
+  let body = '';
+  body += text(40, 54, 'How the phases connect', { size: 34, weight: 700 });
+  body += text(40, 82, 'Forward and back, work moves as a file that somebody owns.', { size: 15, fill: MUTED });
+  body += text(40, 120, 'Solid arrows go forward through a gate. Dashed arrows go back to the owner of the decision.', { size: 12, fill: MUTED });
+  PHASES.forEach((p, i) => {
+    body += rect(x(i), top, boxW, boxH, { fill: INK, stroke: 'none', r: 12 });
+    body += text(x(i) + boxW / 2, mid + 7, `${p.n}  ${p.name}`, { size: 20, weight: 700, fill: '#fff', anchor: 'middle' });
+  });
+  FORWARD.forEach((f, i) => {
+    const a = x(i) + boxW;
+    const c = a + gapW / 2;
+    body += `<path d="M${a} ${mid} H${x(i + 1) - 6}" stroke="${GATE}" stroke-width="2.2" marker-end="url(#arrowRed)"/>`;
+    body += diamond(c, mid, 26, '');
+    body += text(c, mid + 4, f.gate, { size: f.gate.length > 2 ? 10 : 14, weight: 700, fill: '#fff', anchor: 'middle' });
+    body += lines(c, top - 38, wrap(f.what, 30), { size: 11, weight: 600, anchor: 'middle' });
+  });
+  BACK.forEach((b) => {
+    const depth = bottom + (b.from - b.to > 1 ? 130 : 52);
+    const sx = x(b.from) + boxW / 2 - 30;
+    const ex = x(b.to) + boxW / 2 + (b.from - b.to > 1 ? -30 : 30);
+    body += `<path d="M${sx} ${bottom} V${depth} H${ex} V${bottom + 8}" fill="none" stroke="${MUTED}" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#arrow)"/>`;
+    const label = b.what;
+    const cx = (sx + ex) / 2;
+    const w = chipW(label, 12, false) + 16;
+    body += rect(cx - w / 2, depth - 13, w, 26, { fill: '#fff', stroke: LINE, r: 13 });
+    body += text(cx, depth + 4, label, { size: 12, anchor: 'middle' });
+  });
+  save('connect.svg', svgDoc(W, bottom + 180, 'How the AI-DLC phases connect', `Forward: ${FORWARD.map((f, i) => `${PHASES[i].name} hands ${PHASES[i + 1].name} ${f.what} at ${f.gate}`).join('; ')}. Back: ${BACK.map((b) => `${PHASES[b.from].name} returns a ${b.what} to ${PHASES[b.to].name}`).join('; ')}.`, body));
+}
+
 cycle();
 handoffs();
 PHASES.forEach(phase);
-console.log('diagrams: cycle, handoffs, phase-1..5 written to public/diagrams/');
+connect();
+maturity();
+console.log('diagrams: cycle, handoffs, phase-1..5, connect, maturity written to public/diagrams/');

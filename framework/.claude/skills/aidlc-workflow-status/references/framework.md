@@ -6,10 +6,14 @@ It adds one thing on top: **spec-driven development**. The spec (requirements, a
 contracts, screens, test cases) is written, checked and frozen before code, and code is checked
 against the spec, not the other way round.
 
-Three pages beside this one go deeper: [theory.md](theory.md) says why the framework works this way, [policy.md](policy.md) who may do
-what and with which data, and [rules.md](rules.md) explains R1-R12 one by one.
+Six pages beside this one go deeper: [theory.md](theory.md) says why the framework works this way, [principles.md](principles.md) what
+stays true whatever the change, [policy.md](policy.md) who may do
+what and with which data, [rules.md](rules.md) explains R1-R12 one by one, [maturity.md](maturity.md) says how far a team has got and
+how to move up, and [capabilities.md](capabilities.md) which skill covers which area in each phase.
 
 ## 1. Principles
+
+[principles.md](principles.md) gives the reason for each, how it is held, and the five core principles of the approach behind them.
 
 1. **Spec first, code second.** No production code without a task that traces to a validated story.
    Spikes are the only exception, and they produce a decision, not shipped code.
