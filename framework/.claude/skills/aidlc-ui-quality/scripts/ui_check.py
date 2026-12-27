@@ -261,7 +261,7 @@ def ui_files(repo):
 
 def added(repo, base):
     """{file: the lines the change added}. Uncommitted lines are counted in the file as it is now."""
-    point = git(repo, "merge-base", base, "HEAD")
+    point = git(repo, "merge-base", base, "HEAD") or git(repo, "merge-base", "origin/" + base, "HEAD")
     if point is None:
         sys.exit(f"no merge base with {base}: name the branch this change will merge into with --base")
     lines = collections.defaultdict(set)

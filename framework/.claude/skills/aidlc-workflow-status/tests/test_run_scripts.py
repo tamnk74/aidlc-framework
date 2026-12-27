@@ -170,6 +170,20 @@ class Base(Runs):
         self.assertIn("1 file(s), Tier 3", self.tier()[1])
         self.assertEqual(self.pack("G3", "001", "--scope", "T-002")["Diff guard (secrets, debug code, conflict markers)"]["result"], "PASS")
 
+    def test_the_diff_guard_and_the_ui_check_run_by_hand_use_origin_too(self):
+        self.repo()
+        self.write("web/page.html", "")
+        self.task(2, path="web/page.html", body="<button></button>\n")
+        self.git("update-ref", "refs/remotes/origin/main", "main")
+        self.git("branch", "-q", "-D", "main")
+        code, out = self.run_skill("aidlc-code-review", "diff_guard.py", "--repo", self.tmp, "--base", "main")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Files in change: 1", out)
+        self.assertIn("control-name", self.run_skill("aidlc-ui-quality", "ui_check.py", "--base", "main")[1])
+        code, out = self.run_skill("aidlc-code-review", "diff_guard.py", "--repo", self.tmp, "--base", "trunk")
+        self.assertEqual(code, 1)
+        self.assertIn("cannot compare with 'trunk'", out)
+
     def test_the_pack_reads_the_branch_without_being_told_the_base(self):
         self.repo()
         self.task(2, body="<<<<<<< HEAD\n")
