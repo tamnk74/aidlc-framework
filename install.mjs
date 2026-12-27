@@ -2331,7 +2331,7 @@ const { argparse, datetime, hashlib, io, json, os, re, shutil, subprocess, sys, 
 const __file__ = $.file(import.meta.url);
 const __doc__ = `Install the AI-DLC framework into a project, keep it up to date, and take it out again.
 
-  node install.mjs install  <project> [--profile NAME] [--name N] [--ci] [--no-scaffold] [--no-guard] [--commit-hook] [--force] [--runtime R]
+  node install.mjs install  <project> [--profile NAME] [--name N] [--ci] [--no-scaffold] [--no-guard] [--commit-hook] [--force] [--runtime R] [--local]
   node install.mjs upgrade  <project> [--dry-run] [--profile P] [--restore] [--commit-hook] [--runtime R] [--local]
   node install.mjs status   <project>
   node install.mjs uninstall <project> [--keep-modified]
@@ -2340,18 +2340,18 @@ const __doc__ = `Install the AI-DLC framework into a project, keep it up to date
 There are two versions of the framework's scripts with the same behaviour: Python and Node.js. install.mjs installs the Python ones and
 install.mjs the Node.js ones; --runtime python|node picks the other. \`upgrade\` keeps what a project has, and switches it with --runtime.
 
-\`status\` compares the installed version with the latest release, which is the highest vX.Y.Z tag on GitHub, and \`upgrade\`
-installs that release, from a clone too. It changes nothing when it cannot find it, or when the project has a newer version.
+\`install\` and \`upgrade\` install the latest release, which is the highest vX.Y.Z tag on GitHub, from a clone too, and \`status\`
+compares the installed version with it. They change nothing when it cannot be found, or when the project has a newer version.
 
 It runs from a clone, or on its own: without the package beside it, it downloads the package from GitHub to a temporary
 folder, runs that version's installer with the same arguments, and deletes the folder. Then these apply:
-  --ref REF         the branch, tag or commit to use (default: main for \`install\`, the latest release for \`upgrade\`). In a clone
-                    it downloads that version instead of using yours.
-  --local           \`upgrade\` from the clone beside this script, as it is, released or not.
+  --ref REF         the branch, tag or commit to use (default: the latest release). In a clone it downloads that version
+                    instead of using yours.
+  --local           \`install\` or \`upgrade\` from the clone beside this script, as it is, released or not.
                     \`status --ref REF\` compares with that version instead of the latest release, which needs no download otherwise.
   AIDLC_REPO        owner/name of a fork (default: tamnk74/aidlc-framework)
   AIDLC_ARCHIVE     a .tar.gz of the package to use instead of GitHub (no network needed); \`status\` compares with it, and
-                    \`upgrade\` installs it
+                    \`install\` and \`upgrade\` install it
   AIDLC_RELEASES    a file holding the tags as GitHub's API lists them, instead of asking GitHub
 A private repository needs the \`gh\` command line signed in, or GH_TOKEN / GITHUB_TOKEN with read access to its contents.
 
@@ -2553,9 +2553,9 @@ function fetch_and_run(argv, ref) {
     if (!$.T(is_package(tmp)) || !os.path.isfile(os.path.join(tmp, "install.mjs"))) {
       sys.exit(`${$.str(REPO)} at '${$.str(ref)}' does not hold the framework (no VERSION, framework/.claude and install.mjs)`);
     }
-    if ($.eq($.slice(argv, null, 1), ["upgrade"])) {
+    if ($.T(argv) && $.in_($.at(argv, 0), $.tuple(["install", "upgrade"]))) {
       // here, so that it holds for a release whose own installer does not check
-      no_profile(tmp, profile_of(argv));
+      no_profile(tmp, $.at(argv, 0), profile_of(argv));
     }
     return subprocess.call([sys.executable, os.path.join(tmp, "install.mjs"), ...$.arr(argv)], { env: $.dict([...$.items(os.environ), ["AIDLC_FROM", `${$.str(REPO)}@${$.str(ref)}`], ["AIDLC_REF", asked], ["PYTHONDONTWRITEBYTECODE", "1"]]) });
   } finally {
@@ -2563,11 +2563,11 @@ function fetch_and_run(argv, ref) {
   }
 }
 
-/** The folder named to `upgrade`, read before the arguments are parsed: the release's own installer parses them. */
+/** The folder named to `install` or `upgrade`, read before the arguments are parsed: the release's own installer parses them. */
 function project_of(argv) {
   let i = 1;
   while (i < $.len(argv)) {
-    if ($.in_($.at(argv, i), $.tuple(["--profile", "--runtime"]))) {
+    if ($.in_($.at(argv, i), $.tuple(["--profile", "--runtime", "--name"]))) {
       i += 2;
       continue;
     }
@@ -2579,7 +2579,7 @@ function project_of(argv) {
   return "";
 }
 
-/** The profile `upgrade` would use: the one named, else the one the project has. */
+/** The profile that would be used: the one named, else for `upgrade` the one the project has. */
 function profile_of(argv) {
   for (const [i, a] of $.iter($.enumerate(argv))) {
     if ($.startswith(a, "--profile=")) {
@@ -2589,26 +2589,28 @@ function profile_of(argv) {
       return $.at(argv, $.plus(i, 1));
     }
   }
-  const target = project_of(argv);
+  const target = ($.at(argv, 0) === "upgrade" ? project_of(argv) : "");
   const m = ($.T(target) ? load_manifest(os.path.abspath(target)) : null);
   return ($.T(m) ? $.get(m, "profile", "generic") : "generic");
 }
 
-/** Upgrading from a package that lacks the project's profile would remove the profile's files. */
-function no_profile(package_, profile) {
+/** A package without the profile cannot install it, and upgrading from one would remove the profile's files. */
+function no_profile(package_, command, profile) {
   if (profile !== "generic" && !os.path.isdir(os.path.join(package_, "profiles", profile))) {
-    sys.exit(($.plus(`this package has no profile '${$.str(profile)}', which the project uses: nothing was changed. Run \`upgrade --local\` in the clone that holds profiles/`, profile) + "."));
+    sys.exit(`this package has no profile '${$.str(profile)}': nothing was changed. Run \`${$.str(command)} --local\` in the clone that holds profiles/${$.str(profile)}.`);
   }
 }
 
 /** Run the latest release's own installer. Nothing changes when there is none, or when the project is past it. */
-function upgrade_to_latest(argv) {
+function run_latest(argv) {
   const [latest, why] = $.unpack(latest_release(), 2);
   if (!$.T(latest)) {
     sys.exit((("could not find the latest release, so nothing was changed:\n  " + $.join("\n  ", why)) + "\nName a version with --ref, or add --local in a clone to install its own files."));
   }
   const target = project_of(argv);
-  const m = ($.T(target) ? load_manifest(os.path.abspath(target)) : null);
+  // a plain `install` on an installed project is left to the installer, which says to use `upgrade`
+  const replaces = ($.at(argv, 0) === "upgrade" || $.in_("--force", argv));
+  const m = ($.T(target) && replaces ? load_manifest(os.path.abspath(target)) : null);
   const have = ($.T(m) ? version_key($.at(m, "version")) : null);
   if ($.T(have) && $.gt(have, version_key($.slice(latest, 1)))) {
     sys.exit(`${$.str(target)} has ${$.str($.at(m, "version"))}, which is newer than the latest release ${$.str(latest)}: nothing was changed.\n\`--ref ${$.str(latest)}\` goes back to the release. To move forward, name a --ref, or add --local in a clone.`);
@@ -3283,7 +3285,7 @@ function cmd_upgrade(a, work) {
   }
   const was = $.get(old, "version");  // `old` takes the new version below, before the summary is printed
   const profile = $.or(a.profile, () => $.at(old, "profile"));
-  no_profile(PKG, profile);
+  no_profile(PKG, "upgrade", profile);
   const before = $.get(old, "runtime", "python");  // versions before the Node.js scripts did not say
   const runtime = $.or(a.runtime, () => before);
   const files = written_for(payload(profile, runtime), runtime, work);
@@ -3551,13 +3553,13 @@ function main() {
   if (local && !asks_help && ($.T(ref) || !$.T(is_package(PKG)))) {
     sys.exit("--local installs the package beside install.mjs: use it in a clone, without --ref");
   }
-  // without --ref, `upgrade` takes the latest release; AIDLC_FROM says this is already the copy that was downloaded
-  const newest = ($.eq($.slice(argv, null, 1), ["upgrade"]) && !($.T(ref) || local || $.T($.get(os.environ, "AIDLC_FROM"))));
+  // without --ref, `install` and `upgrade` take the latest release; AIDLC_FROM says this is already the copy that was downloaded
+  const newest = ($.bool(argv) && $.in_($.at(argv, 0), $.tuple(["install", "upgrade"])) && !($.T(ref) || local || $.T($.get(os.environ, "AIDLC_FROM"))));
   if (newest && !asks_help) {
     if ($.T($.get(os.environ, "AIDLC_ARCHIVE"))) {
       sys.exit(fetch_and_run(argv, null));
     }
-    sys.exit(upgrade_to_latest(argv));
+    sys.exit(run_latest(argv));
   }
   const looks_up = ($.eq($.slice(argv, null, 1), ["status"]) && !$.T($.get(os.environ, "AIDLC_ARCHIVE")));  // `status` needs no package to ask for the releases
   if (($.T(ref) || !($.T(is_package(PKG)) || looks_up)) && !asks_help) {
@@ -3574,6 +3576,7 @@ function main() {
   i.add_argument("--no-guard", { action: "store_true", help: "do not register the guard hook in .claude/settings.json" });
   i.add_argument("--commit-hook", { action: "store_true", help: "also add a git commit-msg hook that names commits with product code in no lane" });
   i.add_argument("--force", { action: "store_true", help: "overwrite files you already have" });
+  i.add_argument("--local", { action: "store_true", help: "install the clone beside install.mjs, not the latest release" });
   i.add_argument("--runtime", { choices: $.sorted(START), help: `which version of the scripts to install (default: ${RUNTIME})` });
   const u = sp.add_parser("upgrade");
   u.add_argument("project");

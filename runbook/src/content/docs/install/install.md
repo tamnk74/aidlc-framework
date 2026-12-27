@@ -4,8 +4,11 @@ description: install.py install, its options, what it detects, and which files b
 ---
 
 ```sh
-python3 ~/aidlc-framework/install.py install <project> [--profile NAME] [--name N] [--ci] [--no-scaffold] [--no-guard] [--commit-hook] [--force]
+python3 ~/aidlc-framework/install.py install <project> [--profile NAME] [--name N] [--ci] [--no-scaffold] [--no-guard] [--commit-hook] [--force] [--local]
 ```
+
+`install` installs the latest release, which is the highest `vX.Y.Z` tag on GitHub, whether you run a clone or the downloaded
+installer. It writes nothing when the releases cannot be read.
 
 `install` refuses to run twice on the same project (it finds the manifest): use [`upgrade`](/aidlc-framework/install/upgrade/),
 or `--force`.
@@ -19,6 +22,7 @@ or `--force`.
 | `--commit-hook` | Adds the [commit check](/aidlc-framework/operate/guard/#the-commit-check) to this clone |
 | `--no-scaffold` | Installs the framework files only and writes no project files |
 | `--ref REF` | Downloads that branch, tag or commit from GitHub and installs it; see [Install from GitHub](/aidlc-framework/install/from-github/) |
+| `--local` | Installs the files of your clone as they are, released or not: to try a change, or with no network |
 | `--force` | Replaces your own files where they clash with the framework's; otherwise they are kept and listed as `CONFLICT` |
 
 ## What it detects

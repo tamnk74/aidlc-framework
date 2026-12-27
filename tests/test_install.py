@@ -65,7 +65,7 @@ class Project(unittest.TestCase):
         return os.path.exists(os.path.join(self.proj, rel))
 
     def inst(self, *args, check=True):
-        local = ["--local"] if args[0] == "upgrade" else []      # these tests try the package at hand, not the latest release
+        local = ["--local"] if args[0] in ("install", "upgrade") else []      # these tests try the package at hand, not the latest release
         return run([sys.executable, os.path.join(self.pkg, "install.py"), *args, *local], self.tmp, check)
 
     def release(self, rel, extra):
@@ -380,7 +380,7 @@ class Installer(Project):
             self.assertIn(part, p.stdout)
         self.assertNotIn("secret-token", p.stdout + p.stderr)
 
-    # upgrade: the latest release
+    # install and upgrade: the latest release
     def published(self, number, mark):
         """What GitHub serves for the release `number`, through a `gh` that stands in for it. Returns how to run against it."""
         self.write("VERSION", number + "\n", root=self.pkg)
@@ -414,6 +414,50 @@ class Installer(Project):
         p = self.clone(env, "upgrade", self.proj, "--local")
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertIn("unreleased", self.read(CMD))
+
+    def test_install_without_a_ref_installs_the_latest_release_and_not_the_clone(self):
+        env = self.published("0.3.0", "<!-- released -->\n")
+        self.released("v0.2.0", "v0.3.0")
+        env["AIDLC_RELEASES"] = os.environ["AIDLC_RELEASES"]
+        self.write("VERSION", "0.4.0-dev\n", root=self.pkg)
+        self.release(CMD, "<!-- unreleased -->\n")
+        p = self.clone(env, "install", "--name", "Corner Shop", self.proj)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertNotIn("unreleased", self.read(CMD))
+        self.assertEqual(json.loads(self.read(MANIFEST))["from"], "tamnk74/aidlc-framework@v0.3.0")
+        self.assertIn("tarball/v0.3.0", self.read("gh.log", self.tmp))
+        p = self.clone(env, "install", self.proj, "--force", "--local")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("unreleased", self.read(CMD))
+        p = self.clone(env, "install", self.proj)                    # installed already: the usual answer, not "newer"
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("already has the framework installed", p.stderr)
+        p = self.clone(env, "install", "--name", "Corner Shop", self.proj, "--force")
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("has 0.4.0-dev, which is newer than the latest release v0.3.0", p.stderr)
+        self.assertIn("unreleased", self.read(CMD))
+
+    def test_install_writes_nothing_when_the_release_is_not_known_or_lacks_the_profile(self):
+        self.write("profiles/acme/.claude/skills/acme-check/SKILL.md", "---\nname: acme-check\ndescription: x\n---\n", root=self.pkg)
+        clone = os.path.join(self.tmp, "clone")
+        shutil.copytree(self.pkg, clone)
+        shutil.rmtree(os.path.join(self.pkg, "profiles"))            # the release never had it
+        env = self.published("0.3.0", "<!-- released -->\n")
+        shutil.rmtree(self.pkg)
+        shutil.move(clone, self.pkg)
+        before = sorted(os.listdir(self.proj))
+        self.released("nightly")                                     # no vX.Y.Z tag
+        env["AIDLC_RELEASES"] = os.environ["AIDLC_RELEASES"]
+        p = self.clone(env, "install", self.proj)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        for part in ("could not find the latest release", "nothing was changed", "--ref", "--local"):
+            self.assertIn(part, p.stderr)
+        self.released("v0.3.0")
+        p = self.clone(env, "install", self.proj, "--profile", "acme")
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("no profile 'acme'", p.stderr)
+        self.assertIn("install --local", p.stderr)
+        self.assertEqual(sorted(os.listdir(self.proj)), before)
 
     def test_upgrade_does_not_move_a_project_back_from_a_newer_version(self):
         self.installed_as("0.4.0-dev")
@@ -778,7 +822,7 @@ class NodeVersion(Project):
         os.environ["PATH"] = os.pathsep.join([bin_, os.path.dirname(NODE), was])
 
     def node(self, *args, check=True):
-        local = ["--local"] if args[0] == "upgrade" else []
+        local = ["--local"] if args[0] in ("install", "upgrade") else []
         return run([NODE, os.path.join(self.pkg, "install.mjs"), *args, *local], self.tmp, check)
 
     def files(self, root=None):
@@ -853,7 +897,7 @@ class NodeVersion(Project):
             for start in ([sys.executable, os.path.join(self.pkg, "install.py")], [NODE, os.path.join(self.pkg, "install.mjs")]):
                 proj = os.path.join(self.tmp, f"{runtime}{len(both)}", "shop")
                 shutil.copytree(self.proj, proj)
-                subprocess.run([*start, "install", proj, "--ci", "--runtime", runtime], capture_output=True, text=True, check=True)
+                subprocess.run([*start, "install", proj, "--ci", "--runtime", runtime, "--local"], capture_output=True, text=True, check=True)
                 both.append({f: open(os.path.join(proj, f), "rb").read() for f in self.files(proj) if "__pycache__" not in f and f != MANIFEST})
                 both[-1]["checksums"] = json.loads(self.read(MANIFEST, proj))["files"]
             self.assertEqual(sorted(both[0]), sorted(both[1]))
@@ -913,7 +957,7 @@ class InstalledFramework(unittest.TestCase):
                 with open(os.path.join(proj, "package.json"), "w", encoding="utf-8") as f:
                     f.write(json.dumps({"name": "shop", "scripts": {"test": "vitest run"}}))
                 run(["git", "init", "-q", "-b", "main"], proj)
-                run([sys.executable, os.path.join(PKG, "install.py"), "install", proj, *args], tmp)
+                run([sys.executable, os.path.join(PKG, "install.py"), "install", proj, *args, "--local"], tmp)
                 suites = sorted(glob_tests(proj))
                 self.assertTrue(suites, "no test suites were installed")
                 for t in suites:

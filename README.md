@@ -40,6 +40,8 @@ git clone git@github.com:tamnk74/aidlc-framework.git ~/aidlc-framework
 python3 ~/aidlc-framework/install.py install /path/to/your/project --ci
 ```
 
+Both ways install the latest release. To install your clone's own files, released or not, add `--local`.
+
 The installer reads your project to fill in the parts it can:
 
 - **Stack and commands:** Node (the package manager comes from the lockfile, the commands from `package.json` scripts), Python, Go, Rust or JVM.
@@ -96,8 +98,8 @@ python3 install.py upgrade /path/to/your/project
 python3 install.py status  /path/to/your/project
 ```
 
-`upgrade` installs the latest release, from a clone too. `--ref` picks another branch, tag or commit, and `--local` installs your
-clone's own files.
+`install` and `upgrade` install the latest release, from a clone too. `--ref` picks another branch, tag or commit, and `--local`
+installs your clone's own files.
 
 For each framework file, `upgrade` does the following:
 

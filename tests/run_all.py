@@ -47,11 +47,11 @@ def main():
             json.dump({"name": "shop", "scripts": {"test": "vitest run"}}, f)
         subprocess.run(["git", "init", "-q", "-b", "main"], cwd=proj, check=True)
         if a.node:
-            subprocess.run([os.environ.get("NODE") or "node", os.path.join(ROOT, "install.mjs"), "install", proj], check=True, capture_output=True)
+            subprocess.run([os.environ.get("NODE") or "node", os.path.join(ROOT, "install.mjs"), "install", proj, "--local"], check=True, capture_output=True)
             for d in glob.glob(os.path.join(ROOT, "framework", ".claude", "skills", "*", "tests")):       # a Node.js project gets no tests
                 shutil.copytree(d, os.path.join(proj, os.path.relpath(d, os.path.join(ROOT, "framework"))))
         else:
-            subprocess.run([sys.executable, os.path.join(ROOT, "install.py"), "install", proj], check=True, capture_output=True)
+            subprocess.run([sys.executable, os.path.join(ROOT, "install.py"), "install", proj, "--local"], check=True, capture_output=True)
         via = [os.path.join(ROOT, "tests", "on_node.py")] if a.node else []
         suites = [(f, ROOT) for f in sorted(glob.glob(os.path.join(ROOT, "tests", "test_*.py")))] + \
                  [(f, proj) for f in sorted(glob.glob(os.path.join(proj, ".claude", "skills", "*", "tests", "test_*.py")))]

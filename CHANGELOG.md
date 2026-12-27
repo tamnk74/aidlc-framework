@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Changed: `install` installs the latest release too.** Without `--ref` it installed `main` when downloaded, and whatever was checked out from a
+  clone, so a new project could start ahead of the latest release and `upgrade` then refused to touch it. It follows the same rules as `upgrade`,
+  below. **`--local`** installs a clone's own files, as before; you need it with no network, or for a profile kept in a clone.
 - **Changed: `upgrade` installs the latest release.** Without `--ref` it installed `main` when downloaded, and whatever was checked out from a
   clone, released or not. It now installs the highest `vX.Y.Z` tag in both cases.
   - To install a clone's own files, as before, add **`--local`**. A project with a profile kept in a clone needs it.

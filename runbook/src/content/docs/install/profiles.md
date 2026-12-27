@@ -13,8 +13,8 @@ python3 install.py install <project> --profile NAME
 python3 install.py upgrade <project> --profile NAME --local   # switch profile
 ```
 
-A profile that you keep in your clone is in no release, so upgrade such a project with `--local`. Without it, `upgrade` stops and
-changes nothing.
+A profile that you keep in your clone is in no release, so install and upgrade such a project with `--local`. Without it, both
+stop and change nothing.
 
 Profile files are framework files like any other: they are in the manifest, and `upgrade` treats them the same
 way. The profile used is recorded in the manifest and shown by `status`.
