@@ -22,6 +22,7 @@ import argparse, filecmp, json, os, re, shutil, sys
 import aidlc_config, aidlc_develop, aidlc_specs as S
 
 IGNORE = {"__pycache__", ".DS_Store"}
+OURS = os.path.splitext(__file__)[1]                   # the framework's scripts here: .py, or .mjs in the Node.js version
 DECISIONS = ("approved", "approved-with-conditions", "rejected")
 ADR_STATES = ("proposed", "accepted", "deprecated", "superseded", "rejected")
 DEFECT_STATES = ("open", "in-progress", "fixed", "reopened", "closed", "accepted")
@@ -109,7 +110,7 @@ def check_framework(cfg, rep):
     docs.update({os.path.join(here, "..", "references", n): n for n in ("theory.md", "policy.md", "rules.md")})
     docs.update({os.path.join(commands_dir, c + ".md"): f"/{c}" for c in commands})  # skills a command runs must exist
     rules = {int(n) for n in re.findall(r"(?m)^- \*\*R(\d+)\b", fw_text)}
-    scripts = {os.path.basename(p) for p in tree(skills_dir).values() if p.endswith(".py")}
+    scripts = {os.path.basename(p) for p in tree(skills_dir).values() if p.endswith(OURS)}
     for path, label in docs.items():
         text = S.read(path)
         for n in sorted(named(text) - known):
@@ -118,7 +119,7 @@ def check_framework(cfg, rep):
         for rel in sorted(set(re.findall(r"\.claude/skills/([\w-]+/(?:scripts|references)/[\w.-]+\.\w+)", text))):
             if not os.path.isfile(os.path.join(skills_dir, rel)):
                 rep.error("reference", f"{label} cites {rel}, which does not exist")
-        for name in sorted(set(re.findall(r"`(\w+\.py)\b", text))):
+        for name in sorted(set(re.findall(rf"`(\w+\{OURS})\b", text))):
             if name not in scripts:
                 rep.error("reference", f"{label} cites the script {name}, which no skill has")
         if rules:
@@ -161,7 +162,7 @@ def check_framework(cfg, rep):
         rep.warn("guard", "settings.json could not be read, so the guard cannot be confirmed")
     # 6. scripts compile
     for rel, p in sorted(tree(skills_dir).items()):
-        if p.endswith(".py"):
+        if p.endswith(OURS):
             try:
                 compile(S.read(p), p, "exec")
             except SyntaxError as e:

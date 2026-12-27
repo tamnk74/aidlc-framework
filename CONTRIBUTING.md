@@ -27,7 +27,8 @@ or say in the pull request why it could not be split.
 
 | You change | Also do this |
 |---|---|
-| A script | Add a test that fails without your change |
+| A script, or `install.py` | Add a test that fails without your change. Then run `python3 tools/to_node.py`, which writes the Node.js version from it (`node/`, `install.mjs`), and commit both. Never edit those by hand |
+| Python a script did not use before | `tools/to_node.py` stops at what it cannot convert, with the file and line. Write it in a simpler way, or teach the tool or its library, `tools/node/aidlc_rt.mjs` |
 | A checker | Test one sample that passes, one that fails, and one with nothing to read, which must fail too |
 | A check, so that a project that passed before can now fail | Say so in the changelog, with what the project has to do |
 | The name of a command, config key, option or file format | Keep reading the old one for at least one minor version |
@@ -38,6 +39,7 @@ or say in the pull request why it could not be split.
 **Before you open the pull request:**
 
 1. `python3 tests/run_all.py` ends with `Result: PASS`. It takes about two minutes; add a word to run only the tests that match it.
+   If you changed a script, `python3 tests/run_all.py --node` passes too: the same tests, on the Node.js version (Node.js 22.13 or newer).
 2. `pnpm check` passes in `runbook/`, if you changed `framework/`, `templates/` or `runbook/`. The pull request does not run it, so a broken
    docs site would only show after the merge.
 3. `CHANGELOG.md` has a line under `## Unreleased` that starts with **New:**, **Changed:** or **Fixed:** and says what a user will notice.
@@ -50,11 +52,12 @@ Read these line by line, whatever the size of the change:
 | Files | Why |
 |---|---|
 | `install.py` | It writes and deletes files in other people's projects |
+| `tools/to_node.py`, `tools/node/aidlc_rt.mjs` | Every Node.js script comes from them. The generated files need no reading of their own |
 | `framework/.claude/hooks/` | A mistake lets an agent push, or blocks ordinary work |
 | `aidlc_gate.py`, `aidlc_specs.py`, `aidlc_develop.py` | Every gate relies on them, so one silent pass here is a silent pass everywhere |
 | `templates/ci/`, `.github/workflows/` | They run with a token |
 
-**Merge** with a merge commit once the tests pass on both Python versions. Then delete the branch and its worktree.
+**Merge** with a merge commit once the tests pass on every Python and Node.js version. Then delete the branch and its worktree.
 
 ## 2. Choose the version number
 

@@ -4,12 +4,13 @@ description: What the AI-DLC installer does, what you need, and a copy-paste qui
 ---
 
 The framework is a package you install into any git project. It adds Claude Code skills, agents and slash
-commands, plus standard-library Python checkers for each phase, and it keeps them up to date without overwriting
+commands, plus checkers for each phase, in Python or in Node.js, and it keeps them up to date without overwriting
 what you changed. It is for Claude Code only: everything lives in the `.claude/` layout.
 
 ## You need
 
-- Python 3.11 or newer (the installer and every checker use only the standard library).
+- Python 3.11 or newer (the installer and every checker use only the standard library). No Python? Take
+  [the Node.js version](/aidlc-framework/install/node/).
 - git, on your `PATH`. The project should be a git repository: some checkers read history.
 - Claude Code.
 - The GitHub command line, `gh`, signed in as someone who can read the framework's repository.
@@ -42,5 +43,6 @@ Commit what the installer wrote, including `aidlc/.framework-manifest.json`.
 | [Install from GitHub](/aidlc-framework/install/from-github/) | One command, no clone: install, upgrade, pin a version |
 | [Install a project](/aidlc-framework/install/install/) | Every option, what is detected, what is written |
 | [Upgrade, status and uninstall](/aidlc-framework/install/upgrade/) | Keeping the framework current without losing your edits |
+| [The Node.js version](/aidlc-framework/install/node/) | The same framework without Python, and how to switch |
 | [Adopt a project](/aidlc-framework/install/adopt/) | What `/aidlc-adopt` asks and records |
 | [Profiles](/aidlc-framework/install/profiles/) | Layering extra files and checks over the core |

@@ -357,7 +357,7 @@ def judge(call):
 
 def crude(raw):
     """When the call cannot be parsed: refuse what plainly names a guarded action, let the rest through."""
-    return bool(re.search(r"\bgit\b[^\n;|&]*\bpush\b|\bg(h|lab)\b[^\n;|&]*\b(merge|approve)\b|\bgates\.md\b|aidlc_guard\.py", raw))
+    return bool(re.search(r"\bgit\b[^\n;|&]*\bpush\b|\bg(h|lab)\b[^\n;|&]*\b(merge|approve)\b|\bgates\.md\b|aidlc_guard\.(py|mjs)\b", raw))
 
 
 def main():

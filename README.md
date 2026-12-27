@@ -11,14 +11,14 @@ This package installs the framework into any git project. It installs:
 - 72 skills,
 - 13 agents,
 - 74 slash commands,
-- standard-library Python checkers for each phase,
+- checkers for each phase, in Python or in Node.js, with no packages to install,
 - a guard hook that stops an agent from pushing, tagging, or writing an approval you did not confirm.
 
 It keeps them up to date without overwriting what you changed.
 
 ## Install
 
-You need Python 3.11+, git and Claude Code. A team on GitHub also needs the `gh` command line, signed in, so gate G3 can read reviews.
+You need Python 3.11+ (or Node.js 22.13+, see below), git and Claude Code. A team on GitHub also needs the `gh` command line, signed in, so gate G3 can read reviews.
 
 From the root of your project, without cloning anything (this repository is private, so `gh` must be signed in as someone who can read it):
 
@@ -28,6 +28,10 @@ gh api -H "Accept: application/vnd.github.raw" repos/tamnk74/aidlc-framework/con
 
 It downloads the package to a temporary folder, installs it and deletes the folder. Add `--ref <tag or commit>` to choose a version. Tokens,
 offline installs and fixes: [Install from GitHub](runbook/src/content/docs/install/from-github.md).
+
+**No Python in your project?** The Node.js version does the same with Node.js 22.13+: put `install.mjs` in place of `install.py`, and `node -` in
+place of `python3 -`. A project that has the Python scripts changes over with `upgrade . --runtime node`. See
+[The Node.js version](runbook/src/content/docs/install/node.md).
 
 Or from a clone, for example to change the framework:
 
@@ -51,6 +55,7 @@ It then runs two checks: `aidlc_config.py validate` and the framework doctor. Bo
 | `--name N` | The product name, if the folder name is not it |
 | `--no-guard` | Does not register the guard hook in `.claude/settings.json` |
 | `--commit-hook` | Adds a git `commit-msg` hook to this clone: it says so when a commit has product code in no lane (`[develop] lane = "fail"` or strict mode makes it refuse). `upgrade --commit-hook` adds it later |
+| `--runtime node` | Installs the Node.js scripts (`install.mjs` does so by default). With `upgrade`, switches a project; `--runtime python` goes back |
 | `--no-scaffold` | Installs the framework files only; writes no project files |
 | `--ref REF` | Downloads and installs that branch, tag or commit |
 | `--force` | Replaces your own files where they clash with ours (otherwise they are kept and listed as `CONFLICT`) |
@@ -122,8 +127,12 @@ This repository is the source of the framework. `framework/` is the generic core
 laid over the core at install time, at the same relative paths, so a profile can add a skill or replace a core file.
 `templates/` holds the project files the installer writes once.
 
+The Python scripts are the source of both versions. `node/` and `install.mjs` are written from them by `python3 tools/to_node.py`, on top of one
+hand-written library, `tools/node/aidlc_rt.mjs`. A test fails when they are out of date.
+
 ```bash
 python3 tests/test_install.py     # installer tests, every framework suite from an installed copy, and the neutrality check
+python3 tests/run_all.py --node   # the same suites, on the Node.js scripts
 ```
 
 Rules for the core:
