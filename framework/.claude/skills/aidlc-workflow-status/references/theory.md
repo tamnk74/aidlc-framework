@@ -1,7 +1,8 @@
 # Theory: why the framework works this way
 
 The [rulebook](framework.md) says what to do. This page says why, so that you can judge a case the rulebook does not cover.
-Two pages build on it: the [policy](policy.md) (who may do what, with which data) and the [rules](rules.md) (R1-R12 in detail).
+Three pages build on it: the [principles](principles.md) (what stays true whatever the change), the [policy](policy.md) (who may do what,
+with which data) and the [rules](rules.md) (R1-R12 in detail).
 
 ## 1. The problem
 
@@ -222,7 +223,25 @@ The choice is about how much you want to rely on reading reports. Neither mode l
 | Agents write, people read every line | Agents | The old review process | Review queues grow, and reviews get shallow |
 | This framework | Agents draft | Checks verify, and a named person decides | Review effort follows the risk |
 
+### Next to the life cycle before it
+
+AI-DLC does not replace Agile or DevOps. It changes what takes the time, and a team can move to it one feature at a time.
+
+| | Traditional SDLC or Agile | AI-DLC, as this framework does it |
+|---|---|---|
+| **Shape** | Stages, or sprints of weeks | Loops of hours to days, inside five phases |
+| **Planning** | People gather and write the requirements | Agents draft from sources; people strike, add and sign |
+| **The developer's work** | Writing the code | Deciding, directing and reviewing |
+| **Code** | Written by people | Drafted by agents, answered for by people |
+| **Testing** | Often after the build | Cases from criteria before the code |
+| **Release** | Manual or scheduled | A rehearsed plan that a person approves and carries out |
+| **Governance** | Periodic reviews | A check and a named decision on every change |
+| **Knowledge** | In people, tickets and chat | In the repository, next to the code |
+
+What does not change: somebody still has to know what is worth building.
+
 The structure follows two public guides: the [AI-DLC framework](https://aidlc.info/framework.html), for the five pillars and the human
 checkpoints, and [AIDLC.guru](https://aidlc.guru/), whose phase names match the ones used here. The first guide calls the phases Intend,
-Structure, Develop, Launch and Continuously Evolve. This text is our own. What this framework adds is a spec that freezes, change
+Structure, Develop, Launch and Continuously Evolve. The comparison above takes its points from that guide's
+[reference](https://aidlc.info/AI-DLC-REFERENCE.html). This text is our own. What this framework adds is a spec that freezes, change
 control after the freeze, one ID thread from intent to production, a gate log in the repository, lanes, and scripts that check all of it.

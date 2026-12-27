@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **New: the runbook page "How the phases connect"**: the chain of files and who owns each, what the receiver checks at each seam, and how work goes back.
+- **New: a principles page.** `principles.md` explains the five core principles of the approach (iterative, composable, context-aware, AI-augmented, non-linear) and the rulebook's six working principles, with how each is held and broken. `theory.md` now compares the way of working with a traditional SDLC or Agile.
+- **New: a maturity model and a capability matrix.** `maturity.md` gives five levels, from ad-hoc to optimized, on four dimensions, with the evidence for each line and how to move up. `capabilities.md` sets twelve capability domains against the five phases, names the skill that covers each cell and marks what stays yours. Both are pages of the runbook, and the doctor checks the skill and script names they cite.
+
 ## 0.2.0 (2026-12-27)
 
 **After you upgrade**

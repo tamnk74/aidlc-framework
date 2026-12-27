@@ -2,7 +2,7 @@
 // Read the AI-DLC framework files in ../framework/.claude into the runbook, so the reference never drifts:
 //   src/generated/catalog.json         commands, skills, checkers, gates, lanes, phase criteria (used by components)
 //   src/content/docs/reference/*.md    the generated reference pages
-//   src/content/docs/framework/*.md    theory.md and policy.md, the pages beside framework.md
+//   src/content/docs/framework/*.md    the other pages beside framework.md
 // All are git-ignored and rebuilt by `pnpm dev`, `pnpm build` and `pnpm sync`. Never edit them by hand:
 // change the command, skill, framework.md or the page beside it, then run the sync again.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
@@ -159,7 +159,10 @@ const BASE = '/aidlc-framework';
 const SOURCE = 'https://github.com/tamnk74/aidlc-framework/blob/main/framework/.claude/skills/aidlc-workflow-status/references';
 const PAGES = {
   'theory.md': { to: 'framework/theory', title: 'Theory', description: 'Why the framework works this way: draft, check and decide, spec before code, evidence, risk, and the five phases as five questions.' },
+  'principles.md': { to: 'framework/principles', title: 'Principles', description: 'Iterative, composable, context-aware, AI-augmented and non-linear, and the six working principles the framework commits to.' },
   'policy.md': { to: 'framework/policy', title: 'Policy', description: 'Who is accountable, what an agent may do, which data it may see, how approvals and exceptions work, and what each project decides.' },
+  'maturity.md': { to: 'framework/maturity', title: 'Maturity model', description: 'Five levels from ad-hoc to optimized, four dimensions, the evidence for each, and how to move up.', figure: ['maturity.svg', 'The five maturity levels, from L1 Ad-hoc and Reactive at the base to L5 Optimized and Autonomous at the top'] },
+  'capabilities.md': { to: 'framework/capabilities', title: 'Capability matrix', description: 'Twelve capability domains against the five phases: the skill that covers each, and what stays yours.' },
   'rules.md': { to: 'reference/rules', title: `Rules R1-R${rules.length}`, description: 'Each rule with its reason, what it asks of you, how strongly it is held, how it gets broken, and its exceptions.' },
 };
 for (const [file, page] of Object.entries(PAGES)) {
@@ -170,7 +173,8 @@ for (const [file, page] of Object.entries(PAGES)) {
     .replace(/\]\(([\w-]+\.md)(#[\w-]+)?\)/g, (_, to, hash = '') => (PAGES[to] ? `](${BASE}/${PAGES[to].to}/${hash})` : `](${SOURCE}/${to}${hash})`));
   const at = join(runbook, 'src', 'content', 'docs', `${page.to}.md`);
   mkdirSync(dirname(at), { recursive: true });
-  writeFileSync(at, `---\ntitle: ${page.title}\ndescription: "${page.description}"\n---\n\n${banner(`references/${file}`)}\n${body}`);
+  const figure = page.figure ? `[![${page.figure[1]}](${BASE}/diagrams/${page.figure[0]})](${BASE}/diagrams/${page.figure[0]})\n\n` : '';
+  writeFileSync(at, `---\ntitle: ${page.title}\ndescription: "${page.description}"\n---\n\n${banner(`references/${file}`)}\n${figure}${body}`);
 }
 
 console.log(`runbook sync: ${commands.length} commands, ${skills.length} skills, ${checkers.length} checkers, ${gates.length} gates, ${lanes.length} lanes, ${rules.length} rules`);

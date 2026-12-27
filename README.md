@@ -70,6 +70,7 @@ Next, open the project in Claude Code and run:
 4. `/aidlc`. It shows where things stand and what comes next.
 
 The full command list is `docs/aidlc/COMMANDS.md`. The rulebook is `.claude/skills/aidlc-workflow-status/references/framework.md`.
+Beside it, `principles.md` states what stays true whatever the change, `maturity.md` says how far a team has got and how to move up, and `capabilities.md` which skill covers which area in each phase.
 
 ## What goes where
 

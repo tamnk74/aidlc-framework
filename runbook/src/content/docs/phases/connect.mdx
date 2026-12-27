@@ -1,0 +1,100 @@
+---
+title: How the phases connect
+description: What passes from each phase to the next, who owns it, what the receiver checks, and how work goes back without getting lost.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Most confusion happens between phases, not inside them. The rule at every hand-off is the same: **it is a file, not a conversation;
+a named person approved it; and if the next role has to ask what was meant, it is not done.**
+
+[![Five phases and five gates, with what is handed forward and the four ways work goes back](/aidlc-framework/diagrams/connect.svg)](/aidlc-framework/diagrams/connect.svg)
+
+## Phases are states, not stages
+
+A phase describes where one piece of work stands. On any day one feature is in Analyze, three tickets are in Develop and a release
+is in Launch.
+
+| Phase | Works on one | Ends at |
+|---|---|---|
+| [Analyze](/aidlc-framework/phases/analyze/) | feature | G1 Requirements Signoff |
+| [Ideate](/aidlc-framework/phases/ideate/) | feature, or unit of work | G2 Spec Freeze |
+| [Develop](/aidlc-framework/phases/develop/) | ticket | G3 Code Review |
+| [Launch](/aidlc-framework/phases/launch/) | release | G4 Release Readiness, G5 Deployment Approval |
+| [Curate](/aidlc-framework/phases/curate/) | product, continuously | the next intent |
+
+## The chain of files
+
+Paths are inside the feature folder, `aidlc/specs/NNN-slug/`. Each file has one owner (R2); everyone else asks.
+
+| File | From | Owner | Approved at | Read by | What it settles |
+|---|---|---|---|---|---|
+| `inception/requirements-brief.md` | Analyze | Analyst, signed by the Product Owner | G1 | Ideate | The problem, the users, what counts as done |
+| `construction/design-note.md` and ADRs | Ideate | Architect | G2 | Develop, later features | Which option won, and why the others lost |
+| `construction/<unit>/openapi.yaml` | Ideate | Architect | G2 | Develop | The boundary between parts |
+| `construction/<unit>/spec.md` | Ideate | Architect | G2 | The developer agent | Files, interfaces, criteria, what is out of scope |
+| `qa/test-cases.md` | Ideate | QA | G2 | Develop, Launch | How each criterion will be proved |
+| `construction/tickets/T-nnn.md` | Develop | Developer | G3 | Coder, reviewer, Launch | One thin slice: tier, flag, rollback |
+| `construction/plans/T-nnn.md` | Develop | Developer | before any code | Coder, reviewer | Files, order, tests, what it could break |
+| `construction/reviews/T-nnn.md`, or the pull request | Develop | Reviewer | G3 | Launch | What a person verified |
+| `operations/release/` and `qa/release-readiness.md` | Launch | Operations and QA | G4 | Release approver | What ships, and what is still open |
+| `operations/deployment-plan.md` | Launch | Operations | G5 | Whoever releases | How it goes out, and how it comes back |
+| `operations/postmortems/`, review rules, the backlog | Curate | Operations | the root cause, by a person | Analyze, every later agent | What happened, and what stops a repeat |
+
+Who is accountable at each decision is in the [policy](/aidlc-framework/framework/policy/#2-accountability). An agent drafts nearly all
+of these files and is accountable for none of them.
+
+## Each seam: what is handed over, and what the receiver checks
+
+| Seam | The receiver starts when | Check it with |
+|---|---|---|
+| **Analyze → Ideate** | G1 is recorded; every story has Given/When/Then criteria with IDs; questions are closed or accepted by name | `/aidlc-gate G1 003` |
+| **Ideate → Develop** | G2 is recorded for the unit; its spec traces to every criterion and has no open question | `/aidlc-gate G2 003` |
+| **Develop → Launch** | Every ticket in scope has G3 and is merged, with its tier, flag and rollback | `/aidlc-rc` |
+| **Launch → Curate** | G5 is recorded, the rollback was rehearsed, and validation passed on the running release | `/aidlc-launch-check` |
+| **Curate → Analyze** | The next intent is written and ranked, with its evidence | `/aidlc-curate-check`, `/aidlc-new` |
+
+<Aside type="tip">
+The receiver should refuse a hand-off that fails its check. Working around it moves the problem one phase further, where it costs
+more.
+</Aside>
+
+## When a later phase finds a problem
+
+Going back is part of the method. Three rules hold every time: **carry a file, send it to whoever owns the decision, and count it.**
+
+| Found in | What was found | Goes to | Carried by | Then |
+|---|---|---|---|---|
+| Ideate | A requirement is unclear, or two disagree | Product Owner | `OQ-n` in the requirements | Answer it; after G1, a change request if it changes scope |
+| Develop | A criterion cannot be tested as written | Product Owner | `CR-nnn` (`/aidlc-cr`) | Impact list, decision, then the checks run again |
+| Develop | A contract or spec cannot be built | Architect, and the Product Owner | `CR-nnn`, with an amended ADR | The agent never changes the contract to fit its code |
+| Develop | A test looks wrong | QA | A question | The test stays as it is until its owner changes it (R8) |
+| Launch | A case fails on the release candidate | Developer | `DEF-nnnn` | Fix, G3, and QA retests and closes it (R7) |
+| Launch | It works, but no test proved it | QA and the Developer | A new test | It stays in the suite |
+| Launch | A step cannot be rolled back | Architect and release approver | A blocked release plan | No G5 until there is a way back, or a named decision to accept none |
+| Curate | An incident, or a defect that keeps returning | Analyze, and every later agent | A post-incident review and a rule, test or eval | The rule is measured for recurrence |
+
+`aidlc_status.py` flags documents that went stale after an upstream change.
+
+## Keep rework rare
+
+- **Make criteria testable at the source.** One behaviour each, with an ID and something you can observe.
+- **Fix the boundaries before the code.** A contract found at release is a contract nobody designed.
+- **Test first, at the right level,** and use the mutation gate on critical modules.
+- **Count the backward moves.** `aidlc_metrics.py` counts open questions, change requests and defects per feature. When one rises,
+  the phase that sends work back is rarely the one to fix: look at the phase before it.
+
+## One feature across every seam
+
+<Steps>
+
+1. `/aidlc-new let customers ask for a refund`, then `/aidlc-run 003`. It works to G1 and stops for your questions.
+2. You read the requirements brief and say **G1 approved**. `/aidlc-run 003` works to G2, asking each design decision.
+3. You read the pack from `/aidlc-gate G2 003` and say **G2 approved**. The spec is now frozen.
+4. `/aidlc-tickets 003`, then for each ticket `/aidlc-plan`, your approval, `/aidlc-build` and `/aidlc-review`. A reviewer says **G3**.
+5. `/aidlc-rc`, `/aidlc-assure` and `/aidlc-launch 003` prepare G4. `/aidlc-release-plan` and `/aidlc-rollback` prepare G5. A person releases.
+6. `/aidlc-triage`, `/aidlc-pir` and `/aidlc-learn` turn what happened into the next intent and a rule that stays.
+
+</Steps>
+
+The first feature walkthrough has more detail: [Your first feature](/aidlc-framework/start/first-feature/).

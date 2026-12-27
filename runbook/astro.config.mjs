@@ -17,10 +17,10 @@ export default defineConfig({
       sidebar: [
         { label: 'Install', items: ['install', 'install/from-github', 'install/install', 'install/upgrade', 'install/node', 'install/adopt', 'install/profiles'] },
         { label: 'Start here', items: ['start/visual-map', 'start/how-it-works', 'start/first-feature', 'start/runs', 'start/daily'] },
-        { label: 'The framework', items: ['framework/theory', 'framework/policy', 'reference/rules'] },
+        { label: 'The framework', items: ['framework/theory', 'framework/principles', 'framework/policy', 'reference/rules', 'framework/maturity', 'framework/capabilities'] },
         {
           label: 'Phases',
-          items: ['phases/analyze', 'phases/ideate', 'phases/develop', 'phases/launch', 'phases/curate'],
+          items: ['phases/connect', 'phases/analyze', 'phases/ideate', 'phases/develop', 'phases/launch', 'phases/curate'],
         },
         { label: 'Gates', items: ['gates'] },
         {

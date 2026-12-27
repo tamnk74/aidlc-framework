@@ -107,7 +107,7 @@ def check_framework(cfg, rep):
     docs.update({os.path.join(agents_dir, a + ".md"): a for a in agents})
     docs[os.path.join(here, "..", "references", "framework.md")] = "framework.md"
     docs[os.path.join(here, "..", "references", "skill-map.md")] = "skill-map.md"
-    docs.update({os.path.join(here, "..", "references", n): n for n in ("theory.md", "policy.md", "rules.md")})
+    docs.update({os.path.join(here, "..", "references", n): n for n in ("theory.md", "principles.md", "policy.md", "rules.md", "maturity.md", "capabilities.md")})
     docs.update({os.path.join(commands_dir, c + ".md"): f"/{c}" for c in commands})  # skills a command runs must exist
     rules = {int(n) for n in re.findall(r"(?m)^- \*\*R(\d+)\b", fw_text)}
     scripts = {os.path.basename(p) for p in tree(skills_dir).values() if p.endswith(OURS)}

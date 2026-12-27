@@ -559,6 +559,32 @@ class Installer(Project):
             self.assertEqual(p.returncode, 1)
             self.assertIn(said, p.stdout)
 
+    def test_the_principles_page_quotes_each_principle_as_the_rulebook_words_it(self):
+        refs = os.path.join(PKG, "framework", ".claude", "skills", "aidlc-workflow-status", "references")
+        with open(os.path.join(refs, "framework.md"), encoding="utf-8") as f:
+            rulebook = f.read().split("## 1. Principles", 1)[1].split("\n## ", 1)[0]
+        with open(os.path.join(refs, "principles.md"), encoding="utf-8") as f:
+            page = f.read()
+        stated = re.findall(r"(?ms)^\d\. \*\*(.+?)\.\*\* (.+?)(?=^\d\. |\Z)", rulebook)
+        self.assertEqual(len(stated), 6)
+        for title, wording in stated:
+            said = re.search(rf"(?m)^### {re.escape(title)}\n\n> (.+)$", page)
+            self.assertTrue(said, f"principles.md has no section `### {title}`")
+            self.assertEqual(said.group(1).strip(), " ".join(wording.split()), title)
+
+    def test_the_doctor_checks_the_names_cited_by_the_maturity_and_capability_pages(self):
+        self.project("node")
+        doctor, refs = "aidlc-workflow-status/scripts/aidlc_doctor.py", ".claude/skills/aidlc-workflow-status/references"
+        self.script(doctor, "--scope", "framework")
+        for page, wrong, said in (("maturity.md", "`no_such_check.py`", "maturity.md cites the script no_such_check.py"),
+                                  ("capabilities.md", "`aidlc-no-such-skill`", "capabilities.md names `aidlc-no-such-skill`")):
+            text = self.read(f"{refs}/{page}")
+            self.write(f"{refs}/{page}", text + wrong + "\n")
+            p = self.script(doctor, "--scope", "framework", check=False)
+            self.assertEqual(p.returncode, 1)
+            self.assertIn(said, p.stdout)
+            self.write(f"{refs}/{page}", text)
+
     def test_g3_reads_pull_requests_on_github_and_records_elsewhere(self):
         for remote, want in (("git@github.com-me:o/r.git", "pull_request"), ("https://gitlab.example.test/o/r.git", "record"), ("", "record")):
             with self.subTest(remote=remote):
