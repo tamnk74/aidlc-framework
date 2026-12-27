@@ -51,9 +51,11 @@ const GATES = [
   { id: 'G5', name: 'Deployment Approval', who: 'Release approver', gives: 'approved plan; the owner releases' },
 ];
 
-// ---- the steps of each phase, in order (framework.md section 2)
+// ---- the steps of each phase, in order (framework.md section 2). A step with `when` is optional: most features skip it, so it has
+// no number, a dashed border, and the condition written on it.
 const STEPS = {
   1: [
+    { t: 'Start one level up: the product', when: 'several features, or a real doubt that it is worth building', role: 'Product Owner', cmd: ['/aidlc-product', '/aidlc-market', '/aidlc-prd', '/aidlc-epics', '/aidlc-roadmap'], skill: 'aidlc-market-research, product-requirements, epic-breakdown, roadmap-priorities', out: 'Market findings, a PRD, epics with their user stories, one ranked roadmap. The Product Owner approves each; none is a gate. Each epic becomes one feature' },
     { t: 'State the intent', role: 'Product Owner', cmd: ['/aidlc-new'], skill: 'aidlc-workflow-status', out: 'A feature folder and the lane (feature, small change, bug fix, ...)' },
     { t: 'Gather and extract', role: 'Analyst', cmd: ['/aidlc-extract'], skill: 'aidlc-requirements-extraction', out: 'Sources classified, every statement quoted' },
     { t: 'Synthesize (two or more sources)', role: 'Analyst', cmd: ['/aidlc-synthesize'], skill: 'aidlc-research-synthesis', out: 'One reconciled view, conflicts named' },
@@ -66,6 +68,7 @@ const STEPS = {
   2: [
     { t: 'Decide what the brief leaves open', role: 'Architect', cmd: ['/aidlc-decisions', '/aidlc-options', '/aidlc-adr'], skill: 'aidlc-design-decisions, aidlc-adr-records', out: 'Each D-n: options, a critic argues against, a person chooses; key ADRs' },
     { t: 'Design track (UI only)', role: 'Designer', cmd: ['/aidlc-direction', '/aidlc-prototype', '/aidlc-critique'], skill: 'aidlc-visual-direction, screen-specs, html-design, design-critique', out: 'Screen specs and HTML designs, each element traced to a criterion' },
+    { t: 'Break down complex work', when: 'the change is too complex to slice into tasks', role: 'Architect', cmd: ['/aidlc-breakdown', '/aidlc-spike'], skill: 'aidlc-technical-breakdown, spike, build-sequence', out: 'Components and the seams between them, answers to what nobody knew, and steps that each leave the system working. A person confirms the cuts and the order' },
     { t: 'Architecture track', role: 'Architect', cmd: ['/aidlc-diagram', '/aidlc-contract'], skill: 'aidlc-architecture-design, diagrams, domain-api-design, threat-model', out: 'Architecture, diagrams, OpenAPI contract per unit, threat model' },
     { t: 'Test track', role: 'QA', cmd: ['/aidlc-ideate'], skill: 'aidlc-test-strategy, aidlc-test-case-design', out: 'Test plan with exit numbers; a case for every Must criterion and NFR' },
     { t: 'One spec per unit', role: 'Developer', cmd: ['/aidlc-spec'], skill: 'aidlc-agent-spec', out: 'A spec an agent can build from, no open questions' },
@@ -166,6 +169,8 @@ const legend = (x, y) =>
   rect(x, y, 14, 14, { fill: '#e2e8f0', stroke: '#94a3b8', r: 4 }) + text(x + 22, y + 12, 'the AI prepares', { size: 12, fill: MUTED }) +
   `<polygon points="${x + 150},${y + 7} ${x + 158},${y - 1} ${x + 166},${y + 7} ${x + 158},${y + 15}" fill="${GATE}"/>` +
   text(x + 174, y + 12, 'a person decides, in their own words (R4)', { size: 12, fill: MUTED });
+const legendOptional = (x, y) =>
+  rect(x, y, 14, 14, { fill: '#fff', stroke: MUTED, r: 4, dash: '3 2' }) + text(x + 22, y + 12, 'optional: most features skip it', { size: 12, fill: MUTED });
 
 const cmdsOf = (n) => catalog.commands.filter((c) => c.phase === n).map((c) => c.name);
 const skillsOf = (n) => catalog.skills.filter((s) => s.phase === n).map((s) => s.name.replace(/^aidlc-/, ''));
@@ -292,11 +297,11 @@ function cycle() {
 // 2. handoffs.svg: the relay, one row per hand-off: who -> what (and how) -> who
 // =====================================================================================================
 const HANDOFFS = [
-  { ph: 1, from: ['Product Owner'], to: ['Analyst'], what: 'The intent', items: 'Who wants what outcome, and why, in one or two sentences. It may come from a person, an issue, a defect pattern or the backlog.', how: '/aidlc-new <intent> opens the feature folder and picks the lane' },
+  { ph: 1, from: ['Product Owner'], to: ['Analyst'], what: 'The intent', items: 'Who wants what outcome, and why, in one or two sentences. It may come from a person, an issue, an approved epic, a defect pattern or the backlog.', how: '/aidlc-new <intent> opens the feature folder and picks the lane' },
   { ph: 1, from: ['Analyst', 'AI agent'], to: ['Product Owner'], what: 'Requirements, stories, units and the brief', items: 'Every statement quoted to a source. Stories as Given/When/Then. Questions closed or owned. Risks owned, no high gap open.', how: '/aidlc-brief  /aidlc-validate  /aidlc-questions' },
   { gate: 0, ph: 1, from: ['Product Owner'], to: ['Architect', 'Designer', 'QA'], what: 'G1 approved', items: 'Validated requirements: brief, stories, units of work and NFRs with numbers. Ideate starts in parallel.', how: '/aidlc-gate G1 NNN. The Product Owner says "G1 approved" (R4).' },
   { ph: 2, from: ['Designer'], to: ['Architect', 'QA', 'Developer'], what: 'Screen specs and HTML designs (UI only)', items: 'Every element traced to a criterion, and every state a screen can be in.', how: '/aidlc-prototype  design_trace.py PASS' },
-  { ph: 2, from: ['Architect', 'AI agent'], to: ['Developer', 'QA'], what: 'Decisions, architecture, contracts, threat model', items: 'Each D-n chosen by a person after a critic argued against it. ADRs. One contract per unit. Threats with mitigations and proofs.', how: '/aidlc-decisions  /aidlc-contract  /aidlc-diagram  /aidlc-adr' },
+  { ph: 2, from: ['Architect', 'AI agent'], to: ['Developer', 'QA'], what: 'Decisions, architecture, contracts, threat model', items: 'Each D-n chosen by a person after a critic argued against it. ADRs. One contract per unit. Threats with mitigations and proofs. Complex work only: components, seams and the build order.', how: '/aidlc-decisions  /aidlc-contract  /aidlc-diagram  /aidlc-adr  /aidlc-breakdown' },
   { ph: 2, from: ['QA'], to: ['Developer', 'Architect'], what: 'Test strategy and test cases', items: 'A case for every Must criterion and NFR, written before any code. Exit criteria with numbers.', how: '/aidlc-ideate  /aidlc-ideate-check' },
   { gate: 1, ph: 2, from: ['Architect', 'Product Owner', 'QA', 'Designer'], to: ['Developer'], what: 'G2 Spec Freeze', items: 'One spec per unit with no open questions, and ordered tasks. From now on a change needs a change request (R3).', how: '/aidlc-gate G2 NNN UOW-n  /aidlc-spec  /aidlc-cr' },
   { ph: 3, from: ['Developer', 'AI agent'], to: ['Reviewer'], what: 'A ticket ready for review', items: 'A diff inside the approved plan, a red then green test run, the mutation result and the reviewer agent\'s findings. A coder agent may build Tier 1-2 tickets in a worktree.', how: '/aidlc-review  /aidlc-develop-check  /aidlc-gate G3 NNN T-nnn' },
@@ -386,6 +391,7 @@ function phase(p) {
   const W = 1320;
   const steps = STEPS[p.n];
   const rowH = 96;
+  const optH = 118;
   const gateH = 120;
   const top = 168;
   let y = top;
@@ -393,14 +399,15 @@ function phase(p) {
   const placed = [];
   let n = 0;
   for (const s of steps) {
-    const h = s.gate !== undefined ? gateH : rowH;
-    placed.push({ s, y, h, n: s.gate === undefined ? ++n : 0 });
+    const h = s.gate !== undefined ? gateH : s.when ? optH : rowH;
+    placed.push({ s, y, h, n: s.gate === undefined && !s.when ? ++n : 0 });
     y += h + 26;
   }
   const H = y + 140;
   body += text(40, 54, `${p.n}  ${p.name}`, { size: 34, weight: 700 });
   body += text(40, 82, p.aim, { size: 15, fill: MUTED });
   body += legend(40, 104);
+  if (steps.some((s) => s.when)) body += legendOptional(500, 104);
   let rx = 40;
   body += text(rx, 146, 'ROLES', { size: 10, weight: 700, fill: MUTED });
   rx += 52;
@@ -426,14 +433,18 @@ function phase(p) {
       body += text(xBody - 30, yy + 102, `Hands on: ${g.gives}`, { size: 12, weight: 700, fill: INK });
     } else {
       const col = ROLE[s.role];
-      body += rect(xRole, yy, W - 80, h, { fill: '#fff', stroke: LINE, r: 12 });
-      body += `<rect x="${xRole}" y="${yy}" width="8" height="${h}" rx="4" fill="${col}"/>`;
-      body += `<circle cx="${xRole + 38}" cy="${yy + 30}" r="15" fill="${col}"/>` + text(xRole + 38, yy + 36, String(num), { size: 15, weight: 700, fill: '#fff', anchor: 'middle' });
+      const down = s.when ? 20 : 0; // the condition takes a line of its own under the title
+      body += rect(xRole, yy, W - 80, h, s.when ? { fill: '#fff', stroke: MUTED, r: 12, dash: '6 5' } : { fill: '#fff', stroke: LINE, r: 12 });
+      if (!s.when) body += `<rect x="${xRole}" y="${yy}" width="8" height="${h}" rx="4" fill="${col}"/>`;
+      body += s.when
+        ? `<circle cx="${xRole + 38}" cy="${yy + 30}" r="15" fill="#fff" stroke="${col}" stroke-width="1.8" stroke-dasharray="4 3"/>` + text(xRole + 38, yy + 35, '+', { size: 17, weight: 700, fill: col, anchor: 'middle' })
+        : `<circle cx="${xRole + 38}" cy="${yy + 30}" r="15" fill="${col}"/>` + text(xRole + 38, yy + 36, String(num), { size: 15, weight: 700, fill: '#fff', anchor: 'middle' });
       body += text(xRole + 14, yy + 66, s.role === 'AI agent' ? 'AI agent' : s.role, { size: 11, weight: 700, fill: col });
       body += text(xBody, yy + 28, s.t, { size: 16, weight: 700 });
-      const cc = chips(xBody, yy + 40, s.cmd, 560, { fill: '#e0f2fe', color: '#075985' });
+      if (s.when) body += text(xBody, yy + 47, `Optional. Only when: ${s.when}`, { size: 12, fill: MUTED, italic: true });
+      const cc = chips(xBody, yy + 40 + down, s.cmd, 580, { fill: '#e0f2fe', color: '#075985' });
       body += cc.svg;
-      body += lines(xBody, yy + 40 + cc.h + 16, wrap(s.skill, 78), { size: 11, fill: MUTED, mono: true });
+      body += lines(xBody, yy + 40 + down + cc.h + 16, wrap(s.skill, 84), { size: 11, fill: MUTED, mono: true });
       body += text(xOut - 10, yy + 28, 'PRODUCES', { size: 10, weight: 700, fill: MUTED });
       body += lines(xOut - 10, yy + 46, wrap(s.out, 62), { size: 12 });
     }
@@ -455,7 +466,7 @@ function phase(p) {
   body += rect(40, hy, W - 80, 66, { fill: INK, r: 12 });
   body += text(64, hy + 28, p.n === 5 ? 'HAND-OFF, AND THE LOOP BACK' : `HAND-OFF AFTER ${g.id}`, { size: 11, weight: 700, fill: '#94a3b8' });
   body += lines(64, hy + 48, wrap(next, 140), { size: 14, fill: '#fff', weight: 600 });
-  save(`phase-${p.n}.svg`, svgDoc(W, hy + 106, `Phase ${p.n} ${p.name}`, `${p.aim}. Steps in order, with the role, command, skill and output of each, ending at its gate.`, body));
+  save(`phase-${p.n}.svg`, svgDoc(W, hy + 106, `Phase ${p.n} ${p.name}`, `${p.aim}. Steps in order, with the role, command, skill and output of each, ending at its gate.${steps.filter((s) => s.when).map((s) => ` Optional step: ${s.t}, only when ${s.when}.`).join('')}`, body));
 }
 
 cycle();
