@@ -10,11 +10,15 @@
 There are two versions of the framework's scripts with the same behaviour: Python and Node.js. install.py installs the Python ones and
 install.mjs the Node.js ones; --runtime python|node picks the other. `upgrade` keeps what a project has, and switches it with --runtime.
 
+`status` compares the installed version with the latest release, which is the highest vX.Y.Z tag on GitHub.
+
 It runs from a clone, or on its own: without the package beside it, it downloads the package from GitHub to a temporary
 folder, runs that version's installer with the same arguments, and deletes the folder. Then these apply:
   --ref REF         the branch, tag or commit to install (default: main). In a clone it downloads that version instead of using yours.
+                    `status --ref REF` compares with that version instead of the latest release, which needs no download otherwise.
   AIDLC_REPO        owner/name of a fork (default: tamnk74/aidlc-framework)
-  AIDLC_ARCHIVE     a .tar.gz of the package to use instead of GitHub (no network needed)
+  AIDLC_ARCHIVE     a .tar.gz of the package to use instead of GitHub (no network needed); `status` then compares with it
+  AIDLC_RELEASES    a file holding the tags as GitHub's API lists them, instead of asking GitHub
 A private repository needs the `gh` command line signed in, or GH_TOKEN / GITHUB_TOKEN with read access to its contents.
 
 What is installed:
@@ -51,7 +55,7 @@ NODE_WORDS = (("Python 3.11+", "Node.js 22.13+"), ("plain Python", "plain Node.j
 
 def profiles():
     """'generic' (the core alone) plus every folder under profiles/ that holds files."""
-    root = os.path.join(PKG, "profiles")
+    root = os.path.join(PKG, "profiles") if PKG else ""      # `status` on its own has no package
     found = sorted(d for d in os.listdir(root) if any(fs for _, _, fs in os.walk(os.path.join(root, d)))) if os.path.isdir(root) else []
     return ["generic"] + found
 
@@ -61,38 +65,74 @@ def is_package(folder):
     return bool(folder) and os.path.isfile(os.path.join(folder, "VERSION")) and os.path.isdir(os.path.join(folder, "framework", ".claude"))
 
 
-def get(url, token=""):
+def get(url, token="", timeout=60):
     req = urllib.request.Request(url, headers={"User-Agent": "aidlc-framework-installer"})
     if token:
         req.add_unredirected_header("Authorization", f"Bearer {token}")     # GitHub redirects the download: the token stays behind
-    with urllib.request.urlopen(req, timeout=60) as r:
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
 
 
+def from_github(url, api_path, timeout=60):
+    """(what GitHub answered, []), asked without signing in, then with a token, then through gh. (None, what was tried) when none worked."""
+    tried, token = [], os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    ways = [("without signing in", url, "")]
+    if token:
+        ways.append(("with GH_TOKEN / GITHUB_TOKEN", f"https://api.github.com/{api_path}", token))
+    for name, where, tok in ways:
+        try:
+            return get(where, tok, timeout), []
+        except (urllib.error.URLError, OSError) as e:
+            tried.append(f"{name}: {e}")
+    if shutil.which("gh"):
+        p = subprocess.run(["gh", "api", api_path], capture_output=True, stdin=subprocess.DEVNULL)
+        if p.returncode == 0:
+            return p.stdout, []
+        tried.append("with gh: " + (p.stderr.decode(errors="replace").strip().splitlines() or ["failed"])[0])
+    else:
+        tried.append("with gh: not installed")
+    return None, tried
+
+
 def download(ref):
-    """The package as .tar.gz bytes: a local archive, else GitHub without signing in, with a token, or through gh."""
+    """The package as .tar.gz bytes: a local archive, else GitHub."""
     local = os.environ.get("AIDLC_ARCHIVE")
     if local:
         with open(local, "rb") as f:
             return f.read()
-    tried, token = [], os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
-    ways = [("without signing in", f"https://codeload.github.com/{REPO}/tar.gz/{ref}", "")]
-    if token:
-        ways.append(("with GH_TOKEN / GITHUB_TOKEN", f"https://api.github.com/repos/{REPO}/tarball/{ref}", token))
-    for name, url, tok in ways:
-        try:
-            return get(url, tok)
-        except (urllib.error.URLError, OSError) as e:
-            tried.append(f"{name}: {e}")
-    if shutil.which("gh"):
-        p = subprocess.run(["gh", "api", f"repos/{REPO}/tarball/{ref}"], capture_output=True, stdin=subprocess.DEVNULL)
-        if p.returncode == 0:
-            return p.stdout
-        tried.append("with gh: " + (p.stderr.decode(errors="replace").strip().splitlines() or ["failed"])[0])
+    data, tried = from_github(f"https://codeload.github.com/{REPO}/tar.gz/{ref}", f"repos/{REPO}/tarball/{ref}")
+    if data is None:
+        sys.exit(f"could not download {REPO} at '{ref}':\n  " + "\n  ".join(tried) +
+                 "\nFor a private repository run `gh auth login`, or set GH_TOKEN to a token that can read it. Check that the branch or tag exists.")
+    return data
+
+
+def version_key(number):
+    """A version in the order of releases: 0.2.0 < 0.3.0-dev < 0.3.0 < 0.10.0. None when it is not one."""
+    m = re.match(r"(\d+)\.(\d+)\.(\d+)(-.+)?$", number)
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3)), 0 if m.group(4) else 1) if m else None
+
+
+def latest_release():
+    """("v0.2.0", []), the highest vX.Y.Z tag of the repository, or ("", why it is not known)."""
+    local = os.environ.get("AIDLC_RELEASES")
+    if local:
+        with open(local, "rb") as f:
+            data = f.read()
     else:
-        tried.append("with gh: not installed")
-    sys.exit(f"could not download {REPO} at '{ref}':\n  " + "\n  ".join(tried) +
-             "\nFor a private repository run `gh auth login`, or set GH_TOKEN to a token that can read it. Check that the branch or tag exists.")
+        path = f"repos/{REPO}/git/matching-refs/tags/v"
+        data, tried = from_github(f"https://api.github.com/{path}", path, 10)
+        if data is None:
+            return "", tried
+    try:
+        names = [row["ref"].split("/")[-1] for row in json.loads(data.decode())]
+    except (ValueError, KeyError, TypeError):
+        return "", ["the answer is not a list of tags"]
+    latest = ""
+    for name in names:
+        if re.match(r"v\d+\.\d+\.\d+$", name) and (not latest or version_key(name[1:]) > version_key(latest[1:])):
+            latest = name
+    return latest, [] if latest else [f"{REPO} has no vX.Y.Z tag"]
 
 
 def unpack(data, folder):
@@ -112,14 +152,14 @@ def unpack(data, folder):
 
 
 def fetch_and_run(argv, ref):
-    ref = ref or "main"
+    asked, ref = ref or "", ref or "main"
     print(f"Fetching {os.environ.get('AIDLC_ARCHIVE') or f'{REPO} at {ref} from GitHub'} ...", flush=True)
     tmp = tempfile.mkdtemp(prefix="aidlc-framework-")
     try:
         unpack(download(ref), tmp)
         if not is_package(tmp) or not os.path.isfile(os.path.join(tmp, "install.py")):
             sys.exit(f"{REPO} at '{ref}' does not hold the framework (no VERSION, framework/.claude and install.py)")
-        return subprocess.call([sys.executable, os.path.join(tmp, "install.py"), *argv], env={**os.environ, "AIDLC_FROM": f"{REPO}@{ref}", "PYTHONDONTWRITEBYTECODE": "1"})
+        return subprocess.call([sys.executable, os.path.join(tmp, "install.py"), *argv], env={**os.environ, "AIDLC_FROM": f"{REPO}@{ref}", "AIDLC_REF": asked, "PYTHONDONTWRITEBYTECODE": "1"})
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -730,6 +770,25 @@ def cmd_upgrade(a, work):
         run_checks(target, runtime)
 
 
+def standing(installed):
+    """(how the installed version stands, to end status's first line; why, when that is not known)"""
+    ref = os.environ.get("AIDLC_REF")
+    if ref or (os.environ.get("AIDLC_ARCHIVE") and not os.environ.get("AIDLC_RELEASES")):     # compare with the package at hand
+        hint = f"upgrade --ref {ref}" if ref else "upgrade"
+        return f"package is {version()}" + (f"  -> run `{hint}`" if installed != version() else "  (current)"), []
+    latest, why = latest_release()
+    if not latest:
+        return "the latest release could not be read", why
+    mine = version_key(installed)
+    if installed == latest[1:]:
+        note = "(current)"
+    elif mine and mine > version_key(latest[1:]):
+        note = "(yours is newer: not released yet)"
+    else:
+        note = f"-> run `upgrade --ref {latest}`"
+    return f"latest release is {latest}  {note}", []
+
+
 def cmd_status(a, _work):
     target = os.path.abspath(a.project)
     m = load_manifest(target)
@@ -745,8 +804,10 @@ def cmd_status(a, _work):
             modified.append(rel)
         if os.path.exists(p + ".new"):
             pending.append(rel + ".new")
-    print(f"installed {m['version']} ({m['profile']} profile, {START[runtime]} scripts) on {m['installed'][:10]} from {m.get('from', 'a clone')}; package is {version()}"
-          + ("  -> run `upgrade`" if m["version"] != version() else "  (current)"))
+    stands, why = standing(m["version"])
+    print(f"installed {m['version']} ({m['profile']} profile, {START[runtime]} scripts) on {m['installed'][:10]} from {m.get('from', 'a clone')}; {stands}")
+    for line in why:
+        print(f"  {line}")
     print(f"{len(m['files'])} framework files: {len(modified)} edited by you, {len(missing)} missing, {len(pending)} .new file(s) to merge")
     print("guard: " + ("active, in Claude Code sessions started in this folder" if guard_on(target) and os.path.isfile(os.path.join(target, script(".claude/hooks/aidlc_guard", runtime))) else
                        "NOT active (`upgrade --restore` turns it on)"))
@@ -811,7 +872,8 @@ def main():
                  "Run it with a newer one")
     argv, ref = take_ref(sys.argv[1:])
     asks_help = not argv or "-h" in argv or "--help" in argv
-    if (ref or not is_package(PKG)) and not asks_help:
+    looks_up = argv[:1] == ["status"] and not os.environ.get("AIDLC_ARCHIVE")      # `status` needs no package to ask for the releases
+    if (ref or not (is_package(PKG) or looks_up)) and not asks_help:
         sys.exit(fetch_and_run(argv, ref))
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)

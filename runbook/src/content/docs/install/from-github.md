@@ -47,7 +47,7 @@ python3 /tmp/aidlc-install.py install . --ci
 
 ## Install a chosen version
 
-`--ref` takes a branch, a tag or a commit. Without it you get `main` as it is now. For a team, name a tag or a commit, so everyone gets the
+`--ref` takes a branch, a tag or a commit. Without it, `install` and `upgrade` give you `main` as it is now. For a team, name a tag or a commit, so everyone gets the
 same files:
 
 ```sh
@@ -65,7 +65,7 @@ gh api -H "Accept: application/vnd.github.raw" repos/tamnk74/aidlc-framework/con
 gh api -H "Accept: application/vnd.github.raw" repos/tamnk74/aidlc-framework/contents/install.py | python3 - uninstall .
 ```
 
-`status` says which version is installed and where it came from. An upgrade never overwrites what you edited; see
+`status` says which version is installed, where it came from and whether there is a newer release. An upgrade never overwrites what you edited; see
 [Upgrade, status and uninstall](/aidlc-framework/install/upgrade/).
 
 Tired of typing it? Add this to `~/.zshrc` or `~/.bashrc`, then use `aidlc install . --ci`, `aidlc upgrade .` and so on:

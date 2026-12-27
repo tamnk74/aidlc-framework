@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Fixed: `status` compares with the latest release.** It compared with whatever package it ran from, which without `--ref` was `main`, so a
+  project on a release was told to upgrade to unreleased work. It now reads the highest `vX.Y.Z` tag from GitHub and names the command,
+  `upgrade --ref vX.Y.Z`. It needs no download, and says so when it cannot read the releases. With `--ref`, or with `AIDLC_ARCHIVE`, it
+  compares with that package, as before.
+
 - **Fixed: checks that passed on nothing.** Once a ticket was merged, its branch differed from `main` in nothing, so `tier_check.py`,
   `mutation_check.py --verify`, `diff_guard.py` and the release checks compared nothing and passed.
   - A ticket's change is now found by the commits that name it (`Task: NNN/T-nnn`), on a branch that holds several tickets and after the merge.
@@ -30,6 +35,7 @@
   specs suffice, for the design lead to accept.
 - **Changed: smaller reports.** `openapi_check.py` asks a unit only for its own stories, `debt_scan.py` lists a module once, and `delivery_metrics.py` says when
   there was no deploy to measure. The installer says to start Claude Code in the project's folder, and to keep formatters out of `.claude/`.
+
 - **New: the runbook page "How the phases connect"**: the chain of files and who owns each, what the receiver checks at each seam, and how work goes back.
 - **New: a principles page.** `principles.md` explains the five core principles of the approach (iterative, composable, context-aware, AI-augmented, non-linear) and the rulebook's six working principles, with how each is held and broken. `theory.md` now compares the way of working with a traditional SDLC or Agile.
 - **New: a maturity model and a capability matrix.** `maturity.md` gives five levels, from ad-hoc to optimized, on four dimensions, with the evidence for each line and how to move up. `capabilities.md` sets twelve capability domains against the five phases, names the skill that covers each cell and marks what stays yours. Both are pages of the runbook, and the doctor checks the skill and script names they cite.

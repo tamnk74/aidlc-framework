@@ -33,8 +33,24 @@ class Project(unittest.TestCase):
         run(["git", "init", "-q", "-b", "main"], self.proj)
         run(["git", "-c", "user.name=T", "-c", "user.email=t@example.test", "add", "-A"], self.proj)
         run(["git", "-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-qm", "init"], self.proj)
+        was = os.environ.get("AIDLC_RELEASES")        # `status` asks GitHub for the releases: never from a test
+        self.addCleanup(lambda: os.environ.pop("AIDLC_RELEASES", None) if was is None else os.environ.__setitem__("AIDLC_RELEASES", was))
+        self.released("v0.1.0")
 
     # helpers
+    def released(self, *tags):
+        """The tags GitHub would list, as its API answers."""
+        path = os.path.join(self.tmp, "tags.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump([{"ref": f"refs/tags/{t}"} for t in tags], f)
+        os.environ["AIDLC_RELEASES"] = path
+
+    def installed_as(self, number):
+        """Install a package that calls itself `number`."""
+        self.write("VERSION", number + "\n", root=self.pkg)
+        self.inst("install", self.proj, "--force")
+        return self.inst("status", self.proj).stdout
+
     def write(self, rel, text, root=None):
         p = os.path.join(root or self.proj, rel)
         os.makedirs(os.path.dirname(p), exist_ok=True)
@@ -308,10 +324,59 @@ class Installer(Project):
         with open(os.path.join(self.tmp, "gh.log")) as f:
             self.assertEqual(f.read().strip(), "api repos/me/fork/tarball/feat/x")
         gh('echo "gh: Not Found (HTTP 404)" >&2\nexit 1\n')
-        p = self.alone("status", ".", env={**offline, "GH_TOKEN": "secret-token"}, bin_=bin_)
+        p = self.alone("upgrade", ".", env={**offline, "GH_TOKEN": "secret-token"}, bin_=bin_)
         self.assertEqual(p.returncode, 1)
         for part in ("without signing in:", "with GH_TOKEN / GITHUB_TOKEN:", "with gh: gh: Not Found (HTTP 404)", "gh auth login"):
             self.assertIn(part, p.stderr)
+        self.assertNotIn("secret-token", p.stdout + p.stderr)
+
+    # status: the latest release
+    def test_status_compares_with_the_latest_release_and_not_with_the_package(self):
+        self.released("v0.2.0", "v0.1.0")
+        self.installed_as("0.2.0")
+        self.write("VERSION", "0.3.0-dev\n", root=self.pkg)        # the package, as `main` is between releases
+        out = self.inst("status", self.proj).stdout
+        self.assertIn("latest release is v0.2.0  (current)", out)
+        self.released("v0.2.0", "v0.10.0", "v0.9.0", "nightly", "v1.0.0-rc.1")
+        self.assertIn("latest release is v0.10.0  -> run `upgrade --ref v0.10.0`", self.inst("status", self.proj).stdout)
+
+    def test_status_places_an_unreleased_copy_before_its_release_and_after_the_one_before(self):
+        self.released("v0.2.0")
+        self.assertIn("latest release is v0.2.0  (yours is newer: not released yet)", self.installed_as("0.3.0-dev"))
+        self.released("v0.3.0")
+        self.assertIn("-> run `upgrade --ref v0.3.0`", self.inst("status", self.proj).stdout)
+
+    def test_status_alone_downloads_no_package_and_with_a_ref_compares_with_that_version(self):
+        self.released("v0.1.0")
+        self.installed_as("0.2.0")
+        p = self.alone("status", ".", env={"https_proxy": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9"})
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertNotIn("Fetching", p.stdout)
+        self.assertIn("latest release is v0.1.0", p.stdout)
+        p = self.alone("status", ".", "--ref", "v0.2.0", env={"AIDLC_ARCHIVE": self.archive()})
+        self.assertIn("package is 0.2.0  (current)", p.stdout)
+        self.write("VERSION", "0.4.0\n", root=self.pkg)
+        p = self.alone("status", ".", "--ref", "v0.4.0", env={"AIDLC_ARCHIVE": self.archive()})
+        self.assertIn("package is 0.4.0  -> run `upgrade --ref v0.4.0`", p.stdout)
+
+    def test_status_reads_the_releases_of_a_private_repository_and_says_when_it_cannot(self):
+        self.installed_as("0.2.0")
+        bin_ = os.path.join(self.tmp, "bin")
+        os.makedirs(bin_)
+        offline = {"https_proxy": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9", "AIDLC_REPO": "me/fork", "AIDLC_RELEASES": ""}
+        def gh(body):
+            with open(os.path.join(bin_, "gh"), "w") as f:
+                f.write("#!/bin/sh\n" + body)
+            os.chmod(os.path.join(bin_, "gh"), 0o755)
+        gh(f"""echo "$@" > {self.tmp}/gh.log\necho '[{{"ref": "refs/tags/v0.2.0"}}]'\n""")
+        self.assertIn("latest release is v0.2.0  (current)", self.alone("status", ".", env=offline, bin_=bin_).stdout)
+        with open(os.path.join(self.tmp, "gh.log")) as f:
+            self.assertEqual(f.read().strip(), "api repos/me/fork/git/matching-refs/tags/v")
+        gh('echo "gh: Not Found (HTTP 404)" >&2\nexit 1\n')
+        p = self.alone("status", ".", env={**offline, "GH_TOKEN": "secret-token"}, bin_=bin_)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        for part in ("installed 0.2.0", "the latest release could not be read", "with gh: gh: Not Found (HTTP 404)", "framework files:"):
+            self.assertIn(part, p.stdout)
         self.assertNotIn("secret-token", p.stdout + p.stderr)
 
     # the guard hook
