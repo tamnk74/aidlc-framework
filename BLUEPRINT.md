@@ -6,7 +6,7 @@ This is the plan for building the AI-DLC framework from nothing: what to build, 
 first, the order to build in, and how to know each step is done. It is for an engineer, or a coding agent, who has not
 worked on it before.
 
-A working version exists in this repository. Where this page gives a size, it was measured on `origin/main` at `eb1265c`,
+A working version exists in this repository. Where this page gives a size, it was measured on `origin/main` at `e6f3334`,
 so you know how big each part turned out. The build order is a recommendation drawn from what went wrong the first time
 (section 7). It is not the order the reference was built in.
 
@@ -29,7 +29,7 @@ It is a package that installs into any git project and changes how Claude Code w
 | Limit | Why |
 |---|---|
 | Claude Code only | Skills, agents, commands and hooks use its `.claude/` layout |
-| Python 3.11+, standard library only | A checker must run in any project without installing anything. The one exception is the OpenAPI check, which needs PyYAML for YAML files |
+| Python 3.11+ or Node.js 22.13+, with no packages | A checker must run in any project without installing anything. The scripts are written in Python, and the Node.js ones are generated from them (step 10). The one exception is the OpenAPI check in Python, which needs PyYAML for YAML files |
 | All state is Markdown, CSV, JSON and TOML in git | People can read it, review it in a pull request, and see its history |
 | No product, stack or port named in the core | The same package has to fit every project. Project facts come from one config file |
 
@@ -43,7 +43,7 @@ There are four layers. Each one catches what the layer above it misses.
 |---|---|---|---|
 | **Instructions** | The rulebook, skills, personas, slash commands, a block in `CLAUDE.md` | Tell the agent how to do each step | The agent can skip or misread them |
 | **Records** | `aidlc/specs/NNN-slug/`, `aidlc/config.toml` | Hold the spec, the decisions, the approvals and the project's facts | Only as true as the last edit |
-| **Checks** | Python scripts, run by skills, gates and CI | Read the records and git, and report PASS, WARN or FAIL | See only what they are pointed at |
+| **Checks** | Scripts (Python, or the Node.js ones made from them), run by skills, gates and CI | Read the records and git, and report PASS, WARN or FAIL | See only what they are pointed at |
 | **Stops** | The guard hook, an optional commit hook, branch protection on the server | Refuse an action, or ask the person first | The guard reads command text, so a script that pushes gets past it. Only the server cannot be bypassed |
 
 **Put each rule in the strongest layer that can hold it.** An instruction alone is not a control:
@@ -78,6 +78,8 @@ framework/                      the core, in the layout it is installed in
 templates/                      project files the installer writes once
 profiles/<name>/                optional files laid over the core
 install.py                      install, upgrade, status, uninstall
+node/, install.mjs              the Node.js version, generated; never edited by hand
+tools/                          the converter that writes it, and the library its scripts share
 tests/                          installer tests and the parallel runner
 runbook/                        the docs site, with tables generated from framework/
 ```
@@ -166,7 +168,7 @@ wrote it. A code commit that names no model counts as written by hand, so its au
 
 | Part | Rule |
 |---|---|
-| Call | `python3 <script> --root 003`. The value may be a number, a folder name or a path |
+| Call | `python3 <script> --root 003`, or `node` with the `.mjs` script. The value may be a number, a folder name or a path |
 | Output | One `FAIL:` or `WARN:` line per finding, naming the ID or file and the fix. The last line is `Result: ...` |
 | Exit code | 0 when clean, 1 on any FAIL |
 | Nothing to read | **FAIL**, never PASS. An empty document is not a clean one |
@@ -215,14 +217,15 @@ flowchart LR
   S6 --> S7[7 Launch]
   S7 --> S8[8 Curate]
   S3 --> S9a[9a Knowledge hub]
+  S3 --> S10[10 Node.js version]
   S6 --> S9b[9b Audit]
 ```
 
 | Step | Skills | Commands | Python lines | Skill and command text, lines |
 |---|---:|---:|---:|---:|
-| 1 Core | 1 | 3 | 2,010 | 1,687 |
+| 1 Core | 1 | 3 | 2,011 | 1,687 |
 | 2 Fast lane, gate pack, guard | 4 | 8 | 2,652 | 507 |
-| 3 Installer and adoption | 1 | 1 | 855 | 389 |
+| 3 Installer and adoption | 1 | 1 | 971 | 389 |
 | 4a Product level: research, PRD, epics, roadmap | 4 | 5 | 619 | 663 |
 | 4b Analyze | 8 | 9 | 1,069 | 1,378 |
 | 5a Ideate: architecture, breakdown, tests, plan | 14 | 11 | 1,586 | 1,698 |
@@ -231,12 +234,13 @@ flowchart LR
 | 7 Launch | 8 | 11 | 1,435 | 607 |
 | 8 Curate | 10 | 14 | 2,209 | 893 |
 | 9 Knowledge hub and audit | 4 | 2 | 3,762 | 582 |
-| **Total** | **72** | **74** | **18,596** | **10,337** |
+| **Total** | **72** | **74** | **18,713** | **10,337** |
 
-Tests are extra: about 7,250 lines and 450 tests in the reference. The agent files add 579 lines.
+Tests are extra: about 7,800 lines and 464 tests in the reference. The agent files add 579 lines. Step 10 is not in the table:
+its converter is about 1,200 lines of Python, its library about 2,300 lines of JavaScript, and the generated files hold about 30,000.
 
 Steps 0 to 3 make a usable small product. Steps 0 to 6 cover intent to reviewed code. Steps 7 to 9 can wait until a team is
-releasing with it.
+releasing with it. Step 10 can wait until a team without Python wants the framework.
 
 ### Step 0: Formats
 
@@ -389,6 +393,22 @@ cites the evidence it came from.
 **Done when** CI fails if a generated page no longer matches the code, and the audit names the most expensive skill of a
 real feature.
 
+### Step 10: Node.js version
+
+For a project that has Node.js and no Python. The Python scripts stay the only source, so a fix is made once.
+
+- `tools/to_node.py`: writes each script again as JavaScript, the installer as `install.mjs`, and stops, naming the file and line,
+  at Python it cannot convert. From this step on, every script has to stay within what it understands.
+- `tools/node/aidlc_rt.mjs`: a library written by hand for what the scripts need of Python, such as ordered dicts, its regular
+  expressions, argument parsing and, for OpenAPI files, YAML. No npm packages.
+- Both installers take `--runtime python|node`. An upgrade keeps what the project has unless told otherwise. A switch changes the
+  guard and the commit check, keeps a script the project edited, and lists the project's files that still call the old ones.
+- `tests/run_all.py --node` runs the same suites against the Node.js scripts, and `tests/test_node_library.py` compares the
+  library's answers with Python's.
+
+**Done when** a project with no Python installs, passes the doctor and never calls `python3`; the same suites pass on both
+versions; and a test fails when a generated file no longer matches its source.
+
 **The docs site grows with each step.** Generate its command, skill and gate tables from `framework/`, so they cannot drift.
 
 ## 6. How to test it
@@ -401,11 +421,12 @@ real feature.
 | Guard tests: a table of commands with the expected answer | The stops hold, and ordinary reading is not blocked |
 | Each gate and merge test in both modes, strict on and off | The switch changes what it should, and nothing else |
 | Neutrality test: search the core for product names | It stays usable everywhere |
+| Every suite again against the Node.js scripts, and a check that they match their source | Both versions behave the same |
 | A real project after steps 3 and 6 | What no fixture shows |
 
-`python3 tests/run_all.py` runs each test in its own process, several at a time. The reference has 450 tests.
-In CI, `tests/test_install.py` runs every suite from an installed copy, which takes two to three minutes on GitHub's runners.
-Run the oldest and the newest supported Python there.
+`python3 tests/run_all.py` runs each test in its own process, several at a time. The reference has 464 tests.
+CI runs `tests/test_install.py` on the oldest and the newest supported Python, which includes every suite from an installed copy,
+and `tests/run_all.py --node` on the oldest and the newest supported Node.js. Each job takes two to three minutes on GitHub's runners.
 
 ## 7. Mistakes to avoid
 
