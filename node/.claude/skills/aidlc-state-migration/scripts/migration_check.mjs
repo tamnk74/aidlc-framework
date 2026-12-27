@@ -32,7 +32,7 @@ Exit 1 on any FAIL. Evidence for Gate G5.
 // shared readers
 export const STEPS = $.tuple(["expand", "backfill", "switch", "contract"]);
 export function main() {
-  let t, plan, body, mid, step, rev, who, undeclared;
+  let empty, t, plan, body, mid, step, rev, who, undeclared;
   const ap = argparse.ArgumentParser({ description: __doc__, formatter_class: argparse.RawDescriptionHelpFormatter });
   ap.add_argument("--root", { required: true });
   ap.add_argument("--base", { default: null });
@@ -45,11 +45,15 @@ export function main() {
   if (!$.T(F)) {
     sys.exit(`no feature folder matches '${$.str(a.root)}'`);
   }
-  const base = $.or(a.base, () => L.default_base(repo, cfg));
+  const base = $.or(a.base, () => L.default_base(repo, cfg, a.rc));
   const pat = $.get($.or($.get(cfg, "develop", $.dict()), () => $.dict()), "state_file_pattern", "");
   const STATE = ($.T(pat) ? re.compile(pat) : null);
-  const [fails, warns] = [[], []];
+  let [fails, warns] = [[], []];
   let tids = [];
+  if ($.T(D.is_git(repo))) {
+    empty = $.or(L.empty_release(repo, base, a.rc), () => ($.T(L.sha(repo, base)) ? "" : `cannot compare with '${$.str(base)}': no such commit here. Fetch it, or pass --base`));
+    fails = $.iadd(fails, ($.T(empty) ? [empty] : []));
+  }
   for (const c of $.iter(($.T(D.is_git(repo)) ? L.range_commits(repo, base, a.rc) : []))) {
     tids = $.iadd(tids, $.arr($.fromkeys(L.own_tasks(c, F))).filter((t) => !$.in_(t, tids)));
   }

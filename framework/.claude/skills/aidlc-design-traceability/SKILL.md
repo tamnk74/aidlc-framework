@@ -20,7 +20,9 @@ designer's judgment backed by evidence.
    Drop `--unit` to check every unit; add `--all-priorities` to include Should and Could
    stories. It reads the screen specs, the `data-screen` and `data-ac` attributes in the HTML, and
    stories marked "no screen" or "no UI" in `flows.md` or the brief. It writes a matrix
-   (AC → screen spec → HTML) ending with `Result: PASS` or `Result: FAIL`.
+   (AC → screen spec → HTML) ending with `Result: PASS` or `Result: FAIL`. The G2 pack runs the script again, so an old file cannot
+   pass for a changed design. A project that builds its screens straight in code writes `No HTML designs: <why>` in `design/design-brief.md`;
+   screen specs are then enough, and the design lead accepts by name that nobody saw the screens first.
 2. **Fix the gaps at their source.** No screen spec → aidlc-screen-specs. Specified but not built, or
    no `data-ac` element → aidlc-html-design. An ID the stories don't know → the design drifted from
    the requirements; ask the Product Owner (R2, R3), don't rename the AC yourself.

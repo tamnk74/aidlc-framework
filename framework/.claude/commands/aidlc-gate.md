@@ -8,7 +8,8 @@ Prepare gate `$ARGUMENTS`, following the Gates section of the `aidlc-workflow-st
 
 1. Run the gate pack:
    `python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_gate.py <G> --root aidlc/specs/<folder> [--scope "<scope>"]`
-   For G3 add `--base main`, the tests folder, and the pull request in the scope (`T-003, PR #42`); for G4 and G5 add `--allow-open-tasks` only when one unit
+   For G3 name the ticket and its pull request in the scope (`T-003, PR #42`), or leave the scope out to check every finished task that no
+   G3 row names yet; add `--base <ref>` when the change does not start from the default branch. For G4 and G5 add `--allow-open-tasks` only when one unit
    ships while others stay open. Also run `aidlc_doctor.py --scope specs`.
    `all` prints every gate still open up to G4 on one page. Each stays its own decision.
 2. Present: what is being approved, every check with PASS, WARN, FAIL or MANUAL (hide nothing), open

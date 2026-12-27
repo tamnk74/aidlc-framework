@@ -27,6 +27,7 @@ Exit 1 on any FAIL. It reads text, not a running page: a clean result is not a s
 export const HERE = os.path.dirname(os.path.abspath(__file__));
 export const [MARKUP, STYLES] = [$.tuple([".html", ".htm", ".jsx", ".tsx", ".vue", ".svelte", ".astro"]), $.tuple([".css", ".scss", ".less"])];
 export const SKIP = re.compile(String.raw`(^|/)(node_modules|dist|build|out|coverage|vendor|third_party|generated|\.[^/]+|aidlc|design-hub|storybook-static)/|\.min\.css$|\.(test|spec|stories)\.\w+$|(^|/)(__tests__|__mocks__|e2e)/`);
+export const NO_CONTROL = $.set(["h1", "h2", "h3", "h4", "h5", "h6", "main", "section", "article", "div", "p", "svg", "dialog", "table", "ul", "ol", "nav", "form", "body"]);
 export const NATIVE = $.set(["div", "span", "li", "td", "tr", "p", "section", "article", "img", "ul", "label", "h1", "h2", "h3", "h4"]);
 export const EVENTS = $.dict({
   "@click": "onclick", "on:click": "onclick", "(click)": "onclick", "v-on:click": "onclick", "ng-click": "onclick",
@@ -190,7 +191,7 @@ export function named(tag, text, html) {
 
 /** [(level, rule, start, end, message)] with character positions. */
 export function scan(path, original, tokens_known) {
-  let pos, found, labels, t, a, at, open_to_us, hidden, before, inside, ident, hint, kind, ok, words, css, sel, body, m, bare;
+  let pos, found, labels, t, a, at, open_to_us, hidden, before, inside, ident, hint, kind, ok, words, css, sel, body, m, bare, lost, quiet;
   const [ext, out] = [$.lower($.at(os.path.splitext(path), 1)), []];
   const html = $.in_(ext, $.tuple([".html", ".htm"]));
   const text = strip_comments(original, ext);
@@ -267,7 +268,12 @@ export function scan(path, original, tokens_known) {
     m = re.search(String.raw`\boutline\s*:\s*(?:none|0)\b`, body);
     if ($.T(m) && !$.T(re.search("box-shadow|(?<!-)border|outline-color|background|text-decoration", body)) && !$.T(re.search(String.raw`:focus:not\(:focus-visible\)|tabindex=[\"']?-1`, sel))) {
       bare = $.split(sel, ",").map((s) => re.sub(":focus(-visible|-within)?.*", "", $.strip(s)));
-      if (!($.arr($.zip(bare, $.split(sel, ","))).every(([b, s]) => $.T(b) && focus.some((f) => $.startswith(f, b) && f !== $.strip(s))))) {
+      lost = $.arr($.zip(bare, $.split(sel, ","))).filter(([b, s]) => !($.T(b) && focus.some((f) => $.startswith(f, b) && f !== $.strip(s)))).map(([b, s]) => b);
+      // A heading or a section gets focus from a script only, and `svg :focus` clears a default that the parts style one by one.
+      quiet = (b) => ($.in_($.lower($.at($.split($.at($.split($.at(re.split(String.raw`[\s>+~]+`, $.strip(b)), -1), "."), 0), "["), 0)), NO_CONTROL) || $.and(focus, () => (!$.T(b) || $.endswith(b, " "))));
+      if (lost.length > 0 && lost.every((b) => $.T(quiet(b)))) {
+        add("WARN", "focus-gone", $.plus(pos, m.start()), $.plus(pos, m.end()), `\`${$.str($.slice($.at($.splitlines($.strip(sel)), -1), null, 50))}\` removes the focus outline: fine when only a script puts the focus there; everything a person can tab to must show it`);
+      } else if (lost.length > 0) {
         add("FAIL", "focus-gone", $.plus(pos, m.start()), $.plus(pos, m.end()), `\`${$.str($.slice($.at($.splitlines($.strip(sel)), -1), null, 50))}\` removes the focus outline and nothing replaces it`);
       }
     }

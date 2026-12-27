@@ -59,4 +59,9 @@ When it finishes, `install` runs `aidlc_config.py validate` and the framework do
 
 ## Next
 
-Open the project in Claude Code and run `/aidlc-adopt`; see [Adopt a project](/aidlc-framework/install/adopt/).
+Start Claude Code **in the project's folder** and run `/aidlc-adopt`; see [Adopt a project](/aidlc-framework/install/adopt/). The commands,
+`CLAUDE.md` and the guard load only in a session started there. An agent that edits the project from another folder has none of them; the
+[commit check](/aidlc-framework/operate/guard/#the-commit-check) still runs.
+
+Keep formatters, linters and test runners out of `.claude/` and `aidlc/`, for example with `extend-exclude = [".claude", "aidlc"]` for Ruff or an
+entry in `.prettierignore`. A tool that rewrites those files turns the next upgrade into a merge.

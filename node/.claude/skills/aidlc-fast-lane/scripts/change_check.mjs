@@ -61,7 +61,7 @@ export function approval(F, gate_log) {
 }
 
 export function main() {
-  let line, b, f, r, need, got, mark, who, p;
+  let line, b, f, r, need, got, mark, who, own, p;
   const ap = argparse.ArgumentParser({ description: __doc__, formatter_class: argparse.RawDescriptionHelpFormatter });
   ap.add_argument("--root", { required: true, help: "feature folder, number (003) or name" });
   ap.add_argument("--require-approved", { action: "store_true" });
@@ -160,14 +160,15 @@ export function main() {
     }
   }
   if ($.T(a.base) && $.T(D.is_git(repo))) {
-    for (p of $.iter($.sorted($.arr(D.changed(repo, a.base)).filter((p) => $.T(D.is_code(p)))))) {
+    own = D.ticket_change(repo, a.base, F, D.FAST_TASK, cfg);
+    for (p of $.iter($.sorted($.arr($.at(own, "files")).filter((p) => $.T(D.is_code(p)))))) {
       if ($.ge(D.tier_of(p, rows), 3)) {
         $.append(fails, `${$.str(p)} (Tier 3) changed: ${LEAVE}`);
       } else if (!$.in_(p, files)) {
         $.append(fails, `${$.str(p)} changed but is not on the page: take it out, or add it and ask for approval again`);
       }
     }
-    for (const c of $.iter(($.T(date) ? D.commits(repo, a.base) : []))) {
+    for (const c of $.iter(($.T(date) ? $.at(own, "commits") : []))) {
       if ($.lt($.at(c, "date"), date) && $.split(D.git(repo, "show", "--name-only", "--format=", $.at(c, "sha"))).some((p) => $.T(D.is_code(p)))) {
         $.append(fails, `commit ${$.str($.at(c, "sha"))} (${$.str($.at(c, "date"))}) changes code before the approval on ${$.str(date)}`);
       }

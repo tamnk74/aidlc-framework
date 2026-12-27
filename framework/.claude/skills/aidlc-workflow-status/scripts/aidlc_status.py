@@ -150,7 +150,7 @@ def tasks_progress(p):
         m = re.match(r"^([\d.]+)", e)
         return H.get(e, float(m.group(1)) if m else 0)
 
-    st = lambda r: r.get("status", "todo").lower().replace(" ", "-")
+    st = lambda r: S.task_status(r.get("status"))
     tot = sum(hrs(r.get("est", "")) for r in rows)
     done = sum(hrs(r.get("est", "")) for r in rows if st(r) == "done")
     return {"tasks": len(rows), "done": sum(1 for r in rows if st(r) == "done"),
@@ -346,8 +346,13 @@ def main():
     step(P, "Architecture", doc_state(note if by_note else arch), "design-note.md" if by_note else "", "aidlc-architecture-design", "Architect", "Architect")
     adrs = glob.glob(os.path.join(adr_dir(R), "[0-9][0-9][0-9][0-9]-*.md"))
     prop = sum(1 for f in adrs if re.search(r"(?mi)^Status:\s*proposed", read(f)))
+    # A design note says for each decision whether it needs an ADR. When none does, or G2 has been approved on what is there,
+    # a missing one is not what comes next.
+    wants_adr = any(r.get("adr needed", "").strip().lower().startswith("yes") for r in S.table_rows(read(note), r"^D-\d+$"))
+    no_adr = (by_note and not wants_adr) or latest.get("G2", {}).get("decision", "").lower().startswith("approved")
     step(P, "Decision records (ADR)", "missing" if not adrs else ("draft" if prop else "validated"),
-         f"{len(adrs)} ADRs, {prop} proposed", "aidlc-adr-records", "Architect", "Architect")
+         f"{len(adrs)} ADRs, {prop} proposed" + ("; no decision of the design note needs one" if by_note and not wants_adr and not adrs else ""),
+         "aidlc-adr-records", "Architect", "Architect", optional=no_adr and not adrs)
     oas = glob.glob(J("construction", "*", "openapi.y*ml"))
     protos = glob.glob(J("construction", "*", "*.proto"))
     dms = glob.glob(J("construction", "*", "domain-model.md"))
@@ -418,7 +423,7 @@ def main():
     gate("G4")
     step(P, "Observability and SLOs", doc_state(J("operations", "observability.md")), "", "aidlc-observability-slo",
          "Operations", "SRE lead")
-    rb = glob.glob(J("operations", "runbooks", "*.md"))
+    rb = S.runbooks(R)
     step(P, "Runbooks and incident process", "missing" if not rb else doc_state(J("operations", "incident-process.md")),
          f"{len(rb)} runbooks", "aidlc-incident-response", "Operations", "SRE lead")
     step(P, "Deployment plan", doc_state(J("operations", "deployment-plan.md")), "", "aidlc-deployment-plan", "Operations",
@@ -474,7 +479,7 @@ def main():
     cfg = aidlc_config.load()
     early = "" if a.in_overview else aidlc_develop.built_early(R, cfg)
     code = [] if a.in_overview else aidlc_develop.built(R, cfg)
-    if code and not approved & {"G2", "G3", "G4", "G5"} and nxt and (nxt["phase"] in ("1 Analyze", "2 Ideate", "3 Develop") or nxt is held):
+    if code and not approved & {"G2", "G3", "G4", "G5"} and nxt and (nxt["phase"] in ("1 Analyze", "2 Ideate", "3 Develop") or nxt["step"][:2] in ("G1", "G2") or nxt is held):
         nxt = built_step(len(code))
 
     if a.format == "json":

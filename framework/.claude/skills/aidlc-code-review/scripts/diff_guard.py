@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Scan a git change for common problems before review or PR.
 
-Usage: diff_guard.py [--repo PATH] [--base REF]
+Usage: diff_guard.py [--repo PATH] [--base REF] [--commits SHA ...]
   without --base: uncommitted changes (staged + unstaged) plus untracked files
   with --base:    commits since the merge base with REF (git diff REF...HEAD) plus uncommitted changes
-Exit 1 on blockers (secrets, private keys, conflict markers, committed .env).
+  with --commits: what each of these commits added, e.g. a ticket that is already merged
+Exit 1 on blockers (secrets, private keys, conflict markers, committed .env). It says so when there was nothing to scan.
 """
 import argparse, re, subprocess, sys
 
@@ -56,10 +57,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", default=".")
     ap.add_argument("--base")
+    ap.add_argument("--commits", nargs="*", default=[])
     a = ap.parse_args()
     git(a.repo, "rev-parse", "--is-inside-work-tree")
     changed, items = set(), []
-    diffs = [git(a.repo, "diff", "HEAD", "--unified=0")]
+    diffs = [git(a.repo, "diff", "HEAD", "--unified=0")] + [git(a.repo, "show", "--format=", "--unified=0", c) for c in a.commits]
     if a.base:
         diffs.append(git(a.repo, "diff", f"{a.base}...HEAD", "--unified=0"))
     for d in diffs:
@@ -74,6 +76,8 @@ def main():
     names = git(a.repo, "diff", "HEAD", "--name-only").split("\n") + git(a.repo, "ls-files", "--others", "--exclude-standard").split("\n")
     if a.base:
         names += git(a.repo, "diff", f"{a.base}...HEAD", "--name-only").split("\n")
+    for c in a.commits:
+        names += git(a.repo, "show", "--format=", "--name-only", c).split("\n")
     changed = {n for n in names if n.strip()}
 
     blockers, warns, seen = [], [], set()
@@ -102,6 +106,8 @@ def main():
         warns.append(f"{len(src)} source file(s) changed but no test files changed")
 
     print("# Diff guard\n")
+    if not changed:
+        print("Nothing to scan: no uncommitted work" + (f", and no commit since {a.base}" if a.base else "; pass --base REF for the commits of a branch") + "\n")
     print(f"Files in change: {len(changed)} | source: {len(src)} | tests: {len(tests)}\n")
     print("## Blockers")
     print("\n".join(f"- {b}" for b in dict.fromkeys(blockers)) or "- None")

@@ -25,7 +25,8 @@ check FAIL: a feat/fix/refactor/perf commit naming no ticket (\`Task:\`) or defe
       task, or has no approved G3 naming it (it ships with this release too).
 check WARN: a docs/chore/test commit naming no ticket; a rollout flag past its removal date; commits that name
       another feature (their tickets are checked with that feature's --root, never read as this one's).
-Base defaults to the last v* tag, else [project] default_branch. Exit 1 on any FAIL.
+Base defaults to the last v* tag before the RC, else [project] default_branch, else (all of it merged, nothing tagged) the commit
+that brought the framework in. An empty release FAILS: it proves nothing. Exit 1 on any FAIL.
 `;
 
 // shared readers
@@ -160,7 +161,7 @@ export function check(a, F, repo, base, rc) {
   const [num, commits, tids, tickets, g3, reviews] = $.unpack(collect(F, repo, base, rc), 6);
   const [fails, warns] = [[], []];
   if (!$.T(commits)) {
-    $.append(warns, `no commits in ${$.str(base)}..${$.str(rc)}`);
+    $.append(fails, $.or(L.empty_release(repo, base, rc), () => `no commits in ${$.str(base)}..${$.str(rc)}`));
   }
   for (c of $.iter(commits)) {
     if (!$.T($.at(c, "tasks")) && !$.T($.at(c, "defects"))) {
@@ -252,7 +253,7 @@ export function main() {
   if (!$.T(D.is_git(repo))) {
     sys.exit(`${$.str(repo)} is not a git repository`);
   }
-  const base = $.or(a.base, () => L.default_base(repo, cfg));
+  const base = $.or(a.base, () => L.default_base(repo, cfg, a.rc));
   if (!$.T(L.sha(repo, a.rc)) || !$.T(L.sha(repo, base))) {
     sys.exit(`unknown ref: ${$.str((!$.T(L.sha(repo, a.rc)) ? a.rc : base))}`);
   }

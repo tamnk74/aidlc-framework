@@ -129,12 +129,13 @@ def main():
         elif mark != now:
             fails.append(f"the page changed after {who} approved it (approved {mark}, now {now}): show what changed and ask again")
     if a.base and D.is_git(repo):
-        for p in sorted(p for p in D.changed(repo, a.base) if D.is_code(p)):
+        own = D.ticket_change(repo, a.base, F, D.FAST_TASK, cfg)
+        for p in sorted(p for p in own["files"] if D.is_code(p)):
             if D.tier_of(p, rows) >= 3:
                 fails.append(f"{p} (Tier 3) changed: {LEAVE}")
             elif p not in files:
                 fails.append(f"{p} changed but is not on the page: take it out, or add it and ask for approval again")
-        for c in D.commits(repo, a.base) if date else []:
+        for c in own["commits"] if date else []:
             if c["date"] < date and any(D.is_code(p) for p in D.git(repo, "show", "--name-only", "--format=", c["sha"]).split()):
                 fails.append(f"commit {c['sha']} ({c['date']}) changes code before the approval on {date}")
     print(f"{os.path.relpath(D.change_path(F))}: {len(crit)} criteria, {len(files)} file(s), Tier {page['tier'] or '?'}, page {now}")

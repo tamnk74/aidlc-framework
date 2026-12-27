@@ -81,8 +81,8 @@ each leave the system working. Then `aidlc-task-breakdown` plans one step at a t
 | Gate | Guide checkpoint | When | Evidence the AI prepares | Approvers |
 |---|---|---|---|---|
 | **G1 Requirements Signoff** | Requirements Signoff | End of Analyze | `requirements.md`, `user-stories.md`, `units-of-work.md`, traceability check in `units-of-work.md`, open questions closed or accepted, `risk_check.py` and `gap_check.py` clean (and `source_check.py` when there are sources), `requirements-brief.md` with `brief_check.py` clean (validation decisions recorded; the PO's signature is the G1 row) | Product Owner (+ Analyst) |
-| **G2 Spec Freeze** | Architecture Approval | End of Ideate | `architecture.md` or `design-note.md` Validated; `decisions_check.py` clean (every D-n chosen by a person); `breakdown_check.py` and `spike_check.py` clean when those exist; key ADRs accepted; `openapi_check.py` (and the project's contract check, if it has one) clean per unit; `spec_check.py` clean per unit; `diagram_check.py`, `prototype_check.py`, `direction_check.py` and `critique_check.py` clean when those exist; `design_trace.py` Result: PASS (UI only); `tc_check.py` clean; `tasks_check.py` clean; `threat_check.py` PASS when the feature has a threat model | Architect, Product Owner, QA lead, Design lead (UI only) |
-| **G3 Code Review** | Code Review | Every change, before merge | `ticket_check.py`, `plan_check.py --require-approved` (plan approved before the first code commit, diff inside it), `test_first.py check` (each criterion tested at its level, red before green), `batch_check.py` (size cap, task and model trailers), `tier_check.py --review` (record at the change's tier), `mutation_check.py --verify` (Tier 3), `aidlc-code-review` report, `aidlc-reviewer-agent` findings, `pr_review_check.py` (the approval read from the GitHub pull request, when `[review] source = "pull_request"`), `diff_guard.py`, `ui_check.py` (a change to a screen; a warning, for the reviewer to weigh), `ac_test_coverage.py` exit 0, CI green | A human developer who did not write the change |
+| **G2 Spec Freeze** | Architecture Approval | End of Ideate | `architecture.md` or `design-note.md` Validated; `decisions_check.py` clean (every D-n chosen by a person); `breakdown_check.py` and `spike_check.py` clean when those exist; key ADRs accepted; `openapi_check.py` (and the project's contract check, if it has one) clean per unit; `spec_check.py` clean per unit; `diagram_check.py`, `prototype_check.py`, `direction_check.py` and `critique_check.py` clean when those exist; `design_trace.py` Result: PASS (UI only; a line `No HTML designs: <why>` in the design brief lets screen specs suffice); `tc_check.py` clean; `tasks_check.py` clean; `threat_check.py` PASS when the feature has a threat model | Architect, Product Owner, QA lead, Design lead (UI only) |
+| **G3 Code Review** | Code Review | Every change, before merge | `ticket_check.py`, `plan_check.py --require-approved` (plan approved before the first code commit, diff inside it), `test_first.py check` (each criterion tested at its level, red before green), `batch_check.py` (size cap, task and model trailers), `tier_check.py --review` (record at the change's tier), `mutation_check.py --verify` (Tier 3), `aidlc-code-review` report, `aidlc-reviewer-agent` findings, `pr_review_check.py` (the approval read from the GitHub pull request, when `[review] source = "pull_request"`), `diff_guard.py`, `ui_check.py` (a change to a screen; a warning, for the reviewer to weigh), `ac_test_coverage.py` exit 0, CI green. A ticket that shares its branch, or is merged already, is judged by the commits that name it | A human developer who did not write the change |
 | **G4 Release Readiness** | (Launch: test report) | End of testing | `release_manifest.py check` (merged, reviewed at tier, flags and rollbacks), `assurance_check.py` (full suite green on this RC, no new mutation survivor, gaps closed), `release-readiness.md` with `Recommendation:`, `release_gate.py` output, design review verdict | Product Owner, QA lead |
 | **G5 Deployment Approval** | Deployment Approval | Before production | `deployment-plan.md` Validated, `predeploy_check.py` READY, `pipeline_check.py` (least privilege; changes read by a person), `migration_check.py`, `rollback_rehearse.py --verify` (rollback rehearsed on this RC), preview ring validated (`smoke.py`), runbooks, observability plan, no High threat still open | Release approver (DevOps lead) |
 
@@ -121,6 +121,11 @@ A run changes when people are asked, never what they decide: gates, D-n choices,
 risks still need their words (R4). Its drafts stay `Draft` until the gate. Develop and Launch have no run: their human steps are per
 ticket and per ring (`/aidlc-develop`, `/aidlc-launch`). `run.md` in the feature folder logs each round with its times;
 `aidlc_metrics.py` shows how often and how long people were waited for.
+
+**Building ahead.** A person may say "build it all, I will look later". The order changes, the record does not: a branch, one task per commit
+with its `Task:` trailer, ticket, plan and red run before the code, a fresh-context review after each feature, no gate row. It ends with
+`handover.md`: how to start it, what to try, what was decided for the owner, what is wrong, which gates wait. The steps are in the
+`aidlc-workflow-status` skill.
 
 ### Entry and exit criteria per phase
 
@@ -189,6 +194,7 @@ aidlc/specs/
     glossary.md                    # product terms and data classification                   owner: PO
   NNN-slug/                        # one feature (a cycle), e.g. 002-order-timeline
     gates.md                       # this feature's gate log (all phases)
+    handover.md                    # after a build in one go: start it, try this, decided for you, known gaps  owner: Developer
     change.md                      # fast lane only: story, criteria, files and plan on one page  owner: Developer
     run.md                         # the rounds a run asked, and when they were answered (aidlc_run.py)
     inception/                     # Phase 1 Analyze               owner: Analyst / PO
@@ -230,7 +236,7 @@ aidlc/specs/
       release/                     # one release: manifest.md, flags.md, assurance.json, mutation.json, critic.md,
                                    # gaps.md (RG-n), migrations.md (MIG-n), pipeline-review.md,
                                    # rollback-rehearsal.json, validation-<ring>.json, validation.md
-      incident-process.md  runbooks/*.md  postmortems/PM-nnnn-*.md   # PM: ## AI involvement, actions typed
+      incident-process.md  runbooks/*.md (or runbook-*.md)  postmortems/PM-nnnn-*.md   # PM: ## AI involvement, actions typed
       feedback/feedback.csv  feedback/triage.md
       retro.md                     # retrospective of the cycle, actions RA-n
 aidlc/product/                     # above the features ([product] dir)     owner: PO
@@ -513,6 +519,7 @@ The framework is code and documents like any other, so it gets checks and a feed
 | `test_lane_scripts.py` | Runs the lane, delegation, numbering, audit and mutation-runner checks | After an edit to those scripts |
 | `test_strict_scripts.py` | Runs the gates, the merge check and the lanes with strict mode off and on | After an edit to those scripts |
 | `test_field_scripts.py` | Runs the checks that a real project showed to be wrong: tables, red runs, specs after the build, empty features, forked sessions, the commit check | After an edit to those scripts |
+| `test_run_scripts.py` | Runs the checks that five apps built in one go showed to be wrong: merged and mixed branches, a missing base, an empty release, false alarms | After an edit to those scripts |
 | `test_product_scripts.py` | Runs the product-level checker on a clean sample and on one broken variant per rule | After an edit to it |
 | `test_aidlc_scripts.py` | Runs the orchestrator scripts against a small generated feature | CI |
 | `aidlc_metrics.py` | Lifecycle metrics across features, including which were built before Spec Freeze | Retrospectives, status reports |

@@ -45,7 +45,7 @@ export function tier3_globs(repo) {
 }
 
 export function main() {
-  let b, exists, built, stories, acs, crit, have, known_tc, ac, r, tcs, t;
+  let b, exists, built, must, stories, acs, crit, have, known_tc, ac, r, tcs, t;
   const ap = argparse.ArgumentParser({ description: __doc__, formatter_class: argparse.RawDescriptionHelpFormatter });
   ap.add_argument("--root", { required: true, help: "feature folder, number (003) or name" });
   ap.add_argument("--unit", { required: true, help: "UOW-n" });
@@ -87,8 +87,8 @@ export function main() {
     exists = os.path.exists(os.path.join(repo, f));
     if (action === "change" && !exists) {
       $.append(fails, `${$.str(f)}: marked change, but it does not exist (mark it create)`);
-    } else if (action === "create" && exists && (built = D.built_since_g2(repo, F, a.unit, f)) == null) {
-      $.append(warns, `${$.str(f)}: marked create and it exists; git cannot tell since when (a shallow clone, or the file is ignored)`);
+    } else if (action === "create" && exists && $.isinstance((built = D.built_since_g2(repo, F, a.unit, f, path)), $.str)) {
+      $.append(warns, `${$.str(f)}: marked create and it exists; ${$.str(built)}`);
     } else if (action === "create" && exists && !$.T(built)) {
       $.append(fails, `${$.str(f)}: marked create, but it already exists (mark it change, and read it)`);
     } else if (!$.in_(action, $.tuple(["create", "change", "delete"]))) {
@@ -96,7 +96,8 @@ export function main() {
     }
     if (action === "create" && $.T(re.match(String.raw`src/server/.+\.ts$`, f)) && !$.endswith(f, ".test.ts")) {
       if (!$.in_($.plus($.slice(f, null, -3), ".test.ts"), listed)) {
-        $.append(fails, `${$.str(f)}: a new server module needs its sibling ${$.str($.slice(os.path.basename(f), null, -3))}.test.ts in the table`);
+        must = ($.ge(D.tier_of(f, D.tier_rows(repo)), 3) || $.arr($.or($.get($.or($.get(cfg, "debt"), () => $.dict()), "sibling_test_roots"), () => [])).some((r) => $.startswith(f, ($.rstrip(r, "/") + "/"))));
+        $.append((must ? fails : warns), (`${$.str(f)}: a new server module needs its sibling ${$.str($.slice(os.path.basename(f), null, -3))}.test.ts in the table` + (must ? "" : ", or a line under Done when that names the test which covers it")));
       }
     }
   }

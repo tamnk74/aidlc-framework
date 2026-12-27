@@ -308,7 +308,7 @@ class Batch(Develop):
         code, out = self.bc("--cap", "10")
         self.assertEqual(code, 1)
         self.assertIn("has no `Task: NNN/T-nnn` trailer", out)
-        self.assertIn("names 001/T-001, not 001/T-002", out)
+        self.assertIn("belong to other work (001/T-001)", out)
         self.assertIn("over the cap of 10", out)
         self.assertIn("states no model", out)
 

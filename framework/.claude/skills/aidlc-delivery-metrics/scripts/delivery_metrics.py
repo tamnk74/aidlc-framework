@@ -54,8 +54,10 @@ def main():
     br = a.branch or cfg.get("project", {}).get("default_branch", "main")
     if not D.is_git(repo):
         sys.exit(f"{repo} is not a git repository")
+    if not D.base_ref(repo, br):
+        sys.exit(f"cannot measure '{br}': no branch named {br} or origin/{br} here. Fetch it, or pass --branch")
     since = datetime.date.today() - datetime.timedelta(weeks=a.weeks)
-    raw = D.git(repo, "log", "--first-parent", "--format=%H%x1f%aI%x1f%s%x1f%b%x1e", br)
+    raw = D.git(repo, "log", "--first-parent", "--format=%H%x1f%aI%x1f%s%x1f%b%x1e", D.base_ref(repo, br))
     commits = []
     for rec in raw.split("\x1e"):
         f = rec.strip("\n").split("\x1f")
@@ -145,7 +147,8 @@ def main():
     print(f"# Delivery metrics: last {a.weeks} weeks on {br} (since {since})\n")
     print("| Metric | Value | How it is counted |\n|---|---|---|")
     print(f"| Deployment frequency | {df['per_week']} per week ({df['deploys']} deploys, {df['tags']} v* tags) | feat/fix/perf/refactor commits reaching {br} |")
-    print(f"| Change failure rate | {cf['strict'] if cf['strict'] is not None else '-'}% strict, {cf['loose'] if cf['loose'] is not None else '-'}% loose |"
+    none = "no deploy in the window"
+    print(f"| Change failure rate | {none if cf['strict'] is None else str(cf['strict']) + '% strict, ' + str(cf['loose']) + '% loose'} |"
           f" strict: reverted, or a `Fixes: DEF` within {a.fail_window} days; loose: a fix touching the same code files |")
     ms = out["mutation"]
     mtext = ", ".join(f"{os.path.basename(f)} {v['score']}%" for f, v in ms.items()) or "not measured yet"
@@ -153,11 +156,11 @@ def main():
     print(f"| Cycle time, ticket to production | {('median ' + str(ct['median']) + ' d, p90 ' + str(ct['p90']) + ' d') if ct['tickets'] else 'not measured yet'} |"
           f" ticket file added → first commit on {br} naming it ({ct['tickets']} tickets) |")
     be, fx, ag = out["bug_escape"], out["defect_fix_days"], out["agent_share"]
-    print(f"| Bug escape rate | {(str(be['per_10_deploys']) + ' per 10 deploys, ' + str(be['share']) + '% of defects') if be['defects'] else 'no defects recorded'} |"
+    print(f"| Bug escape rate | {('no defects recorded' if not be['defects'] else (str(be['per_10_deploys']) + ' per 10 deploys, ' if df['deploys'] else none + ', ') + str(be['share']) + '% of defects')} |"
           f" defects with `Escaped: yes` or found on {br} or in production ({be['escaped']} of {be['defects']}) |")
     print(f"| Defect fix time | {('median ' + str(fx['median']) + ' d, p90 ' + str(fx['p90']) + ' d') if fx['fixed'] else 'not measured yet'} |"
           f" defect date → first `Fixes: DEF` on {br} ({fx['fixed']} fixed) |")
-    print(f"| Agent share | {ag['deploys'] if ag['deploys'] is not None else '-'}% of deploys, {ag['failed'] if ag['failed'] is not None else '-'}% of failed deploys |"
+    print(f"| Agent share | {none if ag['deploys'] is None else str(ag['deploys']) + '% of deploys' + ('' if ag['failed'] is None else ', ' + str(ag['failed']) + '% of failed deploys')} |"
           f" commits with `Co-Authored-By: Claude` |")
     if weeks:
         print("\nDeploys per week: " + ", ".join(f"{k} {v}" for k, v in sorted(weeks.items())))

@@ -106,18 +106,22 @@ def main():
             if re.search(r"\b(it|test|describe)\.(skip|todo)\(", ln):
                 add("skipped", f"{f}:{i}", "skipped or todo test", 2)
     root = aidlc_config.specs_root(cfg)
-    # mutation survivors
+    # mutation survivors: the newest record of each module, for a later ticket measured it again
+    newest = {}
     for p in glob.glob(os.path.join(root, "*", "construction", "evidence", "*-mutation.json")):
         try:
             res = json.load(open(p, encoding="utf-8"))
         except (OSError, ValueError):
             continue
         for f, fr in (res.get("files") or {}).items():
-            surv = fr.get("survived") or []
-            if surv:
-                lines = ", ".join(str(s.get("line", "?")) for s in surv[:6])
-                add("survivor", f, f"{len(surv)} surviving mutant(s) at lines {lines}, score {fr.get('score')}% "
-                    f"({os.path.relpath(p, repo)})", len(surv) / 2)
+            if f not in newest or str(res.get("at", "")) > newest[f][0]:
+                newest[f] = (str(res.get("at", "")), fr, p)
+    for f, (_, fr, p) in newest.items():
+        surv = fr.get("survived") or []
+        if surv:
+            lines = ", ".join(str(s.get("line", "?")) for s in surv[:6])
+            add("survivor", f, f"{len(surv)} surviving mutant(s) at lines {lines}, score {fr.get('score')}% "
+                f"({os.path.relpath(p, repo)})", len(surv) / 2)
     # flags past remove-by
     today = datetime.date.today()
     for p in glob.glob(os.path.join(root, "*", "operations", "release", "flags.md")):

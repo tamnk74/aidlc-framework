@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // Made from framework/.claude/skills/aidlc-delivery-report/scripts/bolt_report.py by tools/to_node.py. Do not edit it: change that file and run the tool.
 import $ from "../../aidlc-workflow-status/scripts/aidlc_rt.mjs";
+import * as S from "../../aidlc-workflow-status/scripts/aidlc_specs.mjs";
 const { argparse, collections, re, sys } = $.std;
 /*Progress report for an AI-DLC tasks.md, optionally setting a task's status.
 
 Usage: bolt_report.mjs tasks.md [--set T-003 done|in-progress|blocked|todo [--note "text"]]
 Reads optional Status and Notes columns (status defaults to todo). Est: S=4h, M=8h, L=16h, XL=32h or a number. */
 
+// shared readers
 export const HOURS = $.dict({ S: 4, M: 8, L: 16, XL: 32 });
 export const STATUSES = ["todo", "in-progress", "done", "blocked"];
 export function cells(line) {
@@ -57,7 +59,7 @@ export function hrs(e) {
 }
 
 export function st(r) {
-  const s = $.replace($.lower($.strip($.get(r, "status", ""))), " ", "-");
+  const s = S.task_status($.get(r, "status"));
   return ($.in_(s, STATUSES) ? s : "todo");
 }
 

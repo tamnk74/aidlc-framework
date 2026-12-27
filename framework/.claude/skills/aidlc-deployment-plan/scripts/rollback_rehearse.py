@@ -36,11 +36,16 @@ def main():
     F = S.resolve_feature(a.root, aidlc_config.specs_root(cfg))
     if not F:
         sys.exit(f"no feature folder matches '{a.root}'")
-    base = a.base or L.default_base(repo, cfg)
+    base = a.base or L.default_base(repo, cfg, a.rc)
     rc, b = L.sha(repo, a.rc), L.sha(repo, base)
     if not rc or not b:
         sys.exit(f"unknown ref: {a.rc if not rc else base}")
     path = L.release_dir(F, "rollback-rehearsal.json")
+    empty = L.empty_release(repo, base, a.rc)
+    if empty:
+        print("FAIL:", empty)
+        print("Result: FAIL")
+        sys.exit(1)
     if a.verify:
         r = L.read_json(path)
         fails = []

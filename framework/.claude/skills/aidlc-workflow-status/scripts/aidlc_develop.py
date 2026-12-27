@@ -18,7 +18,7 @@ Settings come from `[develop]` in aidlc/config.toml; every key has a default her
                               Strict mode (`[gates] strict`) makes it "fail" whatever this says: lane_blocks()
   [develop.levels]            test level -> globs where a test of that level lives
 """
-import datetime, fnmatch, functools, io, json, os, re, subprocess, tarfile, tempfile
+import datetime, fnmatch, functools, io, json, os, re, subprocess, sys, tarfile, tempfile
 try:
     import tomllib
 except ModuleNotFoundError:  # aidlc_config says so first
@@ -122,24 +122,36 @@ def is_git(repo):
     return bool(git(repo, "rev-parse", "--git-dir").strip())
 
 
-def changed(repo, base):
-    """{path: (added, removed)} for commits since the merge base with `base`, plus uncommitted and untracked files."""
-    out = {}
+def base_ref(repo, base):
+    """`base` when it names a commit here, else `origin/<base>` (a CI checkout and a fresh clone often have only that), else ""."""
+    return next((r for r in (base, f"origin/{base}") if base and sha_of(repo, r)), "")
 
-    def add(numstat):
-        for line in numstat.splitlines():
-            parts = line.split("\t")
-            if len(parts) == 3:
-                a, d, p = parts
-                p = re.sub(r"\{[^{}]*=> ([^{}]*)\}", r"\1", p).replace("//", "/")
-                if " => " in p:
-                    p = p.split(" => ")[1]
-                old = out.get(p, (0, 0))
-                out[p] = (old[0] + (int(a) if a.isdigit() else 0), old[1] + (int(d) if d.isdigit() else 0))
 
-    if base:
-        add(git(repo, "diff", "--numstat", f"{base}...HEAD"))
-    add(git(repo, "diff", "--numstat", "HEAD"))
+def need_base(repo, base):
+    """The ref to compare with, or stop. An unknown base makes every diff empty, and a check of an empty diff passes."""
+    ref = base_ref(repo, base)
+    if base and not ref and sha_of(repo, "HEAD"):
+        sys.exit(f"cannot compare with '{base}': no commit named {base} or origin/{base} here. Fetch it, or pass --base <ref>")
+    return ref
+
+
+def numstat(text, out):
+    """Add the lines of a `git ... --numstat` output to out: {path: (added, removed)}. A renamed file counts under its new name."""
+    for line in text.splitlines():
+        parts = line.split("\t")
+        if len(parts) == 3:
+            a, d, p = parts
+            p = re.sub(r"\{[^{}]*=> ([^{}]*)\}", r"\1", p).replace("//", "/")
+            if " => " in p:
+                p = p.split(" => ")[1]
+            old = out.get(p, (0, 0))
+            out[p] = (old[0] + (int(a) if a.isdigit() else 0), old[1] + (int(d) if d.isdigit() else 0))
+    return out
+
+
+def uncommitted(repo, out=None):
+    """{path: (added, removed)} of the work that is not committed yet, untracked files too, added to `out`."""
+    out = numstat(git(repo, "diff", "--numstat", "HEAD"), {} if out is None else out)
     for p in git(repo, "ls-files", "--others", "--exclude-standard").splitlines():
         if p and p not in out:
             try:
@@ -150,12 +162,24 @@ def changed(repo, base):
     return out
 
 
+def changed(repo, base):
+    """{path: (added, removed)} for commits since the merge base with `base`, plus uncommitted and untracked files."""
+    ref = need_base(repo, base)
+    return uncommitted(repo, numstat(git(repo, "diff", "--numstat", f"{ref}...HEAD"), {}) if ref else {})
+
+
 def is_code(path):
     return not any(fnmatch.fnmatch(path, g) for g in NOT_CODE)
 
 
 def is_test(path):
     return bool(IS_TEST.search(path))
+
+
+def test_folders(repo):
+    """The top folders that hold tracked test files, the framework's own left out."""
+    tops = {p.split("/")[0] for p in git(repo, "ls-files").splitlines() if "/" in p and is_test(p) and p.endswith(S.TEST_EXTS)}
+    return sorted(t for t in tops if t not in ("aidlc", ".claude", "docs") and os.path.isdir(os.path.join(repo, t)))
 
 
 def critical_modules(repo, paths, cfg):
@@ -193,17 +217,21 @@ def by_agent(commit):
     return bool(re.search(r"(?im)^Co-Authored-By:\s*Claude\b|^Model:\s*(?!none\b)\S", commit["body"]))
 
 
-def commits(repo, base):
-    """[{sha, author, email, date, subject, body}] since the merge base with `base`, oldest first."""
-    if not base:
-        return []
-    raw = git(repo, "log", "--reverse", "--format=%H%x1f%an%x1f%ae%x1f%aI%x1f%s%x1f%b%x1e", f"{base}..HEAD")
+def read_log(repo, *what):
+    """[{sha, author, email, date, subject, body}] of `git log <what>`, oldest first."""
+    raw = git(repo, "log", "--reverse", "--format=%H%x1f%an%x1f%ae%x1f%aI%x1f%s%x1f%b%x1e", *what)
     out = []
     for rec in raw.split("\x1e"):
         f = rec.strip("\n").split("\x1f")
         if len(f) == 6:
             out.append({"sha": f[0][:9], "author": f[1], "email": f[2], "date": f[3][:10], "subject": f[4], "body": f[5]})
     return out
+
+
+def commits(repo, base):
+    """The commits since the merge base with `base`, oldest first."""
+    ref = need_base(repo, base)
+    return read_log(repo, f"{ref}..HEAD") if ref else []
 
 
 def branch(repo):
@@ -454,20 +482,27 @@ def lane_summary(cfg):
 
 # --- what the history says was built ---------------------------------------------------------------
 
-def built_since_g2(repo, F, unit, path):
-    """Is this file, marked `create`, the approved spec being built? True, False (it was there, or is not this feature's),
-    or None when git cannot tell. True: this feature's own commit added it since the unit's G2, or nobody committed it yet."""
+def built_since_g2(repo, F, unit, path, doc=None):
+    """Is this file, marked `create` in `doc`, the spec being built? True, False (it was there, or is not this feature's), or
+    the reason why it cannot be said. True: this feature's own commit added it since the unit's G2, or after the commit that
+    brought `doc`, or nobody committed it yet. A feature built before its G2 created its own files all the same; that the
+    spec came late is what "Decided before the build (R1)" reports."""
     g2 = [r for r in S.gate_rows(F) if r["gate"] == "G2" and r["decision"].startswith("approved")
           and unit in (S.ids("uow", r.get("scope", "")) or [unit])]
-    if not g2 or not is_git(repo):
+    if not is_git(repo):
         return False
-    added = git(repo, "log", "-1", "--no-renames", "--diff-filter=A", "--format=%as%x1f%B", "--", path).strip()
+    added = git(repo, "log", "-1", "--no-renames", "--diff-filter=A", "--format=%H%x1f%as%x1f%B", "--", path).strip()
     if git(repo, "rev-parse", "--is-shallow-repository").strip() == "true" or (not added and git(repo, "check-ignore", path).strip()):
-        return None
+        return "git cannot tell since when (a shallow clone, or the file is ignored)"
     if not added:
+        return bool(g2)
+    sha, date, message = added.split("\x1f", 2)
+    if not re.search(rf"(?im)^Tasks?:.*\b{os.path.basename(os.path.normpath(F))[:3]}/T-\d+", message):
+        return False
+    wrote = git(repo, "log", "-1", "--no-renames", "--diff-filter=A", "--format=%H", "--", os.path.relpath(os.path.realpath(doc), os.path.realpath(repo))).strip() if doc else ""
+    if (g2 and date >= g2[0].get("date", "")) or (wrote and wrote != sha and git(repo, "merge-base", wrote, sha).strip() == wrote):
         return True
-    date, message = added.split("\x1f", 1)
-    return date >= g2[0].get("date", "") and bool(re.search(rf"(?im)^Tasks?:.*\b{os.path.basename(os.path.normpath(F))[:3]}/T-\d+", message))
+    return f"this feature's own commit {sha[:9]} added it, before this document was written or approved"
 
 
 @functools.lru_cache(maxsize=None)
@@ -510,6 +545,58 @@ def built_early(feature, cfg):
     if not g2:
         return f"no G2 approval, and its code is in {len(done)} commit(s)"
     return f"G2 on {g2[0]['date']}, first code on {done[0]['date']}" if done[0]["date"] < g2[0].get("date", "") else ""
+
+
+# --- the change that belongs to one ticket ----------------------------------------------------------
+
+ANY_REF = re.compile(r"(?<![\w/-])(?:(\d{3})/)?(T-\d+|DEF-\d+)\b")
+
+
+def named(commit):
+    """[(feature number or "", T-nnn or DEF-nnnn)] in the `Task:` and `Fixes:` trailers of a commit."""
+    message = commit["subject"] + "\n" + commit["body"]
+    return [r for line in re.findall(r"(?im)^(?:Tasks?|Fixes):\s*(.+)$", message) for r in ANY_REF.findall(line)]
+
+
+def ticket_change(repo, base, feature, tid, cfg):
+    """What has to be reviewed for one ticket: {"files": {path: (added, removed)}, "commits": [...], "others": {ref: count}, "merged": bool,
+    "how": text}.
+
+    A branch that holds one ticket is that ticket's change, uncommitted work included. A feature branch often holds one
+    commit per task, and then only the commits that name this ticket count. Once they are merged the branch differs from
+    its base in nothing, so they are looked up in the history. "how" is "" when nothing was found: that is no pass."""
+    num, ref = os.path.basename(os.path.normpath(feature))[:3], need_base(repo, base)
+    mine = lambda c: any(t == tid and n in ("", num) for n, t in named(c))
+    here = read_log(repo, f"{ref}..HEAD") if ref else []
+    others = {}
+    for c in here:
+        for n, t in dict.fromkeys(named(c)) if not mine(c) else ():
+            key = f"{n}/{t}" if n else t
+            others[key] = others.get(key, 0) + 1
+    since = adopted(repo, cfg)
+    history = [c for c in read_log(repo, "--no-merges", "--fixed-strings", f"--grep={num}/{tid}", "HEAD", *(["--not", since] if since else [])) if mine(c)]
+    own = [c for c in here if mine(c)]
+    seen = {c["sha"] for c in history}
+    ours = history + [c for c in own if c["sha"] not in seen]
+    left = {} if ours and finished(feature, tid) else uncommitted(repo)
+    if here and not others and (own or not ours):
+        files = changed(repo, base)
+        return {"files": files, "commits": here, "others": {}, "merged": False, "how": f"the branch against {ref}" if files else ""}
+    files = {}
+    for c in ours:
+        numstat(git(repo, "show", "--numstat", "--format=", c["sha"]), files)
+    uncommitted_too = " and the uncommitted work" if left and ours else ""
+    for p, (a, d) in left.items():
+        old = files.get(p, (0, 0))
+        files[p] = (old[0] + a, old[1] + d)
+    how = "" if not files else "the uncommitted work" if not ours else \
+        f"{len(ours)} commit(s) that name {num}/{tid}{'' if own else f', already on {ref}' if ref else ''}{uncommitted_too}"
+    return {"files": files, "commits": ours, "others": others, "merged": bool(ours and not own), "how": how}
+
+
+def nothing_to_review(feature, tid, base):
+    return (f"nothing to check for {os.path.basename(os.path.normpath(feature))[:3]}/{tid}: no commit since {base} names it, nor does an "
+            "earlier one, and no work is uncommitted. An empty change proves nothing: commit the work with `Task: NNN/T-nnn`, or pass the --base it started from")
 
 
 # --- tickets and plans ---------------------------------------------------------------------------

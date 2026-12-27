@@ -33,6 +33,18 @@ two repairs, a prototype your users must try, or anything outside the repository
 The files are the memory. Use `/clear` between rounds to keep the context small, then type `/aidlc-run 003` again: it goes on where it
 was. `aidlc_metrics.py` shows how many rounds each feature took and how long they waited.
 
+## "Build it all, I will look later"
+
+You can say that. It changes when you decide, not what is kept. Claude then works on a branch with one commit per task, writes the ticket and
+the plan and records the failing test before each piece of code, has every feature reviewed by an agent that did not write it, and records no gate. It
+ends with one page, `aidlc/specs/003-slug/handover.md`: how to start it, what to try first, what it decided for you, what is known to be wrong, and
+which gates wait.
+
+- **Start Claude Code in the project's folder.** The commands, `CLAUDE.md` and the [guard](/aidlc-framework/operate/guard/) load only there.
+- **Try it soon.** Tests prove the criteria; using it shows what the criteria forgot.
+- **Then decide.** `aidlc_gate.py all --root 003` puts every open gate on one page. Your approvals still count one by one, by name.
+- **Ask for the retrospective** once you have tried it. What you found becomes a rule, a test or a backlog item.
+
 ## When to go step by step
 
 Use `/aidlc-next` or a named step when the feature is new ground and you want to steer each part. Develop and Launch have no run: a

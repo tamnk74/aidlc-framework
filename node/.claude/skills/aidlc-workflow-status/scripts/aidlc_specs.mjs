@@ -290,6 +290,12 @@ export function units(feature) {
   return out;
 }
 
+/** The runbook files: operations/runbooks/*.md, and operations/runbook*.md of a feature that needs only one or two. */
+export function runbooks(feature) {
+  const at = os.path.join(feature, "operations");
+  return $.sorted($.plus(glob.glob(os.path.join(at, "runbooks", "*.md")), glob.glob(os.path.join(at, "runbook*.md"))));
+}
+
 /** {SCR-001: {file, acs: [AC ids the spec cites], html: bool}} */
 export function screens(feature) {
   let sid, html, acs;
@@ -449,6 +455,18 @@ export function defects(feature) {
   return out;
 }
 
+export const SAME_STATUS = $.dict({
+  doing: "in-progress", wip: "in-progress", started: "in-progress", ongoing: "in-progress", active: "in-progress",
+  finished: "done", complete: "done", completed: "done", built: "done", open: "todo", ready: "todo", planned: "todo",
+  waiting: "blocked",
+});
+/** todo, in-progress, done or blocked for the word in a task's Status cell; a word nobody knows is returned as written.
+ * Every reader asks here: one that took `doing` for `todo` offered a running task as the next one to start. */
+export function task_status(said) {
+  const word = (re.sub(String.raw`[\s_]+`, "-", $.lower($.strip($.strip($.or(said, () => "")), "*`"))) || "todo");
+  return $.get(SAME_STATUS, word, word);
+}
+
 /** [{id, title, unit, stories, nfrs, depends, est, status, refs}] */
 export function tasks(feature) {
   const out = [];
@@ -462,7 +480,7 @@ export function tasks(feature) {
       id: $.get(r, "id", ""), title: $.or($.get(r, "title"), () => $.get(r, "task", "")), unit: $.get(r, "unit", ""),
       stories: ids("us", $.get(r, "stories", "")), nfrs: ids("nfr", $.get(r, "nfrs", "")),
       depends: ids("task", $.get(r, "depends", "")), est: $.get(r, "est", ""),
-      status: ($.replace($.lower($.get(r, "status", "todo")), " ", "-") || "todo"),
+      status: task_status($.get(r, "status")),
       refs: $.get(r, "refs", ""),
     }));
   }

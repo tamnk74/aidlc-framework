@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 // Made from framework/.claude/skills/aidlc-domain-api-design/scripts/openapi_check.py by tools/to_node.py. Do not edit it: change that file and run the tool.
 import $ from "../../aidlc-workflow-status/scripts/aidlc_rt.mjs";
-const { argparse, json, re, sys, yaml } = $.std;
+import * as S from "../../aidlc-workflow-status/scripts/aidlc_specs.mjs";
+const { argparse, json, os, re, sys, yaml } = $.std;
 /*Check an OpenAPI file for AI-DLC traceability and basic quality.
 
 Usage: openapi_check.mjs openapi.yaml [--stories user-stories.md]
 Checks: operationId unique, x-story present and known, success + error responses,
-summary present, Must stories with no operation (when --stories given).
+summary present, Must stories with no operation (when --stories given; for a file in construction/UOW-n/, the stories of that unit,
+less those a "no API" note covers).
 Exit 1 on errors. */
 
+// shared readers
 export const METHODS = $.set(["get", "post", "put", "patch", "delete"]);
 export function load(path) {
   const t = $.open(path, { encoding: "utf-8" }).read();
@@ -80,8 +83,11 @@ export function main() {
       }
     }
   }
+  const feature = ($.T(a.stories) ? os.path.dirname(os.path.dirname(os.path.abspath(a.stories))) : "");
+  const unit = (feature ? $.get(S.units(feature), os.path.basename(os.path.dirname(os.path.abspath(a.spec)))) : null);
+  const quiet = (feature ? $.at(S.not_applicable(feature), "operation") : $.dict());
   for (const [s, pr] of $.iter($.items(stories))) {
-    if (pr === "must" && !$.in_(s, used)) {
+    if (pr === "must" && !$.in_(s, used) && !$.in_(s, quiet) && (!$.T(unit) || $.in_(s, $.at(unit, "stories")))) {
       $.append(warns, `Must story ${$.str(s)} has no operation (fine if it needs no API)`);
     }
   }

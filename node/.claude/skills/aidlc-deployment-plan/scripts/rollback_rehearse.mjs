@@ -41,12 +41,18 @@ export function main() {
   if (!$.T(F)) {
     sys.exit(`no feature folder matches '${$.str(a.root)}'`);
   }
-  const base = $.or(a.base, () => L.default_base(repo, cfg));
+  const base = $.or(a.base, () => L.default_base(repo, cfg, a.rc));
   const [rc, b] = [L.sha(repo, a.rc), L.sha(repo, base)];
   if (!$.T(rc) || !$.T(b)) {
     sys.exit(`unknown ref: ${$.str((!$.T(rc) ? a.rc : base))}`);
   }
   const path = L.release_dir(F, "rollback-rehearsal.json");
+  const empty = L.empty_release(repo, base, a.rc);
+  if ($.T(empty)) {
+    $.print("FAIL:", empty);
+    $.print("Result: FAIL");
+    sys.exit(1);
+  }
   if ($.T(a.verify)) {
     r = L.read_json(path);
     fails = [];

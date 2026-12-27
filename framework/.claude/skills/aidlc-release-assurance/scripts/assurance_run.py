@@ -71,7 +71,7 @@ def main():
     F = S.resolve_feature(a.root, aidlc_config.specs_root(cfg))
     if not F:
         sys.exit(f"no feature folder matches '{a.root}'")
-    base = a.base or L.default_base(repo, cfg)
+    base = a.base or L.default_base(repo, cfg, a.rc)
     rc = L.sha(repo, a.rc)
     if not rc:
         sys.exit(f"unknown ref {a.rc}")

@@ -9,6 +9,8 @@ Usage:
 
 Reads: screen specs (design/screens/**/SCR-*.md), HTML (design/html/SCR-*.html, data-screen / data-ac
 attributes), and "no screen" / "no UI" story notes in design/flows.md and design/design-brief.md.
+A project that goes from the screen specs straight to code says so in one of those two files, with the reason:
+`No HTML designs: <why>`. Then a criterion on a screen spec is enough, and the design lead accepts that at G2.
 Scope: Must stories by default (--all-priorities for all), limited to --unit units if given.
 Writes a matrix ending with "Result: PASS" or "Result: FAIL". Exit 1 on FAIL.
 """
@@ -49,11 +51,13 @@ def main():
             sys.exit("--unit needs --units <units-of-work.md>")
         scope &= unit_stories(a.units, set(a.unit))
 
-    no_ui = {}
+    no_ui, specs_only = {}, ""
     for f in ("flows.md", "design-brief.md"):
         p = os.path.join(a.design, f)
         if os.path.exists(p):
             for ln in open(p, encoding="utf-8"):
+                said = re.match(r"(?i)[\s>*_-]*no html designs?[\s*_]*[:,][\s*_]*(\S.+)", ln)
+                specs_only = specs_only or (said.group(1).strip() if said else "")
                 if re.search(r"no (screen|ui)\b", ln, re.I):
                     for sid in re.findall(r"US-\d+", ln):
                         no_ui[sid] = ln.strip()[:80]
@@ -90,6 +94,8 @@ def main():
             built = sorted(html_acs.get(ac, []))
             if not scrs:
                 res = "FAIL: no screen spec"
+            elif not built and specs_only:
+                res = "PASS"
             elif not built:
                 missing_html = [s for s in scrs if s not in html_files]
                 res = "FAIL: screen not built" if missing_html else "FAIL: no data-ac element"
@@ -106,6 +112,10 @@ def main():
         if not any(scr in v for v in spec_acs.values()):
             warns.append(f"{scr}: screen spec serves no acceptance criterion")
 
+    if specs_only:
+        warns.append(f"no HTML designs ({specs_only[:120]}): nobody has seen these screens before they are built, so the design lead accepts that by name")
+    elif not html_files and spec_files:
+        warns.append("no HTML design exists for any screen. Build them (aidlc-html-design), or write `No HTML designs: <why>` in design/design-brief.md")
     result = "FAIL" if fails else "PASS"
     out = [f"# Design traceability", f"Generated: {datetime.date.today()} by design_trace.py",
            f"Scope: {'all priorities' if a.all_priorities else 'Must stories'}" + (f", units {', '.join(a.unit)}" if a.unit else ""),
@@ -117,7 +127,7 @@ def main():
         out += ["", "## Warnings"] + [f"- {x}" for x in warns]
     total = len([r for r in rows if r[4] != "N/A"])
     ok = len([r for r in rows if r[4] == "PASS"])
-    out += ["", f"Coverage: {ok}/{total} criteria traced to a designed element", f"Result: {result}"]
+    out += ["", f"Coverage: {ok}/{total} criteria traced to a {'screen spec' if specs_only else 'designed element'}", f"Result: {result}"]
     text = "\n".join(out) + "\n"
     if a.out:
         open(a.out, "w", encoding="utf-8").write(text)

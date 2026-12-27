@@ -246,6 +246,12 @@ def units(feature):
     return out
 
 
+def runbooks(feature):
+    """The runbook files: operations/runbooks/*.md, and operations/runbook*.md of a feature that needs only one or two."""
+    at = os.path.join(feature, "operations")
+    return sorted(glob.glob(os.path.join(at, "runbooks", "*.md")) + glob.glob(os.path.join(at, "runbook*.md")))
+
+
 def screens(feature):
     """{SCR-001: {file, acs: [AC ids the spec cites], html: bool}}"""
     out = {}
@@ -369,6 +375,18 @@ def defects(feature):
     return out
 
 
+SAME_STATUS = {"doing": "in-progress", "wip": "in-progress", "started": "in-progress", "ongoing": "in-progress", "active": "in-progress",
+               "finished": "done", "complete": "done", "completed": "done", "built": "done", "open": "todo", "ready": "todo", "planned": "todo",
+               "waiting": "blocked"}
+
+
+def task_status(said):
+    """todo, in-progress, done or blocked for the word in a task's Status cell; a word nobody knows is returned as written.
+    Every reader asks here: one that took `doing` for `todo` offered a running task as the next one to start."""
+    word = re.sub(r"[\s_]+", "-", (said or "").strip().strip("*`").lower()) or "todo"
+    return SAME_STATUS.get(word, word)
+
+
 def tasks(feature):
     """[{id, title, unit, stories, nfrs, depends, est, status, refs}]"""
     out = []
@@ -380,7 +398,7 @@ def tasks(feature):
         out.append({"id": r.get("id", ""), "title": r.get("title") or r.get("task", ""), "unit": r.get("unit", ""),
                     "stories": ids("us", r.get("stories", "")), "nfrs": ids("nfr", r.get("nfrs", "")),
                     "depends": ids("task", r.get("depends", "")), "est": r.get("est", ""),
-                    "status": r.get("status", "todo").lower().replace(" ", "-") or "todo",
+                    "status": task_status(r.get("status")),
                     "refs": r.get("refs", "")})
     return out
 

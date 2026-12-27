@@ -6,8 +6,10 @@ Usage:
   tier_check.py --root NNN --ticket T-003 [--base main] --review [construction/reviews/T-003.md]
 
 Each changed code file gets the highest tier whose glob matches in docs/aidlc/risk-tiers.md (Tier 2 when
-none does); the change takes the highest. The standard is in references/reviewer-checklist.md.
+none does); the change takes the highest. With --root and --ticket it is that ticket's own change: its commits, when the
+branch holds several tickets or the ticket is already merged. The standard is in references/reviewer-checklist.md.
 
+FAIL: --ticket, and nothing that belongs to it was found.
 --review FAIL: no record; its `Tier:` lower than the change's; an item of the checklist up to that tier
       missing or not ticked; no `Reviewed by: <name> on <YYYY-MM-DD>` line, or an AI name (R4); the
       reviewer wrote a commit of the change by hand (`Model: none`, or code with no model named; an agent's commit is
@@ -54,18 +56,26 @@ def main():
     base = a.base or cfg.get("project", {}).get("default_branch", "main")
     if not D.is_git(repo):
         sys.exit(f"{repo} is not a git repository")
+    F = S.resolve_feature(a.root, aidlc_config.specs_root(cfg)) if a.root else None
+    if a.root and not F:
+        sys.exit(f"no feature folder matches '{a.root}'")
+    own = D.ticket_change(repo, base, F, a.ticket, cfg) if F and a.ticket else None
+    if own and not own["how"]:
+        print("FAIL:", D.nothing_to_review(F, a.ticket, base))
+        print("Result: FAIL")
+        sys.exit(1)
     rows = D.tier_rows(repo)
-    ch = [p for p in D.changed(repo, base) if D.is_code(p)]
+    found = own["files"] if own else D.changed(repo, base)
+    if not found:
+        print(f"Nothing changed against {base}, so there is no tier to give. For work that is already merged, pass --root and --ticket")
+    ch = [p for p in found if D.is_code(p)]
     tiers = {p: D.tier_of(p, rows) for p in ch}
     tier = max(tiers.values()) if tiers else 1
     t3 = sorted(p for p, t in tiers.items() if t >= 3)
     fails, warns = [], []
-    print(f"Change vs {base}: {len(ch)} file(s), Tier {tier}: {STANDARD[tier]}")
+    print(f"Change {'of ' + a.ticket + ', ' + own['how'] if own else 'vs ' + base}: {len(ch)} file(s), Tier {tier}: {STANDARD[tier]}")
     for p in sorted(ch, key=lambda x: (-tiers[x], x)):
         print(f"  Tier {tiers[p]}  {p}  ({D.tier_reason(p, rows)})")
-    F = S.resolve_feature(a.root, aidlc_config.specs_root(cfg)) if a.root else None
-    if a.root and not F:
-        sys.exit(f"no feature folder matches '{a.root}'")
     if F and a.ticket:
         t = D.ticket(F, a.ticket)
         if t and t["tier"] and t["tier"] < tier:
@@ -98,7 +108,7 @@ def main():
                     fails.append(f"reviewed by '{who}': an AI never approves a change (R4, R6)")
                 # The author of a commit is who wrote the code: the git identity, unless the commit names the model that
                 # wrote it. A commit that names none counts as written by hand when it changes code.
-                human = [c for c in D.commits(repo, base) if re.search(r"(?im)^Model:\s*none\b", c["body"]) or
+                human = [c for c in (own["commits"] if own else D.commits(repo, base)) if re.search(r"(?im)^Model:\s*none\b", c["body"]) or
                          (not D.by_agent(c) and any(D.is_code(p) for p in D.git(repo, "show", "--name-only", "--format=", c["sha"]).splitlines() if p))]
                 authors = {c["author"].lower() for c in human} | {c["email"].lower() for c in human}
                 if who.lower() in authors or any(who.lower() == x.split("@")[0] for x in authors):

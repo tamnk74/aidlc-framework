@@ -5,7 +5,8 @@ Not a command. Imported by release_manifest.py, assurance_run.py, assurance_chec
 rollback_rehearse.py, smoke.py and delivery_metrics.py. Standard library only.
 
 The framework's reading of a release: the release candidate (RC) is a git ref, normally the feature branch with
-every ticket merged into it; the base is the last `v*` tag, else the default branch. The release is the
+every ticket merged into it; the base is the last `v*` tag before it, else the default branch, else (the work is
+already merged and nothing was ever tagged) the commit that brought the framework in. The release is the
 merge or deploy the owner asks for (G5), then optionally a `v*` tag. Evidence for
 one release lives in `<feature>/operations/release/`, keyed by the RC's commit so a stale result shows.
 """
@@ -21,13 +22,26 @@ def release_dir(feature, *parts):
     return os.path.join(feature, "operations", "release", *parts)
 
 
-def last_tag(repo):
-    tags = [t for t in D.git(repo, "tag", "--list", "v*", "--sort=-v:refname").split() if t]
-    return tags[0] if tags else None
+def last_tag(repo, rc=None):
+    """The newest v* tag; with `rc`, the newest one that is not the release candidate itself."""
+    tip = sha(repo, rc) if rc else ""
+    return next((t for t in D.git(repo, "tag", "--list", "v*", "--sort=-v:refname").split() if not tip or sha(repo, t) != tip), None)
 
 
-def default_base(repo, cfg):
-    return last_tag(repo) or (cfg or {}).get("project", {}).get("default_branch", "main")
+def default_base(repo, cfg, rc="HEAD"):
+    """What the release is compared with. Once the work is merged, the default branch differs from the release in nothing,
+    and every check of an empty release passes: then it is everything since the framework came in."""
+    main = (cfg or {}).get("project", {}).get("default_branch", "main")
+    ref = D.base_ref(repo, main)
+    ahead = D.git(repo, "rev-list", "--count", f"{ref}..{rc}").strip() if ref else "0"
+    return last_tag(repo, rc) or (ref if ahead not in ("", "0") else D.adopted(repo, cfg) or ref or main)
+
+
+def empty_release(repo, base, rc):
+    """Why there is nothing to release between base and rc, or ""."""
+    if sha(repo, base) and sha(repo, rc) and D.git(repo, "rev-list", "--count", f"{base}..{rc}").strip() == "0":
+        return f"no commits in {base}..{rc}: there is nothing in this release to check. Pass --base with the version it is compared with"
+    return ""
 
 
 def sha(repo, ref):

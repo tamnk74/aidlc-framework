@@ -7,6 +7,9 @@ Usage:
   aidlc_gate.py merge [--base origin/main] [--strict]   # what the features this branch touches still lack: in strict mode a
                                       # missing gate exits 1; --strict also fails on missing evidence, in either mode
   aidlc_gate.py all --root NNN        # every gate still open up to G4, in one page: only what needs attention
+The feature may also stand beside the gate, in either order: aidlc_gate.py G4 001.
+G3 without a ticket in --scope checks every finished task that no approved G3 row names, one row per check. A ticket that shares its
+branch with others, or is merged already, is judged by its own commits.
 
 G1 Requirements Signoff, G2 Spec Freeze, G3 Code Review, G4 Release Readiness, G5 Deployment Approval
 (framework section 3). The pack lists each check as PASS, WARN or FAIL, then the open questions, the
@@ -21,7 +24,7 @@ until a named person approves.
 It never writes to gates.md. A PASS here is evidence; the approval is a named person saying so (R4).
 Exit 1 when a check fails, so CI or a hook can stop on it.
 """
-import argparse, datetime, glob, json, os, re, subprocess, sys
+import argparse, concurrent.futures, datetime, glob, json, os, re, subprocess, sys
 
 import aidlc_config, aidlc_develop, aidlc_launch, aidlc_specs as S, aidlc_trace
 
@@ -58,6 +61,14 @@ class Pack:
         first_fail = [l for l in lines if l.startswith("FAIL:")]
         if "## Blockers" in lines:                  # diff_guard.py lists them under a heading, which itself says nothing
             detail = lines[lines.index("## Blockers") + 1].lstrip("- ")[:200] if p.returncode else "no blockers"
+        elif "## Failures" in lines and p.returncode:
+            after = lines[lines.index("## Failures") + 1:]
+            end = next((i for i, l in enumerate(after) if l.startswith("#") or l.startswith("Coverage:")), len(after))
+            listed = [l for l in after[:end] if l.startswith("- ")]
+            detail = (listed[0].lstrip("- ") + (f" (+{len(listed) - 1} more)" if len(listed) > 1 else ""))[:200] if listed else detail
+        nothing = next((l for l in lines if l.startswith("Nothing to scan")), "")
+        if nothing and p.returncode == 0:
+            return self.add(name, "WARN", f"`{script}`: {nothing}"[:200])
         if p.returncode != 0 and first_fail:
             detail = (first_fail[0] + (f" (+{len(first_fail) - 1} more)" if len(first_fail) > 1 else ""))[:200]
         if p.returncode == 0 and not key:
@@ -174,9 +185,7 @@ def g2(p, F, a):
         p.ok(f"gRPC contracts name their stories ({len(protos)} .proto)", not untraced,
              f"no story for: {', '.join(untraced[:10])}" if untraced else "", warn=True)
     if os.path.isdir(J("design")) and os.listdir(J("design")):
-        t = S.read(J("design", "traceability.md"))
-        p.ok("Design traceability", "Result: PASS" in t, "design/traceability.md " + ("Result: PASS" if "Result: PASS" in t
-             else "missing or FAIL; run design_trace.py"))
+        p.run("Design traceability", "aidlc-design-traceability", "design_trace.py", ["--root", F])   # the file may be older than the design
         if os.path.isfile(J("design", "visual-direction.md")):
             p.run("Visual direction chosen by a person, contrast checked", "aidlc-visual-direction", "direction_check.py", ["--root", F])
         if os.path.isfile(J("design", "critique.md")):
@@ -216,54 +225,109 @@ def fast_page(p, F, a):
     p.run("One page: complete, small, Tier 1-2", "aidlc-fast-lane", "change_check.py", ["--root", F])
 
 
-def g3(p, F, a):
-    args = ["--base", a.base] if a.base else []
-    root = ["--root", F]
-    tid = aidlc_develop.task_from_scope(F, a.scope)
-    fast = aidlc_develop.is_fast(F)
+def ticket_checks(F, tid, a, base, fast):
+    """The Phase 3 checks of one ticket: (rows, the ticket's own change)."""
+    p, root, tk, args = Pack(), ["--root", os.path.basename(os.path.normpath(F))], ["--ticket", tid], ["--base", base]
+    own = aidlc_develop.ticket_change(a._repo, base, F, tid, aidlc_config.load()) if aidlc_develop.is_git(a._repo) else None
     if fast:
         p.run("Page approved before the code, unchanged since; diff inside it", "aidlc-fast-lane", "change_check.py", root + ["--require-approved"] + args)
-    if tid:
-        tk = ["--ticket", tid]
-        if fast:
-            pass                                      # the page is the ticket and the plan
-        elif os.path.isfile(aidlc_develop.ticket_path(F, tid)):
-            p.run(f"Ticket contract ({tid})", "aidlc-ticket-contract", "ticket_check.py", root + tk)
-        else:
-            p.add(f"Ticket contract ({tid})", "WARN", f"no construction/tickets/{tid}.md (aidlc-ticket-contract); light lanes may skip it")
-        if not fast:
-            p.run("Plan approved by a person before the code", "aidlc-task-plan", "plan_check.py", root + tk + ["--require-approved"] + args)
-        p.run("Tests first, at each criterion's level", "aidlc-tdd-acceptance", "test_first.py", ["check"] + root + tk)
+    if own is not None:
+        p.ok("There is a change to review", bool(own["how"]), own["how"] or aidlc_develop.nothing_to_review(F, tid, base))
+    if fast:
+        pass                                          # the page is the ticket and the plan
+    elif os.path.isfile(aidlc_develop.ticket_path(F, tid)):
+        p.run("Ticket contract", "aidlc-ticket-contract", "ticket_check.py", root + tk)
+    else:
+        p.add("Ticket contract", "WARN", f"no construction/tickets/{tid}.md (aidlc-ticket-contract); light lanes may skip it")
+    if not fast:
+        p.run("Plan approved by a person before the code", "aidlc-task-plan", "plan_check.py", root + tk + ["--require-approved"] + args)
+    p.run("Tests first, at each criterion's level", "aidlc-tdd-acceptance", "test_first.py", ["check"] + root + tk)
+    if own is None or own["how"]:                     # with nothing to review these say so once more each
         p.run("Small batch: size cap, task and model trailers", "aidlc-agent-run", "batch_check.py", root + tk + args)
-        rec = os.path.join(F, "construction", "reviews", f"{tid}.md")
-        if os.path.isfile(rec):
+        if os.path.isfile(os.path.join(F, "construction", "reviews", f"{tid}.md")):
             p.run("Review at the risk tier", "aidlc-tier-review", "tier_check.py", root + tk + args + ["--review"])
         else:
-            p.run("Risk tier of the change", "aidlc-tier-review", "tier_check.py", args)
+            p.run("Risk tier of the change", "aidlc-tier-review", "tier_check.py", root + tk + args)
             p.add("Review record at the tier", "MANUAL", f"construction/reviews/{tid}.md: a person who did not write it ticks the checklist (R6)")
         p.run("Mutation gate on critical modules", "aidlc-mutation-gate", "mutation_check.py", root + tk + args + ["--verify"])
+    return p.rows, own
+
+
+def unreviewed(F, rows):
+    """The finished tasks that no approved G3 row names."""
+    named = " ".join(r.get("scope", "") for r in approved(rows, "G3"))
+    return [t["id"] for t in S.tasks(F) if t["status"] == "done" and not re.search(rf"\b{t['id']}\b", named)]
+
+
+def merge_rows(found):
+    """One row per check for several tickets: the worst result, and which tickets have it."""
+    order, out = ("FAIL", "WARN", "MANUAL", "PASS", "N/A"), {}
+    for tid, rows in found:
+        for r in rows:
+            out.setdefault(r["check"], []).append((tid, r))
+    merged = []
+    for check, got in out.items():
+        worst = min((r["result"] for _, r in got), key=order.index)
+        who = [t for t, r in got if r["result"] == worst]
+        first = next(r["detail"] for _, r in got if r["result"] == worst)
+        detail = f"all {len(got)} tickets" if worst == "PASS" else f"{len(who)} of {len(found)} ({', '.join(who[:8])}{', ...' if len(who) > 8 else ''}), e.g. {who[0]}: {first}"
+        merged.append({"check": check, "result": worst, "detail": detail[:320]})
+    return merged
+
+
+def g3(p, F, a):
+    cfg = aidlc_config.load()
+    base = a.base or cfg.get("project", {}).get("default_branch", "main")
+    tid = aidlc_develop.task_from_scope(F, a.scope)
+    fast = aidlc_develop.is_fast(F)
+    git_here = aidlc_develop.is_git(a._repo)
+    ref = aidlc_develop.base_ref(a._repo, base) if git_here else base
+    if git_here and not ref:
+        p.add("The change can be compared with its base", "FAIL", f"no commit named {base} or origin/{base} here, so nothing about the change was "
+              "checked: fetch it, or pass --base <ref>")
+        return
+    base = ref                                        # a fresh clone may know only origin/main
+    todo, own = [], []
+    if tid:
+        rows, change = ticket_checks(F, tid, a, base, fast)
+        p.rows += [{**r, "check": f"{r['check']} ({tid})" if r["check"] == "Ticket contract" else r["check"]} for r in rows]
+        own = [change] if change else []
     else:
-        p.add("Ticket, plan, tests first, batch, tier, mutation", "WARN",
-              "name the ticket in --scope (e.g. 'T-003, PR #42') to run the Phase 3 checks")
-    p.run("Diff guard (secrets, debug code, conflict markers)", "aidlc-code-review", "diff_guard.py", args)
-    ui_base = a.base or aidlc_config.load().get("project", {}).get("default_branch", "main")
-    if any(f.lower().endswith(aidlc_develop.UI_FILES) for f in aidlc_develop.changed(a._repo, ui_base)):
-        p.run("UI code: names, labels, focus, motion", "aidlc-ui-quality", "ui_check.py", ["--base", ui_base], warn=True)
+        # No ticket named: every finished task that nobody has reviewed yet, on one page.
+        todo = unreviewed(F, S.gates(F, cfg["specs"]["gate_log"]))
+        if todo:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+                found = list(pool.map(lambda t: ticket_checks(F, t, a, base, fast), todo))
+            p.add("Finished tasks without a review", "WARN", f"{', '.join(todo)}: a G3 row names each task it approves in its scope")
+            p.rows += merge_rows([(t, rows) for t, (rows, _) in zip(todo, found)])
+            own = [c for _, c in found if c]
+        else:
+            p.add("Ticket, plan, tests first, batch, tier, mutation", "WARN", "no finished task is waiting for a review: name the ticket in --scope "
+                  "(e.g. 'T-003, PR #42') to run the Phase 3 checks on one")
+    merged = list(dict.fromkeys(c["sha"] for o in own if o["merged"] for c in o["commits"]))
+    p.run("Diff guard (secrets, debug code, conflict markers)", "aidlc-code-review", "diff_guard.py",
+          ["--repo", a._repo, "--base", base] + (["--commits", *merged] if merged else []))
+    files = {f for o in own for f in o["files"]} | (set(aidlc_develop.changed(a._repo, base)) if git_here else set())
+    ui = sorted(f for f in files if f.lower().endswith(aidlc_develop.UI_FILES) and os.path.isfile(os.path.join(a._repo, f)))
+    if ui:
+        p.run("UI code: names, labels, focus, motion", "aidlc-ui-quality", "ui_check.py",
+              [os.path.join(a._repo, f) for f in ui] if merged else ["--base", base], warn=True)
+    tests = a.tests or [os.path.join(a._repo, d) for d in aidlc_develop.test_folders(a._repo)]
     if fast:
         pass                                          # test_first.py has matched each criterion to its tests
-    elif a.tests:
+    elif tests:
         # All folders together: a criterion is often proven in another component than the one that changed most
         p.run("Criteria have tests in code", "aidlc-tdd-acceptance", "ac_test_coverage.py",
-              ["--stories", os.path.join(F, "inception", "user-stories.md"), "--tests", *a.tests], warn=True)
+              ["--stories", os.path.join(F, "inception", "user-stories.md"), "--tests", *tests], warn=True)
     else:
-        p.add("Criteria have tests in code", "WARN", "pass --tests with every folder that holds this change's tests")
+        p.add("Criteria have tests in code", "WARN", "no test file is tracked in this repository; pass --tests with every folder that holds this change's tests")
     doing = [t["id"] for t in S.tasks(F) if t["status"] == "in-progress"]
-    p.ok("The change names its task", bool(doing) or bool(a.scope) or fast, f"in progress: {', '.join(doing)}" if doing else
-         "no task is in progress; say which task or defect this change serves (R12)", warn=True)
+    p.ok("The change names its task", bool(tid or doing or a.scope or todo), f"in progress: {', '.join(doing)}" if doing else
+         f"scope: {a.scope}" if a.scope else tid or ("finished, not reviewed: " + ", ".join(todo) if todo else
+         "no task is in progress; say which task or defect this change serves (R12)"), warn=True)
     p.add("Reviewer sub-agent report", "MANUAL", "aidlc-code-review dispatches aidlc-reviewer-agent; attach its findings")
     p.add("Project checks (build, tests, lint, CI)", "MANUAL", "paste the results; this script does not run them")
-    base = a.base or aidlc_config.load().get("project", {}).get("default_branch", "main")
-    if aidlc_develop.review_source(a._repo, base, aidlc_config.load()) == "pull_request":
+    if aidlc_develop.review_source(a._repo, base, cfg) == "pull_request":
         pr = re.search(r"(?i)\bPR\s*#?(\d+)|#(\d+)", a.scope or "")
         p.run("Approved on the pull request by someone who did not write it", "aidlc-tier-review", "pr_review_check.py",
               ["--base", base] + (["--pr", pr.group(1) or pr.group(2)] if pr else []))
@@ -345,7 +409,7 @@ def g5(p, F, a):
           ["--root", F] + (["--allow-open-tasks"] if a.allow_open_tasks else []))
     plan = S.read(J("operations", "deployment-plan.md"))
     p.ok("Deployment plan has a rollback", bool(re.search(r"(?i)rollback|roll back|roll-forward", plan)), "operations/deployment-plan.md")
-    rb = glob.glob(J("operations", "runbooks", "*.md"))
+    rb = S.runbooks(F)
     p.ok("Runbooks written", bool(rb), f"{len(rb)} runbook(s)", warn=True)
     p.ok("Observability plan written", os.path.isfile(J("operations", "observability.md")), "operations/observability.md", warn=True)
     high = [t.get("id", "") for t in S.threats(F) if t.get("status", "").lower() == "open" and t.get("risk", "").lower() == "high"]
@@ -582,9 +646,25 @@ def uncommitted_code(top):
     return any(aidlc_develop.is_code(l[3:]) and not NOT_CODE.search(l[3:]) for l in p.stdout.splitlines())
 
 
+def read_words(ap, a):
+    """The gate, and the feature when it was not given with --root, from the words in either order: `G4 001`, `001 G4`."""
+    a.gate = ""
+    for w in a.words:
+        if w.lower() in ("pack", "gate", "check"):
+            continue
+        if not a.gate and (w.upper() in NAMES or w.lower() in ("all", "merge")):
+            a.gate = w.upper() if w.upper() in NAMES else w.lower()
+        elif not a.root:
+            a.root = w
+        else:
+            ap.error(f"'{w}' is not a gate (G1 to G5, all, merge), and the feature is already {a.root}")
+    if not a.gate:
+        ap.error(f"which gate? For example: aidlc_gate.py G4 --root {a.root or '001'}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("gate", choices=[*NAMES, "all", "merge"])
+    ap.add_argument("words", nargs="+", metavar="gate", help="G1 to G5, all or merge; the feature's number may stand beside it")
     ap.add_argument("--root", help="feature folder, number (003) or name")
     ap.add_argument("--scope", default="", help="what is being approved, e.g. 'UOW-1' or 'T-012, PR #42'")
     ap.add_argument("--base", help="G3 and merge: git ref the change is compared with; G4/G5: the release base (default: last v* tag, else the default branch)")
@@ -594,6 +674,7 @@ def main():
     ap.add_argument("--format", default="md", choices=["md", "json"])
     a = ap.parse_args()
     cfg = aidlc_config.load()
+    read_words(ap, a)
     if a.gate == "merge":
         sys.exit(before_merge(cfg, a.base or f"origin/{cfg['project'].get('default_branch') or 'main'}", a.strict))
     if not a.root:

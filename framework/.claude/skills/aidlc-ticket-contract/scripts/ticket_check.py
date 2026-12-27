@@ -100,8 +100,8 @@ def check_one(F, tid, repo, entry, fails, warns, cfg=None):
         exists = os.path.exists(os.path.join(repo, f))
         if action == "change" and not exists:
             fails.append(f"{tid}: {f} is marked change, but it does not exist")
-        elif action == "create" and exists and (built := D.built_since_g2(repo, F, t["unit"], f)) is None:
-            warns.append(f"{tid}: {f} is marked create and it exists; git cannot tell since when (a shallow clone, or the file is ignored)")
+        elif action == "create" and exists and isinstance(built := D.built_since_g2(repo, F, t["unit"], f, t["path"]), str):
+            warns.append(f"{tid}: {f} is marked create and it exists; {built}")
         elif action == "create" and exists and not built:
             fails.append(f"{tid}: {f} is marked create, but it already exists")
         if spec and f not in spec:

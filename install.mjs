@@ -3128,7 +3128,12 @@ function cmd_install(a, work) {
     $.print(`  note: ${$.str(n)}`);
   }
   run_checks(target, a.runtime);
-  $.print("\nNext: open the project in Claude Code and run `/aidlc-adopt`: it retargets the framework's examples,\nrisk tiers and commands to this project, with you approving each file. Then `/aidlc-new <your first intent>`.");
+  $.print(((`
+Next: start Claude Code in ${target} and run \`/aidlc-adopt\`: it retargets the framework's examples,
+risk tiers and commands to this project, with you approving each file. Then \`/aidlc-new <your first intent>\`.
+
+The commands, CLAUDE.md and the guard load only in a session started in that folder. An agent that works on it from
+another folder has none of them` + ($.T(a.commit_hook) ? "" : "; `upgrade --commit-hook` adds a check that runs for every commit of this clone")) + ".\nKeep formatters, linters and test runners out of .claude/ and aidlc/: a tool that rewrites those files turns the next\nupgrade into a merge."));
 }
 
 function run_checks(target, runtime) {
@@ -3313,7 +3318,7 @@ function cmd_status(a, _work) {
   }
   $.print((`installed ${$.str($.at(m, "version"))} (${$.str($.at(m, "profile"))} profile, ${$.str($.at(START, runtime))} scripts) on ${$.str($.slice($.at(m, "installed"), null, 10))} from ${$.str($.get(m, "from", "a clone"))}; package is ${$.str(version())}` + (!$.eq($.at(m, "version"), version()) ? "  -> run `upgrade`" : "  (current)")));
   $.print(`${$.str($.len($.at(m, "files")))} framework files: ${$.str($.len(modified))} edited by you, ${$.str($.len(missing))} missing, ${$.str($.len(pending))} .new file(s) to merge`);
-  $.print(("guard: " + ($.T(guard_on(target)) && os.path.isfile(os.path.join(target, script(".claude/hooks/aidlc_guard", runtime))) ? "active" : "NOT active (`upgrade --restore` turns it on)")));
+  $.print(("guard: " + ($.T(guard_on(target)) && os.path.isfile(os.path.join(target, script(".claude/hooks/aidlc_guard", runtime))) ? "active, in Claude Code sessions started in this folder" : "NOT active (`upgrade --restore` turns it on)")));
   $.print(("commit check: " + ($.T(commit_check_on(target, runtime)) ? "on in this clone" : "off (`upgrade --commit-hook` turns it on)")));
   for (const [label, rows] of $.iter($.tuple([$.tuple(["edited", modified]), $.tuple(["missing", missing]), $.tuple(["to merge", pending])]))) {
     for (const r of $.iter($.slice(rows, null, 20))) {

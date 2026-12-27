@@ -3,7 +3,7 @@
 import $ from "./aidlc_rt.mjs";
 import * as S from "./aidlc_specs.mjs";
 import * as aidlc_config from "./aidlc_config.mjs";
-const { datetime, fnmatch, io, json, os, re, subprocess, tarfile, tempfile, tomllib } = $.std;
+const { datetime, fnmatch, io, json, os, re, subprocess, sys, tarfile, tempfile, tomllib } = $.std;
 /*Shared readers for the Phase 3 (Develop) checkers: risk tiers, the change since a base, tickets and plans.
 
 Not a command. Imported by ticket_check.mjs, plan_check.mjs, test_first.mjs, batch_check.mjs, tier_check.mjs
@@ -132,30 +132,43 @@ export function is_git(repo) {
   return $.bool($.strip(git(repo, "rev-parse", "--git-dir")));
 }
 
-/** {path: (added, removed)} for commits since the merge base with `base`, plus uncommitted and untracked files. */
-export function changed(repo, base) {
-  let p, f;
-  const out = $.dict();
-  function add(numstat) {
-    let parts, a, d, p, old;
-    for (const line of $.iter($.splitlines(numstat))) {
-      parts = $.split(line, "\t");
-      if ($.len(parts) === 3) {
-        [a, d, p] = $.unpack(parts, 3);
-        p = $.replace(re.sub(String.raw`\{[^{}]*=> ([^{}]*)\}`, String.raw`\1`, p), "//", "/");
-        if ($.in_(" => ", p)) {
-          p = $.at($.split(p, " => "), 1);
-        }
-        old = $.get(out, p, $.tuple([0, 0]));
-        $.put(out, p, $.tuple([$.plus($.at(old, 0), ($.isdigit(a) ? $.int(a) : 0)), $.plus($.at(old, 1), ($.isdigit(d) ? $.int(d) : 0))]));
+/** `base` when it names a commit here, else `origin/<base>` (a CI checkout and a fresh clone often have only that), else "". */
+export function base_ref(repo, base) {
+  return $.first($.tuple([base, `origin/${$.str(base)}`]), (r) => ($.T(base) && $.T(sha_of(repo, r))), (r) => r, "");
+}
+
+/** The ref to compare with, or stop. An unknown base makes every diff empty, and a check of an empty diff passes. */
+export function need_base(repo, base) {
+  const ref = base_ref(repo, base);
+  if ($.T(base) && !$.T(ref) && $.T(sha_of(repo, "HEAD"))) {
+    sys.exit(`cannot compare with '${$.str(base)}': no commit named ${$.str(base)} or origin/${$.str(base)} here. Fetch it, or pass --base <ref>`);
+  }
+  return ref;
+}
+
+/** Add the lines of a `git ... --numstat` output to out: {path: (added, removed)}. A renamed file counts under its new name. */
+export function numstat(text, out) {
+  let parts, a, d, p, old;
+  for (const line of $.iter($.splitlines(text))) {
+    parts = $.split(line, "\t");
+    if ($.len(parts) === 3) {
+      [a, d, p] = $.unpack(parts, 3);
+      p = $.replace(re.sub(String.raw`\{[^{}]*=> ([^{}]*)\}`, String.raw`\1`, p), "//", "/");
+      if ($.in_(" => ", p)) {
+        p = $.at($.split(p, " => "), 1);
       }
+      old = $.get(out, p, $.tuple([0, 0]));
+      $.put(out, p, $.tuple([$.plus($.at(old, 0), ($.isdigit(a) ? $.int(a) : 0)), $.plus($.at(old, 1), ($.isdigit(d) ? $.int(d) : 0))]));
     }
   }
-  if ($.T(base)) {
-    add(git(repo, "diff", "--numstat", `${$.str(base)}...HEAD`));
-  }
-  add(git(repo, "diff", "--numstat", "HEAD"));
-  for (p of $.iter($.splitlines(git(repo, "ls-files", "--others", "--exclude-standard")))) {
+  return out;
+}
+
+/** {path: (added, removed)} of the work that is not committed yet, untracked files too, added to `out`. */
+export function uncommitted(repo, out = null) {
+  let f;
+  out = numstat(git(repo, "diff", "--numstat", "HEAD"), (out == null ? $.dict() : out));
+  for (const p of $.iter($.splitlines(git(repo, "ls-files", "--others", "--exclude-standard")))) {
     if ($.T(p) && !$.in_(p, out)) {
       try {
         const $$1 = $.open(os.path.join(repo, p), { encoding: "utf-8", errors: "replace" });
@@ -177,12 +190,24 @@ export function changed(repo, base) {
   return out;
 }
 
+/** {path: (added, removed)} for commits since the merge base with `base`, plus uncommitted and untracked files. */
+export function changed(repo, base) {
+  const ref = need_base(repo, base);
+  return uncommitted(repo, ($.T(ref) ? numstat(git(repo, "diff", "--numstat", `${$.str(ref)}...HEAD`), $.dict()) : $.dict()));
+}
+
 export function is_code(path) {
   return !($.arr(NOT_CODE).some((g) => $.T(fnmatch.fnmatch(path, g))));
 }
 
 export function is_test(path) {
   return $.bool($.search(IS_TEST, path));
+}
+
+/** The top folders that hold tracked test files, the framework's own left out. */
+export function test_folders(repo) {
+  const tops = $.set($.splitlines(git(repo, "ls-files")).filter((p) => $.in_("/", p) && $.T(is_test(p)) && $.endswith(p, S.TEST_EXTS)).map((p) => $.at($.split(p, "/"), 0)));
+  return $.sorted($.arr(tops).filter((t) => !$.in_(t, $.tuple(["aidlc", ".claude", "docs"])) && os.path.isdir(os.path.join(repo, t))));
 }
 
 /** (critical, left out) among the changed paths: files at [develop] critical_tier or above. The critical ones are
@@ -226,13 +251,10 @@ export function by_agent(commit) {
   return $.bool(re.search(String.raw`(?im)^Co-Authored-By:\s*Claude\b|^Model:\s*(?!none\b)\S`, $.at(commit, "body")));
 }
 
-/** [{sha, author, email, date, subject, body}] since the merge base with `base`, oldest first. */
-export function commits(repo, base) {
+/** [{sha, author, email, date, subject, body}] of `git log <what>`, oldest first. */
+export function read_log(repo, ...what) {
   let f;
-  if (!$.T(base)) {
-    return [];
-  }
-  const raw = git(repo, "log", "--reverse", "--format=%H%x1f%an%x1f%ae%x1f%aI%x1f%s%x1f%b%x1e", `${$.str(base)}..HEAD`);
+  const raw = git(repo, "log", "--reverse", "--format=%H%x1f%an%x1f%ae%x1f%aI%x1f%s%x1f%b%x1e", ...$.arr(what));
   const out = [];
   for (const rec of $.iter($.split(raw, "\u001e"))) {
     f = $.split($.strip(rec, "\n"), "\u001f");
@@ -241,6 +263,12 @@ export function commits(repo, base) {
     }
   }
   return out;
+}
+
+/** The commits since the merge base with `base`, oldest first. */
+export function commits(repo, base) {
+  const ref = need_base(repo, base);
+  return ($.T(ref) ? read_log(repo, `${$.str(ref)}..HEAD`) : []);
 }
 
 export function branch(repo) {
@@ -556,22 +584,31 @@ export function lane_summary(cfg) {
 }
 
 // --- what the history says was built ---------------------------------------------------------------
-/** Is this file, marked `create`, the approved spec being built? True, False (it was there, or is not this feature's),
- * or None when git cannot tell. True: this feature's own commit added it since the unit's G2, or nobody committed it yet. */
-export function built_since_g2(repo, F, unit, path) {
+/** Is this file, marked `create` in `doc`, the spec being built? True, False (it was there, or is not this feature's), or
+ * the reason why it cannot be said. True: this feature's own commit added it since the unit's G2, or after the commit that
+ * brought `doc`, or nobody committed it yet. A feature built before its G2 created its own files all the same; that the
+ * spec came late is what "Decided before the build (R1)" reports. */
+export function built_since_g2(repo, F, unit, path, doc = null) {
   const g2 = $.arr(S.gate_rows(F)).filter((r) => $.at(r, "gate") === "G2" && $.startswith($.at(r, "decision"), "approved") && $.in_(unit, $.or(S.ids("uow", $.get(r, "scope", "")), () => [unit])));
-  if (!(g2.length > 0) || !$.T(is_git(repo))) {
+  if (!$.T(is_git(repo))) {
     return false;
   }
-  const added = $.strip(git(repo, "log", "-1", "--no-renames", "--diff-filter=A", "--format=%as%x1f%B", "--", path));
+  const added = $.strip(git(repo, "log", "-1", "--no-renames", "--diff-filter=A", "--format=%H%x1f%as%x1f%B", "--", path));
   if ($.strip(git(repo, "rev-parse", "--is-shallow-repository")) === "true" || (!added && $.strip(git(repo, "check-ignore", path)))) {
-    return null;
+    return "git cannot tell since when (a shallow clone, or the file is ignored)";
   }
   if (!added) {
+    return $.bool(g2);
+  }
+  const [sha, date, message] = $.unpack($.split(added, "\u001f", 2), 3);
+  if (!$.T(re.search(`(?im)^Tasks?:.*\\b${$.str($.slice(os.path.basename(os.path.normpath(F)), null, 3))}/T-\\d+`, message))) {
+    return false;
+  }
+  const wrote = ($.T(doc) ? $.strip(git(repo, "log", "-1", "--no-renames", "--diff-filter=A", "--format=%H", "--", os.path.relpath(os.path.realpath(doc), os.path.realpath(repo)))) : "");
+  if ((g2.length > 0 && $.ge(date, $.get($.at(g2, 0), "date", ""))) || (wrote && wrote !== sha && $.strip(git(repo, "merge-base", wrote, sha)) === wrote)) {
     return true;
   }
-  const [date, message] = $.unpack($.split(added, "\u001f", 1), 2);
-  return ($.ge(date, $.get($.at(g2, 0), "date", "")) && $.bool(re.search(`(?im)^Tasks?:.*\\b${$.str($.slice(os.path.basename(os.path.normpath(F)), null, 3))}/T-\\d+`, message)));
+  return `this feature's own commit ${$.str($.slice(sha, null, 9))} added it, before this document was written or approved`;
 }
 
 /** {"012": [{sha, date}]}, oldest first: commits with product code that name a task of the feature, or that change the
@@ -618,6 +655,59 @@ export function built_early(feature, cfg) {
     return `no G2 approval, and its code is in ${$.str($.len(done))} commit(s)`;
   }
   return ($.lt($.at($.at(done, 0), "date"), $.get($.at(g2, 0), "date", "")) ? `G2 on ${$.str($.at($.at(g2, 0), "date"))}, first code on ${$.str($.at($.at(done, 0), "date"))}` : "");
+}
+
+// --- the change that belongs to one ticket ----------------------------------------------------------
+export const ANY_REF = re.compile(String.raw`(?<![\w/-])(?:(\d{3})/)?(T-\d+|DEF-\d+)\b`);
+/** [(feature number or "", T-nnn or DEF-nnnn)] in the `Task:` and `Fixes:` trailers of a commit. */
+export function named(commit) {
+  const message = $.plus($.plus($.at(commit, "subject"), "\n"), $.at(commit, "body"));
+  return re.findall(String.raw`(?im)^(?:Tasks?|Fixes):\s*(.+)$`, message).flatMap((line) => $.list($.findall(ANY_REF, line)));
+}
+
+/** What has to be reviewed for one ticket: {"files": {path: (added, removed)}, "commits": [...], "others": {ref: count}, "merged": bool,
+ * "how": text}.
+ *
+ * A branch that holds one ticket is that ticket's change, uncommitted work included. A feature branch often holds one
+ * commit per task, and then only the commits that name this ticket count. Once they are merged the branch differs from
+ * its base in nothing, so they are looked up in the history. "how" is "" when nothing was found: that is no pass. */
+export function ticket_change(repo, base, feature, tid, cfg) {
+  let c, n, t, key, files, old;
+  const [num, ref] = [$.slice(os.path.basename(os.path.normpath(feature)), null, 3), need_base(repo, base)];
+  const mine = (c) => $.arr(named(c)).some(([n, t]) => $.eq(t, tid) && $.in_(n, $.tuple(["", num])));
+  const here = ($.T(ref) ? read_log(repo, `${$.str(ref)}..HEAD`) : []);
+  const others = $.dict();
+  for (c of $.iter(here)) {
+    for ([n, t] of $.iter((!$.T(mine(c)) ? $.fromkeys(named(c)) : $.tuple([])))) {
+      key = ($.T(n) ? `${$.str(n)}/${$.str(t)}` : t);
+      $.put(others, key, $.plus($.get(others, key, 0), 1));
+    }
+  }
+  const since = adopted(repo, cfg);
+  const history = $.arr(read_log(repo, "--no-merges", "--fixed-strings", `--grep=${$.str(num)}/${$.str(tid)}`, "HEAD", ...$.arr(($.T(since) ? ["--not", since] : [])))).filter((c) => $.T(mine(c)));
+  const own = $.arr(here).filter((c) => $.T(mine(c)));
+  const seen = $.set(history.map((c) => $.at(c, "sha")));
+  const ours = $.plus(history, own.filter((c) => !$.in_($.at(c, "sha"), seen)));
+  const left = (ours.length > 0 && $.T(finished(feature, tid)) ? $.dict() : uncommitted(repo));
+  if ($.T(here) && !$.T(others) && (own.length > 0 || !(ours.length > 0))) {
+    files = changed(repo, base);
+    return $.dict({ files: files, commits: here, others: $.dict(), merged: false, how: ($.T(files) ? `the branch against ${$.str(ref)}` : "") });
+  }
+  files = $.dict();
+  for (c of $.iter(ours)) {
+    numstat(git(repo, "show", "--numstat", "--format=", $.at(c, "sha")), files);
+  }
+  const uncommitted_too = ($.T(left) && ours.length > 0 ? " and the uncommitted work" : "");
+  for (const [p, [a, d]] of $.iter($.items(left))) {
+    old = $.get(files, p, $.tuple([0, 0]));
+    $.put(files, p, $.tuple([$.plus($.at(old, 0), a), $.plus($.at(old, 1), d)]));
+  }
+  const how = (!$.T(files) ? "" : (!(ours.length > 0) ? "the uncommitted work" : `${$.str($.len(ours))} commit(s) that name ${$.str(num)}/${$.str(tid)}${(own.length > 0 ? "" : ($.T(ref) ? `, already on ${$.str(ref)}` : ""))}${uncommitted_too}`));
+  return $.dict({ files: files, commits: ours, others: others, merged: $.bool($.and(ours, () => !(own.length > 0))), how: how });
+}
+
+export function nothing_to_review(feature, tid, base) {
+  return `nothing to check for ${$.str($.slice(os.path.basename(os.path.normpath(feature)), null, 3))}/${$.str(tid)}: no commit since ${$.str(base)} names it, nor does an earlier one, and no work is uncommitted. An empty change proves nothing: commit the work with \`Task: NNN/T-nnn\`, or pass the --base it started from`;
 }
 
 // --- tickets and plans ---------------------------------------------------------------------------

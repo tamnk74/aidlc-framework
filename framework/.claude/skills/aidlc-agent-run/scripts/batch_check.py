@@ -4,14 +4,15 @@
 Usage: batch_check.py [--root NNN --ticket T-003] [--base main] [--cap 400] [--total-cap 800] [--repo .]
 
 Counts added + removed lines since the merge base with --base (default: [project] default_branch), plus
-uncommitted and untracked files. Records and generated files do not count (aidlc/, lockfiles, snapshots).
+uncommitted and untracked files. With --ticket on a branch that holds several tickets, or once the ticket is merged, it counts the
+commits that name the ticket and no others. Records and generated files do not count (aidlc/, lockfiles, snapshots).
 Caps come from [develop] max_code_lines / max_diff_lines in aidlc/config.toml; a fast-lane page has its own, fast_max_code_lines.
 
 FAIL: on the default branch; non-test code over the cap; everything over the total cap; a commit
       without a `Task: NNN/T-nnn` trailer (or `Fixes: DEF-nnnn` in the bug-fix lane);
       a commit whose code is filed under a task that does not exist or was already done at the base;
-      with --ticket, a commit that names another task.
-WARN: the branch is behind the base (branched from an older commit, or not rebased); a commit that states no model (`Co-Authored-By: Claude <model>` or `Model:` trailer: say "none"
+      with --ticket, nothing found that belongs to it.
+WARN: with --ticket, commits on the branch that belong to other tickets (each needs its own review); the branch is behind the base (branched from an older commit, or not rebased); a commit that states no model (`Co-Authored-By: Claude <model>` or `Model:` trailer: say "none"
       when a person wrote it); uncommitted changes; the plan says unattended but this is not a worktree.
 Exit 1 on any FAIL. Evidence for Gate G3.
 """
@@ -44,13 +45,15 @@ def main():
         sys.exit(f"{repo} is not a git repository")
     fails, warns = [], []
     br = D.branch(repo)
-    if br == base or br == cfg.get("project", {}).get("default_branch", "main"):
+    own = D.ticket_change(repo, base, lane, a.ticket, cfg) if lane and a.ticket else None
+    merged = bool(own) and own["merged"]
+    if (br == base or br == cfg.get("project", {}).get("default_branch", "main")) and not merged:
         fails.append(f"on {br}: work on a branch of its own (feat/NNN-slug, fix/slug) or a worktree")
     behind = D.git(repo, "rev-list", "--count", f"HEAD..{base}").strip()
-    if behind.isdigit() and int(behind) > 0:
+    if behind.isdigit() and int(behind) > 0 and not merged:
         warns.append(f"{br} is {behind} commit(s) behind {base}: it was branched from, or has not been rebased onto,"
                      f" the current {base}; rebase before review and re-run the checks")
-    ch = D.changed(repo, base)
+    ch = own["files"] if own else D.changed(repo, base)
     code = {p: v for p, v in ch.items() if D.is_code(p)}
     src = {p: v for p, v in code.items() if not D.is_test(p)}
     n_src, n_all = sum(x + y for x, y in src.values()), sum(x + y for x, y in code.values())
@@ -60,37 +63,32 @@ def main():
                      + ", ".join(f"{p} ({x + y})" for p, (x, y) in big) + (". It belongs in the feature lane." if fast else ". Slice the ticket thinner."))
     if n_all > total_cap:
         fails.append(f"{n_all} changed lines in all, over the total cap of {total_cap}")
-    cs = D.commits(repo, base)
-    num = os.path.basename(S.resolve_feature(a.root, aidlc_config.specs_root(cfg)) or "")[:3] if a.root else ""
-    for r in D.lanes(repo, base, cfg):
+    cs = own["commits"] if merged else D.commits(repo, base)
+    if own and not own["how"]:
+        fails.append(D.nothing_to_review(lane, a.ticket, base))
+    for r in [] if merged else D.lanes(repo, base, cfg):
         if re.search("already done|is not a task|there is no feature", r["why"]):
             fails.append(f"commit {r['sha']} '{r['subject'][:50]}' is filed under the wrong task: {r['why']} (R12)")
-    ours = re.compile(rf"(?im)^Tasks?:.*(?<![\w-]){re.escape(a.ticket)}\b") if a.ticket else None
-    foreign = [c for c in cs if ours and not ours.search(c["subject"] + "\n" + c["body"])]
-    if foreign and len(foreign) < len(cs) and cs[0] in foreign:
-        warns.append(f"{len(foreign)} of {len(cs)} commits do not name {a.ticket}. When this branch is built on another that is not merged yet, "
-                     "compare with that one: --base <its branch>")
+    if own and own["others"] and own["how"]:
+        n = sum(own["others"].values())
+        warns.append(f"{n} commit(s) of this branch belong to other work ({', '.join(list(own['others'])[:6])}{', ...' if len(own['others']) > 6 else ''}) and were "
+                     f"not counted: each needs a review of its own. When this branch is built on another that is not merged yet, pass --base <its branch>")
     for c in cs:
         msg = c["subject"] + "\n" + c["body"]
         if not TASK.search(msg):
             fails.append(f"commit {c['sha']} '{c['subject'][:50]}' has no `Task: NNN/T-nnn` trailer (R12)")
-        elif a.ticket:
-            named = re.findall(r"(?im)^Tasks?:\s*(.+)$", msg)
-            if named and not any(re.search(rf"(?<![\w-]){re.escape(a.ticket)}\b", n) for n in named):
-                fails.append(f"commit {c['sha']} names {named[0].strip()}, not {(num + '/') if num else ''}{a.ticket}")
-        if not MODEL.search(msg):
+        if not MODEL.search(msg) and (not own or not D.named(c) or c["sha"] in {x["sha"] for x in own["commits"]}):
             warns.append(f"commit {c['sha']} states no model (`Co-Authored-By: Claude <model>` or `Model: none`)")
     dirty = D.git(repo, "status", "--porcelain").strip()
-    if dirty:
+    if dirty and not merged:
         warns.append(f"{len(dirty.splitlines())} uncommitted or untracked path(s) counted in the size")
     if a.root and a.ticket:
-        F = S.resolve_feature(a.root, aidlc_config.specs_root(cfg))
-        plan = S.read(D.plan_path(F, a.ticket)) if F else ""
-        if re.search(r"(?i)Agent:.*unattended", plan) and not D.in_worktree(repo):
+        plan = S.read(D.plan_path(lane, a.ticket)) if lane else ""
+        if re.search(r"(?i)Agent:.*unattended", plan) and not D.in_worktree(repo) and not merged:
             warns.append("the plan says unattended, but this checkout is not a git worktree")
     where = "worktree" if D.in_worktree(repo) else "checkout"
     print(f"{br} ({where}) vs {base}: {len(code)} file(s), {n_src} lines of code (cap {cap}), {n_all} in all (cap {total_cap}), "
-          f"{len(cs)} commit(s)")
+          f"{len(cs)} commit(s)" + (f"; counted for {a.ticket}: {own['how']}" if own and own["how"] else ""))
     for x in fails:
         print("FAIL:", x)
     for x in warns:

@@ -78,8 +78,8 @@ export function main() {
   } else {
     add("FAIL", "Deployment plan", "operations/deployment-plan.md not found");
   }
-  const rb = glob.glob(os.path.join(R, "operations", "runbooks", "*.md"));
-  add((rb.length > 0 ? "PASS" : "WARN"), "Runbooks", (rb.length > 0 ? `${$.str($.len(rb))} found` : "none; on-call has nothing to follow"));
+  const rb = S.runbooks(R);
+  add(($.T(rb) ? "PASS" : "WARN"), "Runbooks", ($.T(rb) ? `${$.str($.len(rb))} found` : "none; on-call has nothing to follow"));
   add((os.path.exists(os.path.join(R, "operations", "observability.md")) ? "PASS" : "WARN"), "Observability / SLO document", (os.path.exists(os.path.join(R, "operations", "observability.md")) ? "present" : "operations/observability.md not found"));
   const prop = [];
   for (const f of $.iter(glob.glob(os.path.join(adr_dir(R), "[0-9][0-9][0-9][0-9]-*.md")))) {

@@ -35,7 +35,7 @@ export function src_files(repo, roots, exts) {
 }
 
 export function main() {
-  let f, n, sc, data, k, v, rel, pct, base, ext, size, lines, p, res, surv, m, t, st, dt, it, path, text, L;
+  let f, n, sc, fr, data, k, v, rel, pct, base, ext, size, lines, p, res, _, surv, m, t, st, dt, it, path, text, L;
   const ap = argparse.ArgumentParser({ description: __doc__, formatter_class: argparse.RawDescriptionHelpFormatter });
   ap.add_argument("--days", { type: $.int, default: 90 });
   ap.add_argument("--top", { type: $.int, default: 25 });
@@ -129,7 +129,8 @@ export function main() {
     }
   }
   const root = aidlc_config.specs_root(cfg);
-  // mutation survivors
+  // mutation survivors: the newest record of each module, for a later ticket measured it again
+  const newest = $.dict();
   for (p of $.iter(glob.glob(os.path.join(root, "*", "construction", "evidence", "*-mutation.json")))) {
     try {
       res = json.load($.open(p, { encoding: "utf-8" }));
@@ -141,11 +142,16 @@ export function main() {
       }
     }
     for (const [f, fr] of $.iter($.items($.or($.get(res, "files"), () => $.dict())))) {
-      surv = $.or($.get(fr, "survived"), () => []);
-      if ($.T(surv)) {
-        lines = $.join(", ", $.arr($.slice(surv, null, 6)).map((s) => $.str($.get(s, "line", "?"))));
-        add("survivor", f, `${$.str($.len(surv))} surviving mutant(s) at lines ${$.str(lines)}, score ${$.str($.get(fr, "score"))}% (${os.path.relpath(p, repo)})`, $.over($.len(surv), 2));
+      if (!$.in_(f, newest) || $.gt($.str($.get(res, "at", "")), $.at($.at(newest, f), 0))) {
+        $.put(newest, f, $.tuple([$.str($.get(res, "at", "")), fr, p]));
       }
+    }
+  }
+  for ([f, [_, fr, p]] of $.iter($.items(newest))) {
+    surv = $.or($.get(fr, "survived"), () => []);
+    if ($.T(surv)) {
+      lines = $.join(", ", $.arr($.slice(surv, null, 6)).map((s) => $.str($.get(s, "line", "?"))));
+      add("survivor", f, `${$.str($.len(surv))} surviving mutant(s) at lines ${$.str(lines)}, score ${$.str($.get(fr, "score"))}% (${os.path.relpath(p, repo)})`, $.over($.len(surv), 2));
     }
   }
   // flags past remove-by
