@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **New: a blueprint for building the framework.** `BLUEPRINT.md` sets out what to build, which formats to fix first, the order to build in and
+  how to know each step is done, for someone who has not worked on it. It is not installed, so projects see no change.
 - **New: a Node.js version of the framework, for projects without Python.** `install.mjs` installs it, on Node.js 22.13 or newer and with no
   packages: the same skills, commands and gates, with every checker, the guard and the commit check as `.mjs` scripts, and the texts naming
   those. `install.py` goes on installing the Python scripts.
