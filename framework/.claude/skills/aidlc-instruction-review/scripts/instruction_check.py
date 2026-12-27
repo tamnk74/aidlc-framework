@@ -130,7 +130,7 @@ def classify(tok, env_prefix=None):
     if first in ("python3", "sh", "bash", "node") and len(words) > 1:
         first = words[1]
     if first.startswith("./") or ("/" in first and not first.startswith("@") and not first.startswith("http")
-                                  and not re.match(r"^\d", first)) or re.match(r"^[\w.-]+\.(md|ts|tsx|json|toml|yaml|yml|css|py|sh)$", first):
+                                  and not re.match(r"^\d", first)) or re.match(r"^[\w.-]+\.(md|ts|tsx|json|toml|yaml|yml|css|py|mjs|sh)$", first):
         if not first.startswith("feat/") and not first.startswith("fix/") and ":" not in first:
             out.append(("path", first))
     elif len(words) == 1:

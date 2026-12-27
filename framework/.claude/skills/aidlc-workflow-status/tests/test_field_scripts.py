@@ -68,7 +68,7 @@ class Tables(Develop):
 
 class Help(unittest.TestCase):
     def test_every_script_can_say_how_it_is_used(self):
-        scripts = [p for p in glob.glob(os.path.join(SKILLS, "*", "scripts", "*.py")) if "argparse" in open(p, encoding="utf-8").read()]
+        scripts = [p for p in glob.glob(os.path.join(SKILLS, "*", "scripts", "*.*")) if p.endswith((".py", ".mjs")) and not p.endswith("_rt.mjs") and "argparse" in open(p, encoding="utf-8").read()]
         self.assertGreater(len(scripts), 30)
         with concurrent.futures.ThreadPoolExecutor(6) as pool:
             done = list(pool.map(lambda p: (p, subprocess.run([sys.executable, p, "--help"], capture_output=True, text=True)), scripts))

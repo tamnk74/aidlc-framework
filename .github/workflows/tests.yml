@@ -26,3 +26,24 @@ jobs:
           git config --global user.name ci
           git config --global user.email ci@example.test
           python3 tests/test_install.py
+
+  node:                                  # the same tests, on the Node.js version of the scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        node: ["22.13", "24"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5      # the tests themselves are Python
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: python3 -m pip install pyyaml
+      - name: Every suite against the Node.js scripts
+        run: |
+          git config --global user.name ci
+          git config --global user.email ci@example.test
+          python3 tests/run_all.py --node

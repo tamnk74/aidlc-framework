@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Install the AI-DLC framework into a project, keep it up to date, and take it out again.
 
-  python3 install.py install  <project> [--profile NAME] [--name N] [--ci] [--no-scaffold] [--no-guard] [--commit-hook] [--force]
-  python3 install.py upgrade  <project> [--dry-run] [--profile P] [--restore] [--commit-hook]
+  python3 install.py install  <project> [--profile NAME] [--name N] [--ci] [--no-scaffold] [--no-guard] [--commit-hook] [--force] [--runtime R]
+  python3 install.py upgrade  <project> [--dry-run] [--profile P] [--restore] [--commit-hook] [--runtime R]
   python3 install.py status   <project>
   python3 install.py uninstall <project> [--keep-modified]
   python3 install.py list
+
+There are two versions of the framework's scripts with the same behaviour: Python and Node.js. install.py installs the Python ones and
+install.mjs the Node.js ones; --runtime python|node picks the other. `upgrade` keeps what a project has, and switches it with --runtime.
 
 It runs from a clone, or on its own: without the package beside it, it downloads the package from GitHub to a temporary
 folder, runs that version's installer with the same arguments, and deletes the folder. Then these apply:
@@ -16,7 +19,7 @@ A private repository needs the `gh` command line signed in, or GH_TOKEN / GITHUB
 
 What is installed:
   framework files   .claude/skills/{aidlc,design-hub}-*, .claude/agents/aidlc-*, .claude/commands/aidlc-*,
-                    .claude/hooks/aidlc_{guard,commit_msg}.py, docs/aidlc/{COMMANDS,README}.md. Recorded, with a checksum each, in aidlc/.framework-manifest.json.
+                    .claude/hooks/aidlc_{guard,commit_msg}, docs/aidlc/{COMMANDS,README}.md. Recorded, with a checksum each, in aidlc/.framework-manifest.json.
   project files     written once, from this project's own facts, and never touched again: aidlc/config.toml,
                     aidlc/specs/, docs/aidlc/{risk-tiers,policy,...}.md, the knowledge hub, the
                     learned-rules library, and a managed block in .claude/CLAUDE.md.
@@ -30,13 +33,20 @@ Needs Python 3.11+ and git on the PATH. Standard library only.
 """
 import argparse, datetime, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, urllib.error, urllib.request
 
-HERE = globals().get("__file__")             # not set when the script is piped into python3
+RUNTIME = "python"                           # what this installer runs on, and installs by default: "node" in install.mjs
+START = {"python": "python3", "node": "node"}      # how a project starts its scripts
+NEEDS = {"python": (3, 11), "node": (22, 13)}
+HERE = globals().get("__file__")             # not set when the script is piped into its interpreter
 PKG = os.path.dirname(os.path.abspath(HERE)) if HERE and os.path.isfile(HERE) else ""
 REPO = os.environ.get("AIDLC_REPO") or "tamnk74/aidlc-framework"
-PARTS = ("framework/", "templates/", "profiles/", "VERSION", "install.py")     # what the installer needs of the repository
+PARTS = ("framework/", "node/", "templates/", "profiles/", "VERSION", "install.")     # what the installer needs of the repository
 MANIFEST = "aidlc/.framework-manifest.json"
 BLOCK_RE = re.compile(r"<!-- aidlc-framework:begin.*?<!-- aidlc-framework:end -->", re.S)
 PROFILE_CONFIG = "config.append.toml"   # in a profile folder: appended to the config the installer scaffolds, not installed
+ALSO_OURS = {"install", "contract_check", "kb_<profile>", "kb_<name>"}     # script names the texts use, besides the files we ship
+# Words of the framework's texts that differ in the Node.js version, besides the commands and script names.
+NODE_WORDS = (("Python 3.11+", "Node.js 22.13+"), ("plain Python", "plain Node.js"), ("standard-library Python", "Node.js without packages"),
+              ("actions/setup-python@v5", "actions/setup-node@v4"), ("python-version: '3.12'", "node-version: '24'"))
 
 
 def profiles():
@@ -108,7 +118,7 @@ def fetch_and_run(argv, ref):
     try:
         unpack(download(ref), tmp)
         if not is_package(tmp) or not os.path.isfile(os.path.join(tmp, "install.py")):
-            sys.exit(f"{REPO} at '{ref}' does not hold the framework (no VERSION and framework/.claude)")
+            sys.exit(f"{REPO} at '{ref}' does not hold the framework (no VERSION, framework/.claude and install.py)")
         return subprocess.call([sys.executable, os.path.join(tmp, "install.py"), *argv], env={**os.environ, "AIDLC_FROM": f"{REPO}@{ref}", "PYTHONDONTWRITEBYTECODE": "1"})
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -165,12 +175,57 @@ def walk(root, skip=()):
             if f != ".DS_Store" and not f.endswith(".pyc") and f not in skip} if os.path.isdir(root) else {}
 
 
-def payload(profile):
-    """{relative path: source file}: the core framework, then the profile's files on top."""
+def payload(profile, runtime):
+    """{relative path: source file}: the core framework, then the profile's files on top. The tests are Python, so only that version has them."""
     files = walk(os.path.join(PKG, "framework"))
     if profile != "generic":
         files.update(walk(os.path.join(PKG, "profiles", profile), skip=(PROFILE_CONFIG,)))
-    return files
+    if runtime == "python":
+        return {rel: src for rel, src in files.items() if not rel.endswith(".mjs")}
+    return {**{rel: src for rel, src in files.items() if not rel.endswith(".py") and "/tests/" not in rel}, **walk(os.path.join(PKG, "node"))}
+
+
+def node_scripts():
+    """The names of our scripts, without `.py` or `.mjs`."""
+    return {os.path.basename(rel)[:-4] for rel in walk(os.path.join(PKG, "node"))} | ALSO_OURS
+
+
+def for_node(text, names):
+    """A text of the framework as the Node.js version says it: `python3 x/a.py` is `node x/a.mjs`. The framework's own tests are
+    Python and stay in its repository, so lines that only tell how to run them go."""
+    text = re.sub(r"(?m)^(?:\| `[^`|]*\btest_\w+\.py\b.*\||Tests: `python3 [^`]*`\.)\n", "", text)
+    text = re.sub(r"(?ms)^## Terminal: the framework's own tests\n.*?(?=^## |\Z)", "", text)
+    one = "|".join(sorted(names, key=lambda n: (-len(n), n)))
+    text = re.sub(rf"\bpython3?( +(?:-u +)?[\"']?(?:(?:<[^>\n]*>|[^\s\"'`|;])*[^\w\s\"'`|;-])?(?:{one}))\.py\b", r"node\1.mjs", text)
+    text = re.sub(rf"(?<![\w-])({one})\.py\b", r"\1.mjs", text)
+    text = re.sub(r"\bpython3 (?=\$[A-Z])", "node ", text)
+    for a, b in NODE_WORDS:
+        text = text.replace(a, b)
+    return text
+
+
+def written_for(files, runtime, work):
+    """The same files as they are written into a project: for Node.js, the texts are changed first, in the folder `work`."""
+    if runtime == "python":
+        return files
+    out, names = {}, node_scripts()
+    for rel, src in files.items():
+        out[rel] = src
+        if rel.endswith(".mjs"):
+            continue
+        try:
+            with open(src, encoding="utf-8", newline="") as f:
+                old = f.read()
+        except ValueError:                       # not a text
+            continue
+        new = for_node(old, names)
+        if new != old:
+            out[rel] = os.path.join(work, *rel.split("/"))
+            os.makedirs(os.path.dirname(out[rel]), exist_ok=True)
+            shutil.copy2(src, out[rel])
+            with open(out[rel], "w", encoding="utf-8", newline="") as f:
+                f.write(new)
+    return out
 
 
 def profile_config(profile):
@@ -189,8 +244,9 @@ def render(text, values):
     return text
 
 
-def template(name):
-    return read(os.path.join(PKG, "templates", name))
+def template(name, runtime):
+    text = read(os.path.join(PKG, "templates", name))
+    return for_node(text, node_scripts()) if runtime == "node" else text
 
 
 def load_manifest(target):
@@ -293,26 +349,26 @@ def scaffold(target, a, notes):
               "stack": stack, "commands": "\n".join(cmd_lines), "person": person, "date": today,
               "rows": "\n".join(f"| `{g}` | {t} | {w} |" for g, t, w in tiers)}
     files = {
-        "aidlc/config.toml": template("config.toml") + profile_config(a.profile),
-        "docs/aidlc/risk-tiers.md": template("risk-tiers.md"),
-        "docs/aidlc/policy.md": template("policy.md"),
-        "docs/aidlc/improvement-backlog.md": template("improvement-backlog.md"),
-        "docs/aidlc/instruction-reviews.md": template("instruction-reviews.md"),
-        "docs/aidlc/architecture-review-log.md": template("architecture-review-log.md"),
-        ".claude/skills/aidlc-code-review/references/learned-rules.md": template("learned-rules.md"),
+        "aidlc/config.toml": template("config.toml", a.runtime) + profile_config(a.profile),
+        "docs/aidlc/risk-tiers.md": template("risk-tiers.md", a.runtime),
+        "docs/aidlc/policy.md": template("policy.md", a.runtime),
+        "docs/aidlc/improvement-backlog.md": template("improvement-backlog.md", a.runtime),
+        "docs/aidlc/instruction-reviews.md": template("instruction-reviews.md", a.runtime),
+        "docs/aidlc/architecture-review-log.md": template("architecture-review-log.md", a.runtime),
+        ".claude/skills/aidlc-code-review/references/learned-rules.md": template("learned-rules.md", a.runtime),
         "aidlc/specs/README.md": "# Specs\n\nOne numbered folder per feature, plus `system/` for ADRs, the product glossary and architecture "
                                  "pointers. Rules: `.claude/skills/aidlc-workflow-status/references/framework.md`.\n\n## Features\n\n"
                                  "| # | Feature | Lane | Where it is | Last gate | Branch |\n|---|---|---|---|---|---|\n",
         "aidlc/specs/system/glossary.md": "# Product glossary\n\n| Term | Meaning | Feature |\n|---|---|---|\n",
         "aidlc/specs/system/architecture.md": "# System architecture\n\nWhere the living architecture is, and what each feature changed.\n",
         "aidlc/specs/system/adr/.gitkeep": "",
-        "aidlc/knowledge/README.md": template("knowledge/README.md"),
+        "aidlc/knowledge/README.md": template("knowledge/README.md", a.runtime),
     }
     for role in sorted(os.listdir(os.path.join(PKG, "templates", "knowledge", "roles"))):
-        files[f"aidlc/knowledge/roles/{role}"] = template(f"knowledge/roles/{role}")
+        files[f"aidlc/knowledge/roles/{role}"] = template(f"knowledge/roles/{role}", a.runtime)
     if a.ci:
-        files[".github/workflows/aidlc.yml"] = template("ci/aidlc.yml")
-        files[".github/pull_request_template.md"] = template("ci/pull_request_template.md")
+        files[".github/workflows/aidlc.yml"] = template("ci/aidlc.yml", a.runtime)
+        files[".github/pull_request_template.md"] = template("ci/pull_request_template.md", a.runtime)
     made = []
     for rel, text in files.items():
         path = os.path.join(target, rel)
@@ -323,7 +379,7 @@ def scaffold(target, a, notes):
         made.append(rel)
     # the instruction file: a managed block, or a new file
     claude = os.path.join(target, ".claude", "CLAUDE.md")
-    block = template("CLAUDE.block.md").rstrip("\n")
+    block = template("CLAUDE.block.md", a.runtime).rstrip("\n")
     if os.path.exists(claude):
         text = read(claude)
         text = BLOCK_RE.sub(lambda _m: block, text) if BLOCK_RE.search(text) else text.rstrip("\n") + "\n\n" + block + "\n"
@@ -331,7 +387,7 @@ def scaffold(target, a, notes):
         made.append(".claude/CLAUDE.md (block added)")
     else:
         cmd_list = "\n".join(f"- `{v}` ({k})" for k, v in cmds.items()) or "- (add your build, test and lint commands)"
-        write(claude, render(template("CLAUDE.new.md"), {**values, "block": block, "commands_list": cmd_list}))
+        write(claude, render(template("CLAUDE.new.md", a.runtime), {**values, "block": block, "commands_list": cmd_list}))
         made.append(".claude/CLAUDE.md")
     gi = os.path.join(target, ".gitignore")
     want = ["aidlc/config.local.toml", "__pycache__/"]
@@ -344,11 +400,15 @@ def scaffold(target, a, notes):
 
 
 # ---- the guard hook: one entry of ours in the project's .claude/settings.json ----------------------------------------
-GUARD = ".claude/hooks/aidlc_guard.py"
-# A missing file must not block every tool call (python3 exits 2 on it, which means "deny" to Claude Code): the doctor reports it instead.
-GUARD_ENTRY = {"matcher": "^(Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit)$|^mcp__.*(merge|push)",
-               "hooks": [{"type": "command", "timeout": 30,
-                          "command": f'[ ! -f "$CLAUDE_PROJECT_DIR/{GUARD}" ] || python3 "$CLAUDE_PROJECT_DIR/{GUARD}"'}]}
+def script(name, runtime):
+    return name + (".mjs" if runtime == "node" else ".py")
+
+
+def guard_entry(runtime):
+    """A missing file must not block every tool call (python3 exits 2 on it, which means "deny" to Claude Code): the doctor reports it instead."""
+    guard = script("$CLAUDE_PROJECT_DIR/.claude/hooks/aidlc_guard", runtime)
+    return {"matcher": "^(Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit)$|^mcp__.*(merge|push)",
+            "hooks": [{"type": "command", "timeout": 30, "command": f'[ ! -f "{guard}" ] || {START[runtime]} "{guard}"'}]}
 
 
 def load_settings(target):
@@ -365,22 +425,35 @@ def load_settings(target):
 
 
 def is_guard(entry):
-    return isinstance(entry, dict) and any("aidlc_guard.py" in str(h.get("command", "")) for h in entry.get("hooks", []) if isinstance(h, dict))
+    return isinstance(entry, dict) and any(re.search(r"aidlc_guard\.(py|mjs)\b", str(h.get("command", "")))
+                                           for h in entry.get("hooks", []) if isinstance(h, dict))
 
 
 def guard_on(target):
     return any(is_guard(e) for e in (load_settings(target) or {}).get("hooks", {}).get("PreToolUse", []))
 
 
-def register_guard(target):
+def register_guard(target, runtime):
     """Add our entry once. Returns a note when it could not."""
     s = load_settings(target)
     if s is None:
         return ".claude/settings.json is not plain JSON with a `hooks` table, so the guard is NOT active: add its entry by hand (runbook, The guard)"
     if not guard_on(target):
-        s.setdefault("hooks", {}).setdefault("PreToolUse", []).append(GUARD_ENTRY)
+        s.setdefault("hooks", {}).setdefault("PreToolUse", []).append(guard_entry(runtime))
         write(os.path.join(target, ".claude", "settings.json"), json.dumps(s, indent=2, ensure_ascii=False) + "\n")
     return ""
+
+
+def switch_guard(target, runtime):
+    """Point our entry at the scripts of this runtime. What you changed in it, such as its timeout, stays."""
+    s, want = load_settings(target), guard_entry(runtime)["hooks"][0]["command"]
+    for entry in (s or {}).get("hooks", {}).get("PreToolUse", []):
+        if is_guard(entry):
+            for h in entry["hooks"]:
+                if isinstance(h, dict) and "aidlc_guard." in str(h.get("command", "")):
+                    h["command"] = want
+    if s:
+        write(os.path.join(target, ".claude", "settings.json"), json.dumps(s, indent=2, ensure_ascii=False) + "\n")
 
 
 def unregister_guard(target):
@@ -399,20 +472,19 @@ def unregister_guard(target):
 
 
 # ---- the commit check: .git/hooks/commit-msg, only when asked for (--commit-hook) ------------------------------------
-COMMIT_MARK = "aidlc_commit_msg.py"
-REFUSED = 3     # the script's own exit code for "refuse"; anything else, a missing or broken python3 included, lets the commit through
+REFUSED = 3     # the script's own exit code for "refuse"; anything else, a missing or broken python3 or node included, lets the commit through
 
 
-def commit_line(target):
+def commit_line(target, runtime):
     """The shell line that runs the check. The project may be a folder inside the repository."""
     here = git(target, "rev-parse", "--show-prefix").replace("'", "'\\''")
-    return (f"f=\"$(git rev-parse --show-toplevel)\"/'{here}.claude/hooks/{COMMIT_MARK}'; "
-            f'if [ -f "$f" ]; then python3 "$f" "$1" || [ $? -ne {REFUSED} ] || exit 1; fi')
+    return (f"f=\"$(git rev-parse --show-toplevel)\"/'{here}.claude/hooks/{script('aidlc_commit_msg', runtime)}'; "
+            f'if [ -f "$f" ]; then {START[runtime]} "$f" "$1" || [ $? -ne {REFUSED} ] || exit 1; fi')
 
 
-def commit_script(target):
-    return ("#!/bin/sh\n# AI-DLC: is this commit in a lane? (written by install.py --commit-hook; delete this file to turn it off)\n"
-            + commit_line(target) + "\n")
+def commit_script(target, runtime):
+    return (f"#!/bin/sh\n# AI-DLC: is this commit in a lane? (written by {script('install', runtime)} --commit-hook; delete this file to turn it off)\n"
+            + commit_line(target, runtime) + "\n")
 
 
 def hook_text(path):
@@ -435,30 +507,48 @@ def commit_hook(target):
     return p, not git(target, "config", "core.hooksPath")
 
 
-def commit_check_on(target):
-    return commit_line(target) in hook_text(commit_hook(target)[0])
+def commit_check_on(target, runtime):
+    return commit_line(target, runtime) in hook_text(commit_hook(target)[0])
 
 
-def add_commit_hook(target):
+def switch_commit_hook(target, was, runtime):
+    """The commit check of the other runtime, when it is on, becomes this one's. Returns what to tell the owner, or ""."""
+    path, ours = commit_hook(target)
+    if not path or not commit_check_on(target, was):
+        return ""
+    if ours and hook_text(path) == commit_script(target, was):
+        write(path, commit_script(target, runtime))
+        return ""
+    return f"your own commit hook still runs the old script. In {path}, put this line in place of ours: {commit_line(target, runtime)}"
+
+
+def names_old_scripts(target, was):
+    """The project's own files that still run the scripts of the other version. Records, such as specs, are left as they are."""
+    found = git(target, "grep", "-lE", r"\.claude/(skills|hooks)/[^ ]*\%s" % script("", was), "--", ".", ":!.claude", ":!docs", ":!aidlc/specs",
+                ":!aidlc/audit", ":!aidlc/knowledge")
+    return found.splitlines()
+
+
+def add_commit_hook(target, runtime):
     """Write the hook when git's own hooks folder has none. Returns what to tell the owner; it never stops the installer."""
     path, ours = commit_hook(target)
     if not path:
         return "the commit check needs a git repository: run `git init`, then `upgrade --commit-hook`"
-    if commit_check_on(target):
+    if commit_check_on(target, runtime):
         return "the commit check is already on"
     if ours and not os.path.lexists(path):
         try:
-            write(path, commit_script(target))
+            write(path, commit_script(target, runtime))
             os.chmod(path, 0o755)
             return f"commit check on in {os.path.relpath(path, target)} (this clone only: hooks are not committed)"
         except OSError as e:
             return f"the commit check is NOT on: {e}"
     name = ".husky/commit-msg" if os.path.basename(os.path.dirname(path)) == ".husky" else f"it: {path}"
-    return f"the commit check is NOT on: you have your own hooks. To turn it on, add this line to {name}: {commit_line(target)}"
+    return f"the commit check is NOT on: you have your own hooks. To turn it on, add this line to {name}: {commit_line(target, runtime)}"
 
 
 # ---- commands --------------------------------------------------------------------------------------------------
-def cmd_install(a):
+def cmd_install(a, work):
     target = os.path.abspath(a.project)
     if not os.path.isdir(target):
         sys.exit(f"{target} is not a directory")
@@ -467,8 +557,9 @@ def cmd_install(a):
     notes = []
     if not os.path.isdir(os.path.join(target, ".git")) and not git(target, "rev-parse", "--git-dir"):
         notes.append("not a git repository: some checkers (tiers, batches, releases, metrics) need git history; run `git init`")
-    files = payload(a.profile)
-    manifest = {"version": version(), "from": os.environ.get("AIDLC_FROM") or "a clone", "profile": a.profile, "installed": datetime.datetime.now().isoformat(timespec="seconds"), "files": {}}
+    a.runtime = a.runtime or RUNTIME
+    files = written_for(payload(a.profile, a.runtime), a.runtime, work)
+    manifest = {"version": version(), "runtime": a.runtime, "from": os.environ.get("AIDLC_FROM") or "a clone", "profile": a.profile, "installed": datetime.datetime.now().isoformat(timespec="seconds"), "files": {}}
     written = same = 0
     conflicts = []
     for rel, src in sorted(files.items()):
@@ -490,15 +581,15 @@ def cmd_install(a):
         made, _ = scaffold(target, a, notes)
     manifest["guard"] = not (a.no_guard or a.no_scaffold)
     if manifest["guard"]:
-        note = register_guard(target)
+        note = register_guard(target, a.runtime)
         notes += [note] if note else []
         made += [] if note else [".claude/settings.json (guard hook)"]
     else:
         notes.append("the guard is not active: pushes, merges and gate-log edits by an agent are not stopped (`upgrade --restore` turns it on)")
     save_manifest(target, manifest)
     if a.commit_hook:
-        notes.append(add_commit_hook(target))
-    print(f"AI-DLC framework {version()} ({a.profile} profile) installed in {target}")
+        notes.append(add_commit_hook(target, a.runtime))
+    print(f"AI-DLC framework {version()} ({a.profile} profile, {START[a.runtime]} scripts) installed in {target}")
     print(f"  {written} framework file(s) written, {same} already identical, {len(conflicts)} left alone because you have your own")
     if made:
         print("  project files created: " + ", ".join(made))
@@ -506,39 +597,47 @@ def cmd_install(a):
         print(f"  CONFLICT {c}: exists and differs; kept yours (use --force to replace it)")
     for n in notes:
         print(f"  note: {n}")
-    run_checks(target)
+    run_checks(target, a.runtime)
     print("\nNext: open the project in Claude Code and run `/aidlc-adopt`: it retargets the framework's examples,\n"
           "risk tiers and commands to this project, with you approving each file. Then `/aidlc-new <your first intent>`.")
 
 
-def run_checks(target):
-    py = sys.executable
-    sk = os.path.join(target, ".claude", "skills")
+def run_checks(target, runtime):
+    exe = sys.executable if runtime == RUNTIME else shutil.which(START[runtime])
+    ws = os.path.join(target, ".claude", "skills", "aidlc-workflow-status", "scripts")
     print("\nChecks:")
-    for label, args in (("config", [py, f"{sk}/aidlc-workflow-status/scripts/aidlc_config.py", "validate"]),
-                        ("framework", [py, f"{sk}/aidlc-workflow-status/scripts/aidlc_doctor.py", "--scope", "framework"])):
+    if not exe:
+        print(f"  FAIL {START[runtime]} is not on the PATH: the scripts need it")
+        return
+    for label, args in (("config", [exe, script(f"{ws}/aidlc_config", runtime), "validate"]),
+                        ("framework", [exe, script(f"{ws}/aidlc_doctor", runtime), "--scope", "framework"])):
         p = subprocess.run(args, cwd=target, capture_output=True, text=True)
         last = [ln for ln in (p.stdout + p.stderr).strip().splitlines() if ln.strip()][-1:] or ["(no output)"]
         print(f"  {'ok  ' if p.returncode == 0 else 'FAIL'} {label}: {last[0]}")
 
 
-def cmd_upgrade(a):
+def cmd_upgrade(a, work):
     target = os.path.abspath(a.project)
     old = load_manifest(target)
     if not old:
         sys.exit(f"{target} has no {MANIFEST}: run `install` first")
     was = old.get("version")                     # `old` takes the new version below, before the summary is printed
     profile = a.profile or old["profile"]
-    files = payload(profile)
+    before = old.get("runtime", "python")        # versions before the Node.js scripts did not say
+    runtime = a.runtime or before
+    files = written_for(payload(profile, runtime), runtime, work)
     # Version 0.1.0 also recorded the bytecode of a clone whose scripts had been run. It is nobody's file: Python rewrites it.
     old["files"] = {rel: base for rel, base in old["files"].items() if not rel.endswith(".pyc")}
     new_files, updated, kept, removed, same = {}, [], [], [], 0
-    guard_note = ""
+    notes = []
     for rel, src in sorted(files.items()):
         dst = os.path.join(target, rel)
         upstream = sha(src)
         base = old["files"].get(rel)
         if not os.path.exists(dst):
+            if base is None and runtime != before:  # a script you deleted in the other version stays deleted
+                twin = os.path.splitext(rel)[0] + (".py" if runtime == "node" else ".mjs")
+                base = old["files"].get(twin) if not os.path.exists(os.path.join(target, twin)) else None
             if base and not a.restore:
                 kept.append((rel, "you deleted it; kept deleted (--restore brings it back)"))
                 new_files[rel] = base
@@ -582,19 +681,30 @@ def cmd_upgrade(a):
         # the managed block in the instruction file follows the framework
         claude = os.path.join(target, ".claude", "CLAUDE.md")
         text = read(claude)
-        block = template("CLAUDE.block.md").rstrip("\n")
+        block = template("CLAUDE.block.md", runtime).rstrip("\n")
         if BLOCK_RE.search(text):
             write(claude, BLOCK_RE.sub(lambda _m: block, text))
         # the guard: on when this version first brings it; after that, taking it out is your choice until --restore
         if "guard" not in old or a.restore:
-            guard_note, old["guard"] = register_guard(target), True
+            notes.append(register_guard(target, runtime))
+            old["guard"] = True
         elif old["guard"] and not guard_on(target):
-            guard_note = "you took the guard out of .claude/settings.json; kept out (--restore brings it back)"
-        old.update(version=version(), profile=profile, **{"from": os.environ.get("AIDLC_FROM") or "a clone"}, files=new_files, upgraded=datetime.datetime.now().isoformat(timespec="seconds"))
+            notes.append("you took the guard out of .claude/settings.json; kept out (--restore brings it back)")
+        if runtime != before:
+            if guard_on(target):
+                switch_guard(target, runtime)
+            notes.append(switch_commit_hook(target, before, runtime))
+            notes.append(f"the generated knowledge pages name the script that wrote them: run {script('kb_build', runtime)} build once")
+            old_calls = names_old_scripts(target, before)
+            if old_calls:
+                notes.append("these files of yours still run the old scripts: " + ", ".join(old_calls[:10]) + (" ..." if len(old_calls) > 10 else ""))
+        old.update(version=version(), profile=profile, runtime=runtime, **{"from": os.environ.get("AIDLC_FROM") or "a clone"}, files=new_files, upgraded=datetime.datetime.now().isoformat(timespec="seconds"))
         save_manifest(target, old)
     elif "guard" not in old or a.restore:
-        guard_note = "would add the guard hook to .claude/settings.json"
+        notes.append("would add the guard hook to .claude/settings.json")
     tag = "would be" if a.dry_run else "were"
+    if runtime != before:
+        print(f"The scripts {'would change' if a.dry_run else 'changed'} from {START[before]} to {START[runtime]}.")
     print(f"AI-DLC framework {was} -> {version()} ({profile}): {len(updated)} file(s) {tag} updated, "
           f"{same} unchanged, {len(removed)} removed, {len(kept)} kept")
     for rel, why in updated[:15]:
@@ -607,19 +717,21 @@ def cmd_upgrade(a):
     if waiting:
         print(f"  {waiting} edited file(s) have a newer version beside them. Until you merge each .new file, old and new scripts run together "
               "and their answers may not agree.")
-    if guard_note:
-        print(f"  note: {guard_note}")
     if a.commit_hook:
-        print("  note: " + ("would turn the commit check on" if a.dry_run else add_commit_hook(target)))
+        notes.append("would turn the commit check on" if a.dry_run else add_commit_hook(target, runtime))
+    for note in notes:
+        if note:
+            print(f"  note: {note}")
     if not a.dry_run:
-        run_checks(target)
+        run_checks(target, runtime)
 
 
-def cmd_status(a):
+def cmd_status(a, _work):
     target = os.path.abspath(a.project)
     m = load_manifest(target)
     if not m:
         sys.exit(f"{target}: the framework is not installed here (no {MANIFEST})")
+    runtime = m.get("runtime", "python")
     modified, missing, pending = [], [], []
     for rel, base in sorted(m["files"].items()):
         p = os.path.join(target, rel)
@@ -629,25 +741,25 @@ def cmd_status(a):
             modified.append(rel)
         if os.path.exists(p + ".new"):
             pending.append(rel + ".new")
-    print(f"installed {m['version']} ({m['profile']} profile) on {m['installed'][:10]} from {m.get('from', 'a clone')}; package is {version()}"
+    print(f"installed {m['version']} ({m['profile']} profile, {START[runtime]} scripts) on {m['installed'][:10]} from {m.get('from', 'a clone')}; package is {version()}"
           + ("  -> run `upgrade`" if m["version"] != version() else "  (current)"))
     print(f"{len(m['files'])} framework files: {len(modified)} edited by you, {len(missing)} missing, {len(pending)} .new file(s) to merge")
-    print("guard: " + ("active" if guard_on(target) and os.path.isfile(os.path.join(target, GUARD)) else
+    print("guard: " + ("active" if guard_on(target) and os.path.isfile(os.path.join(target, script(".claude/hooks/aidlc_guard", runtime))) else
                        "NOT active (`upgrade --restore` turns it on)"))
-    print("commit check: " + ("on in this clone" if commit_check_on(target) else "off (`upgrade --commit-hook` turns it on)"))
+    print("commit check: " + ("on in this clone" if commit_check_on(target, runtime) else "off (`upgrade --commit-hook` turns it on)"))
     for label, rows in (("edited", modified), ("missing", missing), ("to merge", pending)):
         for r in rows[:20]:
             print(f"  {label:9} {r}")
 
 
-def cmd_uninstall(a):
+def cmd_uninstall(a, _work):
     target = os.path.abspath(a.project)
     m = load_manifest(target)
     if not m:
         sys.exit(f"{target}: the framework is not installed here")
     unregister_guard(target)                     # first: a hook must never point at a file that is gone
     hook, ours = commit_hook(target)
-    if ours and hook_text(hook) == commit_script(target):
+    if ours and hook_text(hook) == commit_script(target, m.get("runtime", "python")):
         os.remove(hook)
     removed, kept = 0, []
     for rel, base in sorted(m["files"].items()):
@@ -683,15 +795,16 @@ def cmd_uninstall(a):
           "Delete them by hand if you want no trace.")
 
 
-def cmd_list(_a):
+def cmd_list(_a, _work):
     print(f"aidlc-framework {version()}")
     for p in profiles():
-        print(f"  {p:10} {len(payload(p))} files" + ("  (the core framework)" if p == "generic" else "  (core + profiles/" + p + ")"))
+        print(f"  {p:10} {len(payload(p, RUNTIME))} files" + ("  (the core framework)" if p == "generic" else "  (core + profiles/" + p + ")"))
 
 
 def main():
-    if sys.version_info < (3, 11):
-        sys.exit(f"AI-DLC needs Python 3.11 or newer; this is {sys.version.split()[0]} ({sys.executable}). Run it with a newer one, for example python3.12")
+    if sys.version_info < NEEDS[RUNTIME]:
+        sys.exit(f"AI-DLC needs {RUNTIME.capitalize()} {'.'.join(map(str, NEEDS[RUNTIME]))} or newer; this is {sys.version.split()[0]} ({sys.executable}). "
+                 "Run it with a newer one")
     argv, ref = take_ref(sys.argv[1:])
     asks_help = not argv or "-h" in argv or "--help" in argv
     if (ref or not is_package(PKG)) and not asks_help:
@@ -707,12 +820,14 @@ def main():
     i.add_argument("--no-guard", action="store_true", help="do not register the guard hook in .claude/settings.json")
     i.add_argument("--commit-hook", action="store_true", help="also add a git commit-msg hook that names commits with product code in no lane")
     i.add_argument("--force", action="store_true", help="overwrite files you already have")
+    i.add_argument("--runtime", choices=sorted(START), help=f"which version of the scripts to install (default: {RUNTIME})")
     u = sp.add_parser("upgrade")
     u.add_argument("project")
     u.add_argument("--profile", choices=profiles())
     u.add_argument("--dry-run", action="store_true")
     u.add_argument("--commit-hook", action="store_true", help="add the git commit-msg hook to this clone")
     u.add_argument("--restore", action="store_true", help="bring back framework files you deleted, and the guard hook")
+    u.add_argument("--runtime", choices=sorted(START), help="switch the project to this version of the scripts (default: the one it has)")
     s = sp.add_parser("status")
     s.add_argument("project")
     x = sp.add_parser("uninstall")
@@ -720,7 +835,8 @@ def main():
     x.add_argument("--keep-modified", action="store_true", help="keep framework files you edited")
     sp.add_parser("list")
     a = ap.parse_args(argv)
-    {"install": cmd_install, "upgrade": cmd_upgrade, "status": cmd_status, "uninstall": cmd_uninstall, "list": cmd_list}[a.cmd](a)
+    with tempfile.TemporaryDirectory(prefix="aidlc-write-") as work:
+        {"install": cmd_install, "upgrade": cmd_upgrade, "status": cmd_status, "uninstall": cmd_uninstall, "list": cmd_list}[a.cmd](a, work)
 
 
 if __name__ == "__main__":

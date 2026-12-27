@@ -17,7 +17,7 @@ def run(args, cwd, check=True):
     return p
 
 
-class Installer(unittest.TestCase):
+class Project(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="aidlc-install-")
         self.addCleanup(shutil.rmtree, self.tmp)
@@ -57,7 +57,25 @@ class Installer(unittest.TestCase):
         with open(p, "a", encoding="utf-8") as f:
             f.write(extra)
 
-    # tests
+    def archive(self, top="aidlc-framework-main", extra=()):
+        """The package as GitHub serves it: a .tar.gz with one top folder."""
+        import io, tarfile
+        path = os.path.join(self.tmp, "pkg.tar.gz")
+        with tarfile.open(path, "w:gz") as tar:
+            tar.add(self.pkg, arcname=top)
+            for name, text in extra:
+                info = tarfile.TarInfo(name)
+                info.size = len(text)
+                tar.addfile(info, io.BytesIO(text))
+        return path
+
+    def scratch(self):
+        d = os.path.join(self.tmp, "scratch")
+        os.makedirs(d, exist_ok=True)
+        return d
+
+
+class Installer(Project):
     def test_install_writes_the_framework_scaffolds_the_project_and_passes_its_own_checks(self):
         out = self.inst("install", self.proj, "--ci").stdout
         self.assertIn("ok   config", out)
@@ -203,18 +221,6 @@ class Installer(unittest.TestCase):
         self.assertNotEqual(p.returncode, 0)
 
     # without a clone
-    def archive(self, top="aidlc-framework-main", extra=()):
-        """The package as GitHub serves it: a .tar.gz with one top folder."""
-        import io, tarfile
-        path = os.path.join(self.tmp, "pkg.tar.gz")
-        with tarfile.open(path, "w:gz") as tar:
-            tar.add(self.pkg, arcname=top)
-            for name, text in extra:
-                info = tarfile.TarInfo(name)
-                info.size = len(text)
-                tar.addfile(info, io.BytesIO(text))
-        return path
-
     def alone(self, *args, piped=True, env=None, bin_=None):
         """Run install.py with no package beside it: piped into python, or saved to a folder of its own."""
         base = {k: v for k, v in os.environ.items() if k not in ("GH_TOKEN", "GITHUB_TOKEN", "AIDLC_REPO", "AIDLC_ARCHIVE")}
@@ -228,11 +234,6 @@ class Installer(unittest.TestCase):
         os.makedirs(os.path.join(self.tmp, "dl"), exist_ok=True)
         shutil.copy(src, os.path.join(self.tmp, "dl", "aidlc-install.py"))
         return subprocess.run([sys.executable, os.path.join(self.tmp, "dl", "aidlc-install.py"), *args], cwd=self.proj, capture_output=True, text=True, env=base)
-
-    def scratch(self):
-        d = os.path.join(self.tmp, "scratch")
-        os.makedirs(d, exist_ok=True)
-        return d
 
     def test_install_upgrade_and_uninstall_work_with_nothing_but_the_script(self):
         env = {"AIDLC_ARCHIVE": self.archive()}
@@ -579,6 +580,147 @@ class Installer(unittest.TestCase):
         p = self.script(doctor, "--scope", "framework", check=False)
         self.assertEqual(p.returncode, 1)
         self.assertIn("docs/aidlc/COMMANDS.md tells people to type /aidlc,", p.stdout)
+
+
+NODE = os.environ.get("NODE") or shutil.which("node") or ""
+NODE_IS = tuple(map(int, re.findall(r"\d+", run([NODE, "--version"], PKG).stdout)[:2])) if NODE else (0, 0)
+
+
+@unittest.skipIf(NODE_IS < (22, 13), "needs Node.js 22.13 or newer")
+class NodeVersion(Project):
+    """A project with the Node.js scripts. A `python3` first on the PATH notes every call, so a script that needs it is found out."""
+    WS = ".claude/skills/aidlc-workflow-status/scripts/"
+
+    def setUp(self):
+        super().setUp()
+        bin_ = os.path.join(self.tmp, "nopython")
+        self.asked = os.path.join(self.tmp, "python-was-asked")
+        for name in ("python3", "python"):
+            self.write(name, f'#!/bin/sh\necho "$0 $@" >> "{self.asked}"\nexit 99\n', bin_)
+            os.chmod(os.path.join(bin_, name), 0o755)
+        was = os.environ["PATH"]
+        self.addCleanup(os.environ.__setitem__, "PATH", was)
+        os.environ["PATH"] = os.pathsep.join([bin_, os.path.dirname(NODE), was])
+
+    def node(self, *args, check=True):
+        return run([NODE, os.path.join(self.pkg, "install.mjs"), *args], self.tmp, check)
+
+    def files(self, root=None):
+        root = root or self.proj
+        return sorted(os.path.relpath(os.path.join(d, f), root) for d, _, fs in os.walk(root) for f in fs if f"{os.sep}.git{os.sep}" not in d + os.sep)
+
+    def no_python(self):
+        self.assertFalse(os.path.exists(self.asked), os.path.exists(self.asked) and open(self.asked).read())
+
+    def test_a_project_gets_only_node_scripts_and_never_asks_for_python(self):
+        out = self.node("install", self.proj, "--ci", "--commit-hook").stdout
+        self.assertIn("ok   config", out)
+        self.assertIn("ok   framework", out)
+        self.assertEqual([f for f in self.files() if f.endswith((".py", ".pyc")) or "/tests/" in f], [])
+        self.assertIn("node scripts", self.node("status", self.proj).stdout)
+        texts = [f for f in self.files() if f.endswith((".md", ".toml", ".yml", ".json"))]
+        calls = [f"{f}: {ln.strip()[:120]}" for f in texts for ln in self.read(f).splitlines() if re.search(r"\bpython3? [^|`]*(\.claude|\$[A-Z])|setup-python", ln)]
+        self.assertEqual(calls, [])
+        for s in ("aidlc_status", "aidlc_doctor", "aidlc_config"):
+            run([NODE, self.WS + s + ".mjs", *(["validate"] if s == "aidlc_config" else [])], self.proj)
+        steps = re.findall(r"node (\.claude/skills/\S+\.mjs)", self.read(".github/workflows/aidlc.yml"))
+        self.assertTrue(steps)
+        self.assertEqual([s for s in steps if not self.exists(s)], [])
+        self.node("upgrade", self.proj)
+        self.no_python()
+
+    def test_the_guard_and_the_commit_check_run_on_node(self):
+        self.node("install", self.proj, "--commit-hook")
+        hook = json.loads(self.read(".claude/settings.json"))["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+        call = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "git push"}, "cwd": self.proj}
+        p = subprocess.run(["sh", "-c", hook], input=json.dumps(call), capture_output=True, text=True, env={**os.environ, "CLAUDE_PROJECT_DIR": self.proj})
+        self.assertEqual(json.loads(p.stdout)["hookSpecificOutput"]["permissionDecision"], "deny", p.stdout + p.stderr)
+        self.write("src/index.ts", "export const x = 2;\n")
+        run(["git", "add", "-A"], self.proj)
+        p = run(["git", "-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-m", "feat: two"], self.proj)
+        self.assertIn("product code (Tier", p.stderr)
+        self.no_python()
+
+    def test_an_upgrade_switches_a_project_and_back(self):
+        self.inst("install", self.proj, "--ci", "--commit-hook", "--runtime", "python")
+        run(["git", "add", ".github"], self.proj)
+        doctor, guard = self.WS + "aidlc_doctor", ".claude/hooks/aidlc_guard"
+        cfg = json.loads(self.read(".claude/settings.json"))
+        cfg["hooks"]["PreToolUse"][0]["hooks"][0]["timeout"] = 7
+        self.write(".claude/settings.json", json.dumps(cfg))
+        self.write(self.WS + "aidlc_run.py", self.read(self.WS + "aidlc_run.py") + "# mine\n")
+        os.remove(os.path.join(self.proj, self.WS + "aidlc_curate.py"))
+        self.assertIn("would change from python3 to node", self.inst("upgrade", self.proj, "--runtime", "node", "--dry-run").stdout)
+        self.assertTrue(self.exists(doctor + ".py"))
+        out = self.inst("upgrade", self.proj, "--runtime", "node").stdout
+        self.assertIn("changed from python3 to node", out)
+        self.assertIn("still run the old scripts: .github/workflows/aidlc.yml\n", out)
+        self.assertIn("aidlc_run.py: no longer in the framework, but you edited it; kept", out)
+        self.assertTrue(self.exists(doctor + ".mjs") and self.exists(guard + ".mjs"))
+        self.assertFalse(self.exists(doctor + ".py") or self.exists(guard + ".py"))
+        self.assertFalse(self.exists(self.WS + "aidlc_curate.mjs"), "a script you deleted stays deleted")
+        hook = json.loads(self.read(".claude/settings.json"))["hooks"]["PreToolUse"]
+        self.assertEqual(len(hook), 1)
+        self.assertEqual((hook[0]["hooks"][0]["timeout"], "node \"$CLAUDE" in hook[0]["hooks"][0]["command"]), (7, True))
+        self.assertIn('node "$f"', self.read(".git/hooks/commit-msg"))
+        self.assertIn("commit check: on", self.node("status", self.proj).stdout)
+        self.assertNotIn("changed from", self.inst("upgrade", self.proj).stdout, "an upgrade keeps what the project has")
+        self.assertTrue(self.exists(doctor + ".mjs"))
+        self.node("upgrade", self.proj, "--runtime", "python")
+        self.assertTrue(self.exists(doctor + ".py"))
+        self.assertEqual([f for f in self.files() if f.endswith(".mjs")], [])
+        self.assertIn('python3 "$f"', self.read(".git/hooks/commit-msg"))
+
+    def test_both_installers_write_the_same_project(self):
+        for runtime in ("python", "node"):
+            both = []
+            for start in ([sys.executable, os.path.join(self.pkg, "install.py")], [NODE, os.path.join(self.pkg, "install.mjs")]):
+                proj = os.path.join(self.tmp, f"{runtime}{len(both)}", "shop")
+                shutil.copytree(self.proj, proj)
+                subprocess.run([*start, "install", proj, "--ci", "--runtime", runtime], capture_output=True, text=True, check=True)
+                both.append({f: open(os.path.join(proj, f), "rb").read() for f in self.files(proj) if "__pycache__" not in f and f != MANIFEST})
+                both[-1]["checksums"] = json.loads(self.read(MANIFEST, proj))["files"]
+            self.assertEqual(sorted(both[0]), sorted(both[1]))
+            self.assertEqual([f for f in both[0] if both[0][f] != both[1][f]], [])
+
+    def test_it_installs_with_nothing_but_the_script(self):
+        env = {**{k: v for k, v in os.environ.items() if k not in ("GH_TOKEN", "GITHUB_TOKEN", "AIDLC_REPO")}, "AIDLC_ARCHIVE": self.archive(), "TMPDIR": self.scratch()}
+        with open(os.path.join(self.pkg, "install.mjs"), "rb") as f:
+            p = subprocess.run([NODE, "-", "install", "."], cwd=self.proj, stdin=f, capture_output=True, text=True, env=env)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("ok   framework", p.stdout)
+        self.assertEqual(os.listdir(self.scratch()), [], "the download is deleted")
+        self.no_python()
+
+    def test_the_token_stays_with_github_on_node_too(self):
+        import http.server, threading
+        seen = []
+
+        class Server(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append((self.path, self.headers.get("Authorization")))
+                self.send_response(302 if self.path == "/a" else 200)
+                if self.path == "/a":
+                    self.send_header("Location", "/b")
+                self.end_headers()
+                self.wfile.write(b"ok")
+
+            def log_message(self, *args):
+                pass
+        srv = http.server.HTTPServer(("127.0.0.1", 0), Server)
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        script = f"const $ = (await import('./node/{self.WS}aidlc_rt.mjs')).default, r = $.std.urllib.request; const q = r.Request('http://127.0.0.1:{srv.server_port}/a'); " \
+                 "q.add_unredirected_header('Authorization', 'Bearer tok'); process.stdout.write(r.urlopen(q).read())"
+        self.assertEqual(run([NODE, "--input-type=module", "-e", script], self.pkg).stdout, "ok")
+        self.assertEqual(seen, [("/a", "Bearer tok"), ("/b", None)])
+
+
+class NodeFiles(unittest.TestCase):
+    def test_the_node_scripts_are_what_the_python_scripts_give(self):
+        p = run([sys.executable, os.path.join(PKG, "tools", "to_node.py"), "--check"], PKG, check=False)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
 
 
 class InstalledFramework(unittest.TestCase):

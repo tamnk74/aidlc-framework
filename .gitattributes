@@ -1,0 +1,3 @@
+# Written by tools/to_node.py: review the Python script it comes from.
+node/** linguist-generated=true
+install.mjs linguist-generated=true

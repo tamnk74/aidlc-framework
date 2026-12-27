@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **New: a Node.js version of the framework, for projects without Python.** `install.mjs` installs it, on Node.js 22.13 or newer and with no
+  packages: the same skills, commands and gates, with every checker, the guard and the commit check as `.mjs` scripts, and the texts naming
+  those. `install.py` goes on installing the Python scripts.
+  - **Switch a project:** `upgrade --runtime node`, and back with `--runtime python`. Your own changes to the settings entry stay, and a
+    script you edited is kept beside the new ones. Without `--runtime`, an upgrade keeps what the project has. Afterwards, run `kb_build`
+    with `build` once, because the generated knowledge pages name their script, and change the files of yours that the output lists.
+  - **OpenAPI files in YAML** need no extra package there: the scripts read the common part of YAML themselves, and stop at the rest.
+  - A knowledge profile of your own (`kb_<name>.py`) has to be written again as `kb_<name>.mjs`.
 - **New: break down a complex technical task.** `aidlc-task-breakdown` slices stories. Nothing said how to split work whose difficulty is in how
   its parts depend on each other, the Spike lane had no skill, and nothing put a big change in an order that keeps the system working.
   `/aidlc-breakdown` runs three new skills and then the task breakdown, and says so when the work is simple enough to skip them.

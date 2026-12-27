@@ -56,7 +56,7 @@ TEST_RUN = re.compile(r"scripts/smoke|smoke[-\w]*\.sh|playwright|npm (?:run )?te
 AIDLC_ID = re.compile(r"\b(?:DEF-\d{4}|TC-\d{3}|US-\d{3}|NFR-\d{3}|FR-\d{3}|T-\d{3}|UOW-\d+|CR-\d{3}|AR-\d+|G[1-5])\b")
 # Opening a skill's instructions, or running one of its scripts (not: editing them, or searching in them).
 SKILL_DOC = re.compile(r"\.claude/skills/((?:aidlc|design-hub)-[a-z-]+)/SKILL\.md$")
-SKILL_RUN = re.compile(r"\bpython3?(?:\.\d+)?\s+[\"']?[^\s\"';|&]*/((?:aidlc|design-hub)-[a-z-]+)/scripts/\w+\.py")
+SKILL_RUN = re.compile(r"\b(?:python3?(?:\.\d+)?|node)\s+[\"']?[^\s\"';|&]*/((?:aidlc|design-hub)-[a-z-]+)/scripts/\w+\.(?:py|mjs)")
 SKILL_CAT = re.compile(r"\b(?:cat|head|sed -n \S+)\s+[^;|&]*?/((?:aidlc|design-hub)-[a-z-]+)/SKILL\.md")
 READ_GAP = 12
 ACTIVE_GAP_MIN = 5  # a pause longer than this is not counted as active time
