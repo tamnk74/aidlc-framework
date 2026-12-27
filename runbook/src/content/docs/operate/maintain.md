@@ -13,7 +13,7 @@ description: Adding or changing a skill or command, and keeping the runbook, hub
 4. Run `python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_doctor.py --scope framework` and the project's checks.
 5. List it in `docs/aidlc/COMMANDS.md`.
 6. In the framework repository, framework files live under `framework/` and the installed copies under
-   `.claude/`; edit the source and run `install.py upgrade` in each project.
+   `.claude/`; edit the source and run `install.py upgrade --local` in each project.
 
 ## Add a command
 

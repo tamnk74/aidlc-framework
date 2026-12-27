@@ -8,13 +8,18 @@ description: Keep the framework current without losing your edits, see what you 
 Without a clone, use the [one-line command](/aidlc-framework/install/from-github/#upgrade-status-and-uninstall). From a clone:
 
 ```sh
-cd ~/aidlc-framework && git pull
+cd ~/aidlc-framework && git pull                   # for the newest installer
 python3 install.py upgrade <project> --dry-run     # see what would change
 python3 install.py upgrade <project>
 python3 install.py status  <project>
 ```
 
-`upgrade [--dry-run] [--profile NAME] [--restore]` compares every framework file with the checksum the manifest
+`upgrade` installs the latest release, which is the highest `vX.Y.Z` tag on GitHub, whether you run a clone or the downloaded
+installer. `--ref` picks another branch, tag or commit. `--local` installs the files of your clone as they are, to try a change
+before it is released. It changes nothing when the releases cannot be read, or when the project has a newer version than the
+latest release.
+
+`upgrade [--dry-run] [--profile NAME] [--restore] [--local]` compares every framework file with the checksum the manifest
 recorded at install, and decides file by file:
 
 | The file is | `upgrade` does |
@@ -43,8 +48,7 @@ python3 install.py status <project>
 
 Prints the installed version against the latest release, and lists the files you edited, the files that are
 missing and the `.new` files still to merge. The latest release is the highest `vX.Y.Z` tag on GitHub; when you are behind it, `status`
-names the command, `upgrade --ref vX.Y.Z`. An `upgrade` without `--ref` from a clone installs what you have checked out, released or not.
-To compare with one version instead, add `--ref`.
+names the command, `upgrade --ref vX.Y.Z`. To compare with one version instead, add `--ref`.
 
 ## Uninstall
 

@@ -92,8 +92,8 @@ passes, or for lost files, the same day.
 5. **Try it on a real project**, on a branch of that project:
 
    ```bash
-   python3 install.py upgrade <project> --dry-run
-   python3 install.py upgrade <project>
+   python3 install.py upgrade <project> --local --dry-run     # without --local it installs the last release
+   python3 install.py upgrade <project> --local
    python3 install.py status <project>
    ```
 

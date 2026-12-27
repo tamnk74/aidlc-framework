@@ -10,8 +10,11 @@ relative paths. A profile can add a skill, or replace a core file.
 ```sh
 python3 install.py list                                   # the available profiles and their file counts
 python3 install.py install <project> --profile NAME
-python3 install.py upgrade <project> --profile NAME       # switch profile
+python3 install.py upgrade <project> --profile NAME --local   # switch profile
 ```
+
+A profile that you keep in your clone is in no release, so upgrade such a project with `--local`. Without it, `upgrade` stops and
+changes nothing.
 
 Profile files are framework files like any other: they are in the manifest, and `upgrade` treats them the same
 way. The profile used is recorded in the manifest and shown by `status`.

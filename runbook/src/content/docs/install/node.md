@@ -41,6 +41,8 @@ node install.mjs upgrade <project> --runtime node
 - **With a knowledge hub**, run `node .claude/skills/aidlc-knowledge-hub/scripts/kb_build.mjs build` once: the generated pages name the
   script that wrote them.
 
+Like every `upgrade`, this installs the latest release; add `--local` for your clone's own files.
+
 `--runtime python` switches back. Without `--runtime`, an upgrade keeps the version the project has, whichever installer you run.
 
 ## What is different
