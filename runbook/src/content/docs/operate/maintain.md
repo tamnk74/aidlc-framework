@@ -21,6 +21,15 @@ A command is `.claude/commands/aidlc-<name>.md` with a `description:` that start
 ("AI-DLC Phase 2 Ideate. ...") and an `argument-hint:`. It runs one step as its role, and stops. The doctor
 checks that every skill and script it names exists.
 
+## Change the theory, the policy or a rule
+
+They live beside the rulebook, in `.claude/skills/aidlc-workflow-status/references/`: `theory.md`, `policy.md` and `rules.md`. The pages in
+this runbook are made from them, so edit the source.
+
+- A rule's wording is in `framework.md`, section 7. `rules.md` quotes it, and the doctor fails when the two differ.
+- Section 13 of `policy.md` lists the same decisions as `templates/policy.md`, which new projects get as `docs/aidlc/policy.md`.
+- When a script starts or stops holding a rule, correct "How it is held". A page that promises more than the scripts do is worse than none.
+
 ## Keep this runbook current
 
 The reference pages and every command, skill, gate and lane table here are generated from the framework files

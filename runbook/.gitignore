@@ -4,3 +4,4 @@ dist/
 # Built from the framework files by scripts/sync.mjs on every dev, build and check
 src/generated/
 src/content/docs/reference/
+src/content/docs/framework/

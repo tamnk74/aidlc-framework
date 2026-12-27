@@ -6,7 +6,9 @@ description: What each gate checks, who approves it, and exactly how an approval
 import GateTable from '../../components/GateTable.astro';
 import { Steps, Aside } from '@astrojs/starlight/components';
 
-A gate is a checkpoint where a person decides. Claude prepares the evidence; it never decides.
+A gate is a checkpoint where a person decides. Claude prepares the evidence; it never decides. What counts as an approval, and who can
+accept an exception, is in the [policy](/aidlc-framework/framework/policy/#6-approvals); what makes evidence worth trusting is in the
+[theory](/aidlc-framework/framework/theory/#4-what-makes-evidence-worth-trusting).
 
 <GateTable />
 

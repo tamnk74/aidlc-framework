@@ -9,6 +9,10 @@ import { FileTree, Aside } from '@astrojs/starlight/components';
 AI-DLC is a spec-driven way of working: nothing is built until it has been written down,
 checked and approved. Claude Code does the writing and checking. A person makes every decision.
 
+This page is the short version. [Theory](/aidlc-framework/framework/theory/) explains why it works this way,
+[Policy](/aidlc-framework/framework/policy/) says who may do what and with which data, and
+[Rules R1-R12](/aidlc-framework/reference/rules/) takes the rules one by one.
+
 ## The pieces
 
 | Piece | Where | What it is |
@@ -19,7 +23,8 @@ checked and approved. Claude Code does the writing and checking. A person makes 
 | Specs | `aidlc/specs/NNN-slug/` | One folder per feature: everything written for it, and its gate log. |
 | System truth | `aidlc/specs/system/`, `aidlc/knowledge/` | ADRs, glossary, architecture; the knowledge hub, which can be generated from the code. |
 | Configuration | `aidlc/config.toml` | Commands, people, QA thresholds. Read with `aidlc_config.py show`. |
-| Rulebook | `.claude/skills/aidlc-workflow-status/references/framework.md` | Phases, gates, IDs, rules R1-R12, lanes. |
+| Rulebook | `.claude/skills/aidlc-workflow-status/references/framework.md` | Phases, gates, IDs, rules R1-R12, lanes. Beside it: `theory.md`, `policy.md`, `rules.md`. |
+| Project policy | `docs/aidlc/policy.md` | What your project decides about its use of AI: owner, approved tools, data, exceptions. |
 
 <FileTree>
 - aidlc/product/ above the features: roadmap.md, and per initiative market-research.md, prd.md, epics.md
@@ -60,7 +65,7 @@ Each role's workflow, from where it starts to what it hands over: [Roles and han
   are checked in every phase. `/aidlc-adopt` is where you write them down.
 </Aside>
 
-All twelve rules: [Rules R1-R12](/aidlc-framework/reference/rules/).
+All twelve rules, with the reason for each and how strongly it is held: [Rules R1-R12](/aidlc-framework/reference/rules/).
 
 ## Lanes: use only what the change needs
 

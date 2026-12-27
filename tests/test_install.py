@@ -523,6 +523,41 @@ class Installer(unittest.TestCase):
         self.assertIn("baseline", scan()["commands"]["detail"])
         self.assertEqual(scan()["commands"]["state"], "todo")
 
+    def test_adopt_names_the_policy_decisions_nobody_made(self):
+        self.project("node")
+        scan = lambda: {r["item"]: r for r in json.loads(self.script("aidlc-adopt/scripts/adopt_scan.py", "--format", "json").stdout)["items"]}["policy"]
+        self.assertEqual(scan()["state"], "check")
+        self.assertIn("10 of 10 decisions rest on the framework's default: Policy owner;", scan()["detail"])
+        text = self.read("docs/aidlc/policy.md")
+        row = "| 1 | Policy owner | The Product Owner in `[people]` (default) | |"
+        self.assertIn(row, text)
+        self.write("docs/aidlc/policy.md", text.replace(row, "| 1 | Policy owner | Lan | Lan, 2026-01-05 |"))
+        self.assertIn("9 of 10 decisions", scan()["detail"])
+        self.assertNotIn("Policy owner", scan()["detail"])
+        os.remove(os.path.join(self.proj, "docs/aidlc/policy.md"))
+        self.assertIn("no docs/aidlc/policy.md, so the framework's defaults hold", scan()["detail"])
+
+    def test_the_policy_and_its_template_list_the_same_decisions(self):
+        def decisions(*path):
+            with open(os.path.join(PKG, *path), encoding="utf-8") as f:
+                return re.findall(r"(?m)^\| (\d+) \| ([^|]+?) \|", f.read())
+        self.assertEqual(len(decisions("templates", "policy.md")), 10)
+        self.assertEqual(decisions("templates", "policy.md"),
+                         decisions("framework", ".claude", "skills", "aidlc-workflow-status", "references", "policy.md"))
+
+    def test_the_doctor_notices_a_rule_explained_in_other_words_or_not_at_all(self):
+        self.project("node")
+        doctor, page = "aidlc-workflow-status/scripts/aidlc_doctor.py", ".claude/skills/aidlc-workflow-status/references/rules.md"
+        self.script(doctor, "--scope", "framework")
+        text = self.read(page)
+        quote = re.search(r"(?m)^## R4 .+\n\n(> .+)$", text).group(1)
+        for changed, said in ((text.replace(quote, quote + " Usually."), "rules.md quotes R4 differently from framework.md"),
+                              (re.sub(r"(?ms)^## R4 .+?(?=^## R5 )", "", text), "rules.md has no section `## R4 ")):
+            self.write(page, changed)
+            p = self.script(doctor, "--scope", "framework", check=False)
+            self.assertEqual(p.returncode, 1)
+            self.assertIn(said, p.stdout)
+
     def test_g3_reads_pull_requests_on_github_and_records_elsewhere(self):
         for remote, want in (("git@github.com-me:o/r.git", "pull_request"), ("https://gitlab.example.test/o/r.git", "record"), ("", "record")):
             with self.subTest(remote=remote):

@@ -2,8 +2,9 @@
 // Read the AI-DLC framework files in ../framework/.claude into the runbook, so the reference never drifts:
 //   src/generated/catalog.json         commands, skills, checkers, gates, lanes, phase criteria (used by components)
 //   src/content/docs/reference/*.md    the generated reference pages
-// Both are git-ignored and rebuilt by `pnpm dev`, `pnpm build` and `pnpm sync`. Never edit them by hand:
-// change the command, skill or framework.md, then run the sync again.
+//   src/content/docs/framework/*.md    theory.md and policy.md, the pages beside framework.md
+// All are git-ignored and rebuilt by `pnpm dev`, `pnpm build` and `pnpm sync`. Never edit them by hand:
+// change the command, skill, framework.md or the page beside it, then run the sync again.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -153,8 +154,23 @@ md += `| Script | Skill | Checks | Usage |\n|---|---|---|---|\n`;
 for (const c of checkers) md += `| \`${c.script}\` | \`${c.skill}\` | ${cell(c.summary)} | ${c.usage ? `\`${cell(c.usage)}\`` : ''} |\n`;
 writeFileSync(join(ref, 'checkers.md'), md);
 
-md = `---\ntitle: Rules R1-R${rules.length}\ndescription: The framework's rules, cited by number in every skill and persona.\n---\n\n${banner('framework.md section 7')}\n`;
-for (const r of rules) md += `## ${r.id} ${r.title}\n\n${r.text}\n\n`;
-writeFileSync(join(ref, 'rules.md'), md);
+// ---- the pages beside framework.md: the same text, with a site header and links that work here
+const BASE = '/aidlc-framework';
+const SOURCE = 'https://github.com/tamnk74/aidlc-framework/blob/main/framework/.claude/skills/aidlc-workflow-status/references';
+const PAGES = {
+  'theory.md': { to: 'framework/theory', title: 'Theory', description: 'Why the framework works this way: draft, check and decide, spec before code, evidence, risk, and the five phases as five questions.' },
+  'policy.md': { to: 'framework/policy', title: 'Policy', description: 'Who is accountable, what an agent may do, which data it may see, how approvals and exceptions work, and what each project decides.' },
+  'rules.md': { to: 'reference/rules', title: `Rules R1-R${rules.length}`, description: 'Each rule with its reason, what it asks of you, how strongly it is held, how it gets broken, and its exceptions.' },
+};
+for (const [file, page] of Object.entries(PAGES)) {
+  const text = read(join(dirname(framework), file));
+  if (!text) throw new Error(`runbook sync: ${file} is missing beside framework.md`);
+  const body = text
+    .replace(/^# .*\n+/, '')
+    .replace(/\]\(([\w-]+\.md)(#[\w-]+)?\)/g, (_, to, hash = '') => (PAGES[to] ? `](${BASE}/${PAGES[to].to}/${hash})` : `](${SOURCE}/${to}${hash})`));
+  const at = join(runbook, 'src', 'content', 'docs', `${page.to}.md`);
+  mkdirSync(dirname(at), { recursive: true });
+  writeFileSync(at, `---\ntitle: ${page.title}\ndescription: "${page.description}"\n---\n\n${banner(`references/${file}`)}\n${body}`);
+}
 
 console.log(`runbook sync: ${commands.length} commands, ${skills.length} skills, ${checkers.length} checkers, ${gates.length} gates, ${lanes.length} lanes, ${rules.length} rules`);

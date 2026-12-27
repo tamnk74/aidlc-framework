@@ -21,6 +21,7 @@ confirm it), `optional` (it switches on a checker) or `done` (named in `docs/aid
 | Who approves each gate | `[people]`; names are hints, an approval is recorded only when that person says it (R4) |
 | Where G3 reads the human approval | `[review] source`: `pull_request` for a team on GitHub, `record` when one person works alone or the host is not GitHub |
 | Strict mode: may a gate be approved in advance, and may a change merge without one? | `[gates] strict`, off by default; land it on the default branch. See [strict mode](/aidlc-framework/gates/#strict-mode) |
+| What the project decides about its use of AI: policy owner, approved agents and services, data, exceptions, who hears about an incident | `docs/aidlc/policy.md`; each line has a default. See [what each project decides](/aidlc-framework/framework/policy/#13-what-each-project-decides) |
 | What the product must never do and always do | the Forbidden and Mandated sections of the instruction file; never invented, you say them. An empty section stays `todo` |
 | The paths a person must line-review | `docs/aidlc/risk-tiers.md`; Tier 3 means a threat model at G2 and a line-by-line review at G3, and the mutation gate. Not TypeScript with Vitest: also set `[develop] mutation_command` |
 | Optional checkers | `[smoke]` (checks for the release smoke test), `[docs]` (a usage file and route files for the docs-drift check), `[logs]` (field names for the log scan) |
