@@ -7,6 +7,29 @@
 - **New:** a limit on agents that build, test or run models: one per 4 cores and 8 GB of memory, and more than one only
   while the computer's load is below its core count.
 
+## 0.3.0 (2026-12-27)
+
+**After you upgrade**
+
+`upgrade` replaces the framework's files and does not change the rest of your project. No template or profile changed since 0.2.0. If your project
+keeps copies of the skills and agents (`mirror_dirs`), run `aidlc_doctor.py --sync-mirror` afterwards: the doctor fails until the copies match.
+
+**If you edited framework scripts, merge every `.new` file before you trust a report.** Old and new scripts run together until then. In one project,
+`status` showed every approved gate as `none` until `aidlc_specs.py` was merged.
+
+What can now fail or be refused, in a project that passed on 0.2.0:
+
+- `tier_check.py`, `mutation_check.py --verify`, `diff_guard.py` and the release checks fail when they find nothing to check. Name the task in every
+  commit with product code (`Task: NNN/T-nnn`), or pass the `--base` the work started from.
+- `release_manifest.py check`, `migration_check.py` and `rollback_rehearse.py` fail on an empty release.
+- The G3 pack compares with the default branch, so the diff guard now reads committed work and can report what it never saw.
+- G2 runs design traceability again instead of reading the saved report, so it fails where the design has moved on since. A feature built with no
+  HTML designs passes it with the line `No HTML designs: <why>` in its design brief.
+- `install` writes nothing when it cannot read the releases. With no network, use `--local` in a clone.
+
+- **Changed: `install` installs the latest release too.** Without `--ref` it installed `main` when downloaded, and whatever was checked out from a
+  clone, so a new project could start ahead of the latest release and `upgrade` then refused to touch it. It follows the same rules as `upgrade`,
+  below. **`--local`** installs a clone's own files, as before; you need it with no network, or for a profile kept in a clone.
 - **Changed: `upgrade` installs the latest release.** Without `--ref` it installed `main` when downloaded, and whatever was checked out from a
   clone, released or not. It now installs the highest `vX.Y.Z` tag in both cases.
   - To install a clone's own files, as before, add **`--local`**. A project with a profile kept in a clone needs it.
@@ -17,7 +40,6 @@
   project on a release was told to upgrade to unreleased work. It now reads the highest `vX.Y.Z` tag from GitHub and names the command,
   `upgrade --ref vX.Y.Z`. It needs no download, and says so when it cannot read the releases. With `--ref`, or with `AIDLC_ARCHIVE`, it
   compares with that package, as before.
-
 - **Fixed: checks that passed on nothing.** Once a ticket was merged, its branch differed from `main` in nothing, so `tier_check.py`,
   `mutation_check.py --verify`, `diff_guard.py` and the release checks compared nothing and passed.
   - A ticket's change is now found by the commits that name it (`Task: NNN/T-nnn`), on a branch that holds several tickets and after the merge.
@@ -46,7 +68,6 @@
   specs suffice, for the design lead to accept.
 - **Changed: smaller reports.** `openapi_check.py` asks a unit only for its own stories, `debt_scan.py` lists a module once, and `delivery_metrics.py` says when
   there was no deploy to measure. The installer says to start Claude Code in the project's folder, and to keep formatters out of `.claude/`.
-
 - **New: the runbook page "How the phases connect"**: the chain of files and who owns each, what the receiver checks at each seam, and how work goes back.
 - **New: a principles page.** `principles.md` explains the five core principles of the approach (iterative, composable, context-aware, AI-augmented, non-linear) and the rulebook's six working principles, with how each is held and broken. `theory.md` now compares the way of working with a traditional SDLC or Agile.
 - **New: a maturity model and a capability matrix.** `maturity.md` gives five levels, from ad-hoc to optimized, on four dimensions, with the evidence for each line and how to move up. `capabilities.md` sets twelve capability domains against the five phases, names the skill that covers each cell and marks what stays yours. Both are pages of the runbook, and the doctor checks the skill and script names they cite.
