@@ -9,12 +9,12 @@ Usage:
 
 What it measures, and from where:
 - Runs: one row per AI-DLC skill or /aidlc command run, read from Claude Code's session transcripts
-  (~/.claude/projects/<project>/*.jsonl). A run starts when a person types an AI-DLC command or the model
+  (projects/<project>/*.jsonl under $CLAUDE_CONFIG_DIR and ~/.claude). A run starts when a person types an AI-DLC command or the model
   calls an AI-DLC skill, and ends at the next one, at an idle gap (audit.idle_minutes) or at the end of the
   session. Subagents count towards the run that started them. A model that opens a skill's SKILL.md or runs its script
   without calling the skill has used it too: that is a run of kind "read", and it ends after READ_GAP tool calls in a
   row that touch nothing of AI-DLC, so the product work that follows is not counted with it. The status, doctor and gate
-  scripts start no run.
+  scripts start no run. A status run ends the same way, and at once when it writes outside AI-DLC or starts an agent.
 - Work on a spec folder outside every run ("Act as all roles and build it") is a run too, named "(no skill)":
   it is AI-DLC work, but no skill's instructions were loaded for it.
 - A forked or resumed session starts with a copy of the old one. Each API message counts once, in one session.
@@ -72,9 +72,12 @@ HARNESS = ("<task-notification>", "<ide_opened_file>", "<ide_selection>", "<loca
 
 # ---------- collect ----------
 
-def transcript_dir(root):
-    """Claude Code keeps a project's sessions under ~/.claude/projects/<path with every symbol as '-'>."""
-    return os.path.expanduser(os.path.join("~", ".claude", "projects", re.sub(r"[^A-Za-z0-9]", "-", root)))
+def transcript_dirs(root):
+    """Claude Code keeps a project's sessions under projects/<path with every symbol as '-'> in its config folder:
+    $CLAUDE_CONFIG_DIR when set, else ~/.claude. Both are read, for a person who works with more than one."""
+    name = re.sub(r"[^A-Za-z0-9]", "-", root)
+    homes = [os.environ.get("CLAUDE_CONFIG_DIR") or "", os.path.join("~", ".claude")]
+    return list(dict.fromkeys(os.path.realpath(os.path.expanduser(os.path.join(h, "projects", name))) for h in homes if h))
 
 
 def load(path):
@@ -183,6 +186,19 @@ def quiet_marker(rec):
             root = re.search(r"--root\s+(\S+)", cmd)
             return "read", m.group(1), root.group(1) if root else ""
     return None
+
+
+def builds(rec):
+    """This record writes outside AI-DLC's folders, or hands work to an agent: more than a status report does."""
+    for b in blocks(rec) if rec.get("type") == "assistant" else []:
+        if b.get("type") != "tool_use":
+            continue
+        inp = b.get("input") or {}
+        if b.get("name") in ("Write", "Edit", "NotebookEdit") and not AIDLC_PATH.search(str(inp.get("file_path", ""))):
+            return True
+        if b.get("name") in ("Agent", "Task") and inp.get("subagent_type") != "Explore":
+            return True
+    return False
 
 
 def blocks(rec):
@@ -341,11 +357,14 @@ def collect_session(path, cfg, phases, features, trees=None, claimed=None, known
         # Inside a run that was called by name, opening another skill or running its checker is part of that run.
         if quiet and (not cur or (cur["kind"] == "read" and cur["name"] != quiet[1])):
             mk = quiet
-        if cur and cur["kind"] == "read" and not mk:
+        if cur and cur["name"] in ONE_TURN and not mk and builds(r):
+            runs.append(cur); cur = None
+        if cur and (cur["kind"] == "read" or cur["name"] in ONE_TURN) and not mk:
             n = touches(r)
             cur["idle"] = 0 if n < 0 else cur["idle"] + n
             cur["useful"] = len(cur["recs"]) + 1 if n < 0 else cur["useful"]
             if cur["idle"] >= READ_GAP:
+                cur["cut"] = True
                 runs.append(cur); cur = None
         # Build work lives outside aidlc/, so a Develop run ends when the branch changes instead of being trimmed.
         moved = cur and phase_of(cur["name"]) == "3 Develop" and r.get("gitBranch") and cur["branch"] \
@@ -361,7 +380,7 @@ def collect_session(path, cfg, phases, features, trees=None, claimed=None, known
         runs.append(cur)
     for run in runs:
         run["left_out"] = 0
-        if run["kind"] == "read":
+        if run["kind"] == "read" or run.get("cut") and run["name"] in ONE_TURN:
             kept, rest = run["recs"][:run["useful"]], run["recs"][run["useful"]:]
             calls = {b.get("id") for r in kept for b in blocks(r) if b.get("type") == "tool_use"}
             run["recs"] = kept + [r for r in rest if any(b.get("type") == "tool_result" and b.get("tool_use_id") in calls for b in blocks(r))]
@@ -505,7 +524,7 @@ def cmd_collect(cfg, a):
     trees = S.worktrees(cfg["_repo_root"])
     own = cfg.get("audit", {}).get("transcripts_dir")
     dirs = [d for group in a.transcripts or [] for d in group] or (
-        [own] if own else [transcript_dir(t) for t in {cfg["_repo_root"]: "", **trees}])
+        [own] if own else [d for t in {cfg["_repo_root"]: "", **trees} for d in transcript_dirs(t)])
     files = sorted({f for d in dirs for f in glob.glob(os.path.join(os.path.expanduser(d), "*.jsonl"))})
     if not files:
         sys.exit(f"no transcripts in {', '.join(dirs)} (pass --transcripts DIR)")

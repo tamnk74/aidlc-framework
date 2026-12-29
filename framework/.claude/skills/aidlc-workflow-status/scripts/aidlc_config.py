@@ -184,6 +184,39 @@ def checkouts(cfg):
     return [root] + [o for o in others if os.path.isdir(o) and os.path.realpath(o) != os.path.realpath(root)]
 
 
+def version_key(text):
+    """(major, minor, patch, released) of the version in a framework manifest; None when it cannot be read."""
+    try:
+        version = str(json.loads(text).get("version", ""))
+    except (ValueError, AttributeError):
+        return None
+    m = re.match(r"(\d+)\.(\d+)\.(\d+)(-.+)?$", version)
+    return ((int(m.group(1)), int(m.group(2)), int(m.group(3)), 0 if m.group(4) else 1), version) if m else None
+
+
+def newer_framework(cfg):
+    """One line when the default branch or another worktree has a newer framework than this checkout: an upgrade or
+    a fix reaches only the branch it is committed to. "" when not, or when this folder has no manifest."""
+    root, rel = cfg["_repo_root"], "aidlc/.framework-manifest.json"
+    read = lambda d: open(os.path.join(d, rel), encoding="utf-8").read() if os.path.isfile(os.path.join(d, rel)) else ""
+    here = version_key(read(root))
+    if not here:
+        return ""
+    prefix = git(root, "rev-parse", "--show-prefix").strip()
+    main = cfg["project"].get("default_branch") or "main"
+    found = [(f"`{ref}`", git(root, "show", f"{ref}:{prefix}{rel}")) for ref in (main, f"origin/{main}")]
+    found += [(f"the worktree {d}", read(d)) for d in checkouts(cfg)[1:]]
+    best, where = here, ""
+    for name, text in found:
+        other = version_key(text)
+        if other and other[0] > best[0]:
+            best, where = other, name
+    if not where:
+        return ""
+    return (f"the framework here is {here[1]}, and {where} has {best[1]}: its fixes and checks do not apply to this work "
+            "until that upgrade is merged into this branch")
+
+
 def names_everywhere(rel, cfg):
     """{name: [where]} for the entries of folder `rel` in every worktree ("here" for this one) and branch."""
     root, out = cfg["_repo_root"], {}

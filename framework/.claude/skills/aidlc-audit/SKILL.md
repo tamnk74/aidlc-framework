@@ -20,8 +20,8 @@ Rules R1-R12: `.claude/skills/aidlc-workflow-status/references/framework.md`. Yo
 python3 .claude/skills/aidlc-audit/scripts/audit.py collect
 ```
 
-Reads Claude Code's session transcripts for this repository (`~/.claude/projects/<path>/`, or
-`audit.transcripts_dir`) and writes `aidlc/audit/runs.csv` (one row per AI-DLC skill or `/aidlc`
+Reads Claude Code's session transcripts for this repository (`projects/<path>/` under `$CLAUDE_CONFIG_DIR` and
+`~/.claude`, or `audit.transcripts_dir`) and writes `aidlc/audit/runs.csv` (one row per AI-DLC skill or `/aidlc`
 command run) and `aidlc/audit/sessions.csv` (each session's total, so the share of AI spend inside
 AI-DLC is known, and how much went to the framework itself: turns outside every run that mostly touch
 `audit.framework_paths`, left out of the share because framework work has no lane to skip). Rows of sessions this machine no longer has are kept, so teammates can each collect
@@ -30,7 +30,8 @@ feature number.
 
 How runs are cut: a run starts when a person types an AI-DLC command or the model calls an AI-DLC
 skill, and ends at the next one, after `audit.idle_minutes` of silence, or at the end of the session
-(status commands end at the next prompt). Inside a run, each turn (a prompt and the work after it)
+(status commands end at the next prompt, or sooner when
+building starts: a write outside AI-DLC, an agent started, or a row of calls that touch nothing of AI-DLC). Inside a run, each turn (a prompt and the work after it)
 stays only if it served the run: plain conversation (answering the skill's questions), a prompt that
 names an AI-DLC ID (`DEF-0001`, `UOW-1`, `G4`), or at least `audit.min_turn_share` of its tool calls
 touching AI-DLC files or running the tests. Other turns are left out (`turns_left_out`) and count as

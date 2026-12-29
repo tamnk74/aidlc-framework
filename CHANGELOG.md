@@ -6,6 +6,10 @@
   full test round and review. Each task still starts with a failing test, and no gate changes.
 - **New:** a limit on agents that build, test or run models: one per 4 cores and 8 GB of memory, and more than one only
   while the computer's load is below its core count.
+- **New:** `status` and the doctor warn when the default branch or another worktree has a newer framework version than
+  the branch you are on. An upgrade reaches only the branch it is committed to; merge it into this one.
+- **Fixed: the audit missed sessions kept under `CLAUDE_CONFIG_DIR`.** It reads that folder and `~/.claude`.
+- **Fixed: a build after a status call was billed to the status skill.** The status run now ends when building starts.
 
 ## 0.3.0 (2026-12-27)
 

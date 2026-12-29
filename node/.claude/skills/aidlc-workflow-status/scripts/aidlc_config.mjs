@@ -227,6 +227,49 @@ export function checkouts(cfg) {
   return $.plus([root], others.filter((o) => os.path.isdir(o) && os.path.realpath(o) !== os.path.realpath(root)));
 }
 
+/** (major, minor, patch, released) of the version in a framework manifest; None when it cannot be read. */
+export function version_key(text) {
+  let version;
+  try {
+    version = $.str($.get(json.loads(text), "version", ""));
+  } catch ($$e) {
+    if ($.is_error($$e, $.ValueError, $.AttributeError)) {
+      return null;
+    } else {
+      throw $$e;
+    }
+  }
+  const m = re.match(String.raw`(\d+)\.(\d+)\.(\d+)(-.+)?$`, version);
+  return ($.T(m) ? $.tuple([$.tuple([$.int(m.group(1)), $.int(m.group(2)), $.int(m.group(3)), ($.T(m.group(4)) ? 0 : 1)]), version]) : null);
+}
+
+/** One line when the default branch or another worktree has a newer framework than this checkout: an upgrade or
+ * a fix reaches only the branch it is committed to. "" when not, or when this folder has no manifest. */
+export function newer_framework(cfg) {
+  let other;
+  const [root, rel] = [$.at(cfg, "_repo_root"), "aidlc/.framework-manifest.json"];
+  const read = (d) => (os.path.isfile(os.path.join(d, rel)) ? $.open(os.path.join(d, rel), { encoding: "utf-8" }).read() : "");
+  const here = version_key(read(root));
+  if (!$.T(here)) {
+    return "";
+  }
+  const prefix = $.strip(git(root, "rev-parse", "--show-prefix"));
+  const main = $.or($.get($.at(cfg, "project"), "default_branch"), () => "main");
+  let found = $.arr($.tuple([main, `origin/${$.str(main)}`])).map((ref) => $.tuple([`\`${$.str(ref)}\``, git(root, "show", `${$.str(ref)}:${prefix}${rel}`)]));
+  found = $.iadd(found, $.arr($.slice(checkouts(cfg), 1)).map((d) => $.tuple([`the worktree ${$.str(d)}`, read(d)])));
+  let [best, where] = [here, ""];
+  for (const [name, text] of $.iter(found)) {
+    other = version_key(text);
+    if ($.T(other) && $.gt($.at(other, 0), $.at(best, 0))) {
+      [best, where] = [other, name];
+    }
+  }
+  if (!$.T(where)) {
+    return "";
+  }
+  return `the framework here is ${$.str($.at(here, 1))}, and ${$.str(where)} has ${$.str($.at(best, 1))}: its fixes and checks do not apply to this work until that upgrade is merged into this branch`;
+}
+
 /** {name: [where]} for the entries of folder `rel` in every worktree ("here" for this one) and branch. */
 export function names_everywhere(rel, cfg) {
   let folder;

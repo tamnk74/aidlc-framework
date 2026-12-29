@@ -68,6 +68,9 @@ def framework_pairs(cfg):
 def check_framework(cfg, rep):
     root = cfg["_repo_root"]
     skills_dir, agents_dir = (os.path.join(root, cfg["framework"][k]) for k in ("skills_dir", "agents_dir"))
+    older = aidlc_config.newer_framework(cfg)
+    if older:
+        rep.warn("framework", older)
     # 1. mirrors
     for src, dst in framework_pairs(cfg):
         a, b = tree(src), tree(dst)
