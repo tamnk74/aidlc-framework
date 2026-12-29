@@ -493,6 +493,20 @@ feature lane by itself.
 one feature folder, with a story and a ticket each, in units small enough for one person to review. The pages and the spec can be put to
 the approver in one sitting, each named. Picking items from a list of ideas is the intent; it is not G1 or G2 (R4).
 
+**Try it early.** When there is something a person can see or use, bolt 1 is the thinnest path they can run themselves, from
+their own input to a result, even with one kind of input and no settings. Hand it over (`aidlc-delivery-report`, "Hand over a
+build") before its full test round and review, and before anything else is built on it. A feature added during a build starts the
+same way. The slice is not a shortcut past the checks: each task still starts with its failing test; a fault that can lose or
+expose the person's data is repaired first, or they try it on a copy; the page says what is untested and unreviewed; and a try
+is not a release, so no gate changes.
+
+**Only as many agents as the computer carries.** Agents that build, test or run a model share one machine, with every other
+session on it. Before starting one, look at its cores, free memory and load (`uptime`; `nproc` or `sysctl -n hw.ncpu`;
+`free -g` or `memory_pressure`; on Windows, Task Manager). Run at most one for every 4 cores and every 8 GB of memory, whichever
+gives fewer: two on a laptop with 10 cores and 24 GB. One may always run; start another only while the load is below the number
+of cores, and start no run that needs more memory than is free. Agents that only read and write do not count. The rest wait
+their turn: say how many are running and how many wait.
+
 **Built already, in no lane.** Merging does not settle it. `lane_check.py --merged` lists such commits on the default branch, and the
 status shows a feature whose code is committed with no G2 as "Built", not as a fresh requirements step. `aidlc_gate.py all --root NNN`
 puts its open gates on one page. The people who approve gates decide on what was built, and the rows say it came after the build;

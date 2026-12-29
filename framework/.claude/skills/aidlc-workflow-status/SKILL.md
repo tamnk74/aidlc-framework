@@ -61,6 +61,17 @@ The user wants fewer interruptions, not fewer decisions.
 5. Gates still open at the end go on one page: `aidlc_gate.py all --root NNN`. One message may decide several
    gates, but it has to name them; "looks good" is not four approvals. Ask.
 
+### Pace
+
+Two rules from framework.md, section 9, for any build:
+
+- **Try it early.** Get the person a thin path they can run, from their input to a result, before its full test round and review,
+  and before building more on it. A feature they add on the way starts the same way. Tests still come first, data faults are
+  repaired or the try uses a copy, and the handover page says what is unreviewed.
+- **Agents fit the computer.** Before starting an agent that builds, tests or runs a model, check cores, free memory and load.
+  At most one per 4 cores and per 8 GB, whichever is fewer; beyond the first, only while load is below the core count. Say how
+  many wait.
+
 ### Building ahead
 
 The person said to build before they read the spec. What cannot be made up afterwards has to be kept while you build:
@@ -74,7 +85,7 @@ The person said to build before they read the spec. What cannot be made up after
    stays empty.
 4. **After each task**: the baseline check, then `batch_check.py`, `tier_check.py` and, for Tier 3, `mutation_check.py`, with `--root` and
    `--ticket`. Over the size cap: split the next task thinner.
-5. **After each feature, before the next one**: a fresh-context review (`aidlc-code-review`), and use the product as a person would. A mistake
+5. **First, a path to try** (Pace, above): hand it over, then go on. **After each feature, before the next one**: a fresh-context review (`aidlc-code-review`), and use the product as a person would. A mistake
    found at the end has been copied into every feature by then.
 6. **At the end**: `aidlc_gate.py G3 --root NNN` without a ticket checks every finished task on one page. Write the
    handover page (`aidlc-delivery-report`, "Hand over a build") and end with it. Say that the build rests on a draft spec.

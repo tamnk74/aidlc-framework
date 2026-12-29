@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **New:** "Try it early": the first bolt of anything a person uses is a thin path they can run, handed to them before its
+  full test round and review. Each task still starts with a failing test, and no gate changes.
+- **New:** a limit on agents that build, test or run models: one per 4 cores and 8 GB of memory, and more than one only
+  while the computer's load is below its core count.
+
 ## 0.3.0 (2026-12-27)
 
 **After you upgrade**

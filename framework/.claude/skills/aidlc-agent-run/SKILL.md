@@ -45,6 +45,8 @@ The unattended agent never runs against real infrastructure, never starts or sto
 - One ticket per branch or worktree when several people or agents work at once; the worktree is discarded after merge. A feature branch may
   hold several tickets, one after another, but never two in one commit: `batch_check.py`, `tier_check.py` and `mutation_check.py` then
   measure the commits that name the ticket, also after the merge, and each ticket still gets its own review.
+- Agents share one computer. Before starting another that builds, tests or runs a model, check cores, free memory and load:
+  at most one per 4 cores and per 8 GB, and beyond the first only while load is below the core count (framework.md, section 9).
 - Several agents building several features: each diff gets the fresh-context review (`aidlc-reviewer-agent`) and passes the baseline check **before** it is stacked onto the others. A review left to the end finds the same mistake copied across features, and every fix then has to be carried through the stack.
 - One agent at a time uses a shared test environment (a test cluster, database or port); the others run unit tests only.
 - The size cap counts code, not records: `aidlc/` files, lockfiles and snapshots do not count.
