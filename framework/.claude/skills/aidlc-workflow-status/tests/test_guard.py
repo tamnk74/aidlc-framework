@@ -157,6 +157,84 @@ class Guard(unittest.TestCase):
         self.assertEqual(self.sh("git tag v1"), "deny")
         self.assertEqual(self.sh("git checkout main && git merge feat/x"), "deny")
 
+    def agent_push(self, on=True):
+        self.write("aidlc/config.local.toml", f"[guard]\nagent_push = {'true' if on else 'false'}\n")
+
+    def test_agent_push_lets_the_main_session_push_a_work_branch(self):
+        self.agent_push()
+        ok = ["git push", "git push -u origin feat/x", "git push origin HEAD", "git push -q --set-upstream origin HEAD 2>&1 | tail -3",
+              "git push origin feature/a bugfix/b", "git push origin hotfix/c:hotfix/c", "git push origin HEAD:refs/heads/fix/d",
+              "git checkout -b hotfix/z && git push -u origin hotfix/z", "git push --dry-run origin feat/x > /dev/null", "git -C . push origin feat/x"]
+        self.each("", ok)
+        self.each("deny", ok[:2], agent_id="a1")
+
+    def test_agent_push_reaches_no_shared_branch(self):
+        self.agent_push()
+        self.each("deny", ["git push origin main", "git push origin develop", "git push origin release/1.0", "git push origin HEAD:main",
+                           "git push origin feat/x:develop", "git push origin feat/x main", "git push origin feat/x:refs/heads/main",
+                           "git checkout main && git push", "git checkout develop; git push origin HEAD", "git checkout - && git push",
+                           "git checkout feat/typo; git push", "git branch -m develop && git push", "git push . feat/x",
+                           "git push origin refs/tags/feat/x", "git push origin tag v1", "git push origin 'refs/heads/*'", "git push origin $B",
+                           "git push https://example.test/r.git feat/x", "git push ../other feat/x"])
+        self.git("checkout", "-q", "main")
+        self.each("deny", ["git push", "git push origin HEAD", "git push -u origin"])
+
+    def test_agent_push_takes_only_flags_it_knows(self):
+        self.agent_push()
+        self.each("deny", [f"git push {f} origin feat/x" for f in (
+            "-f", "-uf", "--force", "--force-with-lease", "-d", "--delete", "--del", "--mirror", "--mirr", "--prune", "--pru", "--tags", "--tag",
+            "--follow-tags", "--all", "--branches", "--no-verify", "--receive-pack=x")])
+        self.each("deny", ["git push origin +feat/x", "git push origin :feat/x", "git -c push.default=matching push", "git --git-dir=../o/.git push",
+                           "git send-pack origin feat/x", "git subtree push --prefix d origin feat/x"])
+
+    def test_agent_push_refuses_when_gits_own_settings_send_it_elsewhere(self):
+        self.agent_push()
+        for key, value, named in (("push.default", "upstream", ""), ("push.default", "matching", ""), ("remote.origin.push", "HEAD:main", ""),
+                                  ("remote.origin.mirror", "true", "deny"), ("push.followTags", "true", "deny")):
+            self.git("config", key, value)
+            self.assertEqual((self.sh("git push"), self.sh("git push origin feat/x")), ("deny", named), key)
+            self.git("config", "--unset", key)
+        self.git("config", "push.default", "current")
+        self.assertEqual(self.sh("git push"), "")
+
+    def test_agent_push_allows_a_push_and_nothing_else(self):
+        self.agent_push()
+        self.each("deny", ["git push origin feat/x && git tag v1", "gh pr merge 12", "gh pr review 12 --approve", "gh release create v1"])
+        self.assertEqual(self.call("mcp__github__merge_pull_request", {"number": 1})[0], "deny")
+        self.assertEqual(self.sh("git checkout main && git merge feat/x"), "ask")
+
+    def test_agent_push_is_personal_and_strict_or_team_mode_switches_it_off(self):
+        self.write("aidlc/config.toml", "[guard]\nagent_push = true\n")
+        self.assertEqual(self.sh("git push"), "deny")
+        self.agent_push()
+        self.assertEqual(self.sh("git push"), "")
+        for text in ("[gates]\nstrict = true\n", '[project]\nmode = "team"\n'):
+            self.write("aidlc/config.toml", text)
+            self.assertEqual(self.sh("git push"), "deny", text)
+        self.write("aidlc/config.toml", '[project]\nmode = "solo"\n')
+        self.agent_push(False)
+        self.assertEqual(self.sh("git push"), "deny")
+
+    def test_agent_push_holds_in_the_worktrees_of_the_checkout_that_has_it(self):
+        self.agent_push()
+        self.git("add", "aidlc/config.toml")
+        self.git("commit", "-qm", "config")
+        tree = os.path.join(self.tmp, "tree")
+        self.git("worktree", "add", "-q", "-b", "feat/y", tree)
+        self.assertEqual(self.sh("git push -u origin HEAD", cwd=tree), "")
+        self.assertEqual(self.sh("git push origin main", cwd=tree), "deny")
+
+    def test_agent_push_does_not_reach_another_repository(self):
+        self.agent_push()
+        other = os.path.join(self.tmp, "other")
+        subprocess.run(["git", "init", "-q", "-b", "feat/x", other], check=True)
+        self.each("deny", ["cd other && git push origin feat/x", "git -C other push origin feat/x"])
+
+    def test_an_agent_cannot_switch_agent_push_on_by_itself(self):
+        path = os.path.join(self.tmp, "aidlc/config.local.toml")
+        self.assertEqual(self.call("Write", {"file_path": path, "content": "[guard]\nagent_push = true\n"})[0], "ask")
+        self.each("deny", ["echo 'agent_push = true' >> aidlc/config.local.toml"])
+
     def test_another_default_branch_and_specs_folder_are_read_from_the_config(self):
         self.write("aidlc/config.toml", '[project]\ndefault_branch = "trunk"\n[specs]\nroot = "work/specs"\ngate_log = "log.md"\n')
         self.assertEqual(self.sh("git checkout trunk && git merge feat/x"), "ask")

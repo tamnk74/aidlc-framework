@@ -18,6 +18,10 @@ dontAsk modes, where a prompt is not certain to reach a person.
 `[guard]` in aidlc/config.toml sets push, tag or merge to "ask" or "deny"; nothing turns a rule off there. `[gates] strict`
 switches on strict mode, here or on the default branch.
 
+`[guard] agent_push = true` lets the main session push a work branch (feature/, bugfix/, hotfix/ and the others in WORK_BRANCH) and
+nothing else: no default, develop or release branch, no force, delete or tag. It is read only from aidlc/config.local.toml, which is
+personal and not committed; strict and team mode switch it off. A push it does not recognise is refused as before.
+
 What it is not: a sandbox. It reads the command text, so a script that pushes, or a file name hidden in a variable, gets
 past it. Branch protection on the server is the control that cannot be talked around; keep it on.
 Standard library only; works on any Python 3.
@@ -26,7 +30,7 @@ import json, os, re, shlex, subprocess, sys
 
 DEFAULTS = {"push": "deny", "tag": "deny", "merge": "ask"}
 NO_PROMPT = ("bypassPermissions", "dontAsk")
-OWN_FILES = (".claude/hooks/aidlc_guard.py", ".claude/settings.json", ".claude/settings.local.json")
+OWN_FILES = (".claude/hooks/aidlc_guard.py", ".claude/settings.json", ".claude/settings.local.json", "aidlc/config.local.toml")
 WRAPPERS = {"sudo", "env", "command", "nohup", "time", "exec", "xargs", "timeout", "nice", "builtin", "stdbuf", "then", "do", "else",
             "if", "elif", "while", "until", "!", "{"}
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
@@ -38,6 +42,10 @@ GIT_VALUE_OPTS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec
 API_WRITE = re.compile(r"/pulls/\d+/(merge|reviews)|/merges\b|/git/refs|/releases\b|/merge_requests/\d+/(merge|approve)|mergePullRequest|addPullRequestReview")
 MCP_REMOTE = re.compile(r"(merge_pull_request|merge_merge_request|push_files|approve_merge_request|enable_auto_merge)$")
 SEPARATORS = set(";&|()\n")
+# What `agent_push` may push: a branch for one piece of work, which reaches the default branch only through a review
+WORK_BRANCH = re.compile(r"(feature|feat|bugfix|fix|hotfix|chore|docs|refactor|test|perf|style|build|ci|spike)/[\w][\w./-]*")
+# git takes shortened options (`--del`), so the safe ones are listed and the rest refused
+PUSH_FLAGS = re.compile(r"-[uqvn]+|--(set-upstream|quiet|verbose|progress|no-progress|porcelain|dry-run|atomic)")
 # The same words as delegated() in aidlc_specs.py: the approver cell, then plain words in the notes
 IN_ADVANCE = (re.compile(r"(?i)\bby (a )?(standing )?delegation\b|\bstanding (delegation|approval)\b|\bby proxy\b"),
               re.compile(r"(?i)\bno(body| person| one) (has )?read\b"))
@@ -118,6 +126,77 @@ def current_branch(where):
         return ""
 
 
+def common_dir(where):
+    """The .git folder that a checkout shares with its worktrees, or ""."""
+    try:
+        p = subprocess.run(["git", "-C", where, "rev-parse", "--git-common-dir"], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return os.path.realpath(os.path.join(where, p.stdout.strip())) if p.returncode == 0 else ""
+
+
+def agent_push(where, P):
+    """Did the person let the main session push work branches of the repository at `where`? Their personal file says so, in this
+    checkout or, since git does not copy it into a worktree, in the main one."""
+    try:
+        import tomllib
+    except ImportError:
+        return False
+    shared = common_dir(P["root"]) if P["root"] else ""
+    if not shared or common_dir(where) != shared or strict(where, P):
+        return False
+    for d in (P["root"], os.path.dirname(shared)):
+        try:
+            with open(os.path.join(d, "aidlc", "config.local.toml"), encoding="utf-8") as f:
+                guard = tomllib.loads(f.read()).get("guard")
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError):
+            return False
+        return isinstance(guard, dict) and guard.get("agent_push") is True
+    return False
+
+
+def work_push(options, args, where, st, P):
+    """Does this `git push` do nothing but add commits to work branches of a named remote?"""
+    if any(o != "-C" for o in options):
+        return False                                  # -c and --git-dir change what the rest means
+    words, k = [], 0
+    while k < len(args):                              # redirections are not arguments of git
+        if set(args[k]) <= set("<>&|"):
+            if words and words[-1].isdigit():
+                words.pop()
+            k += 2
+        else:
+            words.append(args[k])
+            k += 1
+    names = [w for w in words if not w.startswith("-")]
+    if any(w.startswith("-") and not PUSH_FLAGS.fullmatch(w) for w in words) or not re.fullmatch(r"\w[\w.-]*", (names + ["origin"])[0]):
+        return False
+    try:
+        p = subprocess.run(["git", "-C", where, "config", "--get-regexp", r"^(push\.(default|followtags)|remote\..*\.(push|mirror))$"],
+                           capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    for line in p.stdout.splitlines():
+        key, value = (line.split(" ", 1) + [""])[:2]
+        if key == "push.followtags" or key.endswith(".mirror"):
+            if value != "false":
+                return False
+        elif len(names) < 2 and not (key == "push.default" and value in ("simple", "current", "nothing")):
+            return False                              # with no branch named, these choose it
+    here = "" if st.get("moved") else current_branch(where)      # a switch earlier in this command may fail: then name the branch
+    for ref in names[1:] or ["HEAD"]:
+        source, colon, target = ref.partition(":")
+        if not source:
+            return False
+        target = target if colon else here if source in ("HEAD", "@") else source
+        target = target[len("refs/heads/"):] if target.startswith("refs/heads/") else target
+        if target == P["branch"] or not WORK_BRANCH.fullmatch(target):
+            return False
+    return True
+
+
 def protected(path, cwd, P):
     """'gates' for a gate log, 'guard' for this hook and the settings that load it, else ''."""
     path = path.replace("\\", "/").strip("'\"")
@@ -171,23 +250,30 @@ def strip_wrappers(words):
 
 def check_git(words, st, P):
     """words after `git`. Tracks a branch switch, so `git checkout main && git merge x` is read right."""
-    where, i = st["cwd"], 0
+    where, i, options = st["cwd"], 0, []
     while i < len(words) and words[i].startswith("-"):
         if words[i] == "-c" and i + 1 < len(words) and re.match(r"(?i)alias\..*\b(push|merge|tag)\b", words[i + 1]):
             raise Finding("push", "a git alias made on the command line hides a push, merge or tag")
         if words[i] == "-C" and i + 1 < len(words):
             where = os.path.join(where, words[i + 1])
+        options.append(words[i])
         i += 2 if words[i] in GIT_VALUE_OPTS else 1
     sub, args = (words[i], words[i + 1:]) if i < len(words) else ("", [])
     names = [a for a in args if not a.startswith("-")]
     if sub in ("push", "send-pack") or (sub in ("subtree", "lfs") and names[:1] == ["push"]):
-        raise Finding("push", "`git push` sends work to the shared repository")
+        if not P["main_session"] or not agent_push(where, P):
+            raise Finding("push", "`git push` sends work to the shared repository")
+        if sub != "push" or not work_push(options, args, where, st, P):
+            raise Finding("push", "`agent_push` covers a plain push to a work branch such as feature/, bugfix/ or hotfix/, and this is not "
+                                  "one, or the guard cannot tell where it goes: name the branch, as in `git push -u origin feat/x`")
     if sub == "tag":
         listing = not args or any(re.match(r"^(-l|--list|-n\d*|--contains|--no-contains|--merged|--no-merged|--points-at|--sort|-v|--verify|--format)", a) for a in args)
         if not listing or any(a in ("-d", "--delete", "-f", "--force", "-a", "-s", "-m") for a in args):
             raise Finding("tag", "a version tag is a release, and people release")
     on = st["branch"] or current_branch(where)
     main = P["branch"]
+    if sub in ("checkout", "switch", "symbolic-ref", "config") or (sub == "branch" and any(re.match(r"^(-[a-zA-Z]*[mM]|--move)", a) for a in args)):
+        st["moved"] = True
     if sub in ("checkout", "switch") and "--" not in args:
         made = next((args[k + 1] for k, a in enumerate(args[:-1]) if a in ("-b", "-B", "-c", "-C", "--create")), None)
         st["branch"] = made or (names[0] if names and not (len(names) > 1) else st["branch"])
@@ -337,6 +423,7 @@ def judge(call):
     """(decision, reason) or None."""
     tool, ti, cwd = call.get("tool_name", ""), call.get("tool_input") or {}, call.get("cwd") or os.getcwd()
     P = project(cwd)
+    P["main_session"] = not call.get("agent_id")
     try:
         if tool in ("Bash", "PowerShell"):
             check_shell(str(ti.get("command", "")), cwd, P)
