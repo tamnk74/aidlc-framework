@@ -264,6 +264,10 @@ export function main() {
   ap.add_argument("--format", { default: "md", choices: ["md", "json"] });
   ap.add_argument("--in-overview", { action: "store_true", help: argparse.SUPPRESS });  // the overview reads the commits once, for all
   const a = ap.parse_args();
+  const older = ($.method(a, "format") === "md" && !$.T(a.in_overview) ? aidlc_config.newer_framework(aidlc_config.load()) : "");
+  if ($.T(older)) {
+    $.print(`Note: ${$.str(older)}.\n`);
+  }
   if ($.T(a.worktrees)) {
     overview(every_worktree(aidlc_config.load()), $.method(a, "format"), "every worktree");
     return;

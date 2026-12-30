@@ -87,6 +87,10 @@ export function check_framework(cfg, rep) {
   let title, wording, rel, a, b, diff, s, head, fm, name, text, n, said, settings, entries, on, p, e;
   const root = $.at(cfg, "_repo_root");
   const [skills_dir, agents_dir] = $.unpack($.arr($.tuple(["skills_dir", "agents_dir"])).map((k) => os.path.join(root, $.at($.at(cfg, "framework"), k))), 2);
+  const older = aidlc_config.newer_framework(cfg);
+  if ($.T(older)) {
+    rep.warn("framework", older);
+  }
   // 1. mirrors
   for (const [src, dst] of $.iter(framework_pairs(cfg))) {
     [a, b] = [tree(src), tree(dst)];

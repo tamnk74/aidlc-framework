@@ -230,6 +230,9 @@ def main():
     ap.add_argument("--format", default="md", choices=["md", "json"])
     ap.add_argument("--in-overview", action="store_true", help=argparse.SUPPRESS)  # the overview reads the commits once, for all
     a = ap.parse_args()
+    older = aidlc_config.newer_framework(aidlc_config.load()) if a.format == "md" and not a.in_overview else ""
+    if older:
+        print(f"Note: {older}.\n")
     if a.worktrees:
         overview(every_worktree(aidlc_config.load()), a.format, "every worktree")
         return

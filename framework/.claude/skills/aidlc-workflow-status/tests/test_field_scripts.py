@@ -4,7 +4,7 @@
 Each one is a checker that was wrong in use: it failed good work, passed on nothing, or did not see the work at all.
 Standard library only.
 """
-import concurrent.futures, glob, json, os, re, subprocess, sys, unittest
+import concurrent.futures, glob, json, os, re, subprocess, sys, unittest, unittest.mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "scripts")]
@@ -294,6 +294,64 @@ class AuditSeesRunsNobodyAnnounced(Fixture):
         self.collect(folder="u")
         rows, out = self.collect(self.use("Skill", skill="aidlc-audit"), more=("u",))
         self.assertIn("2 session(s) read", out)
+
+    def test_a_build_after_a_status_call_is_not_billed_to_it(self):
+        status = self.use("Skill", skill="aidlc-workflow-status")
+        look = self.use("Read", file_path="/p/aidlc/specs/001-demo/gates.md")
+        for first_of_build in (self.use("Edit", file_path="/p/src/a.ts"), self.use("Agent", subagent_type="general-purpose", prompt="build 001")):
+            rows, _ = self.collect(status, look, first_of_build, *[self.use("Edit", file_path="/p/src/a.ts")] * 5)
+            self.assertEqual([(r["name"], r["api_calls"]) for r in rows if r["name"] != "(no skill)"], [("aidlc-workflow-status", "2")])
+
+    def test_a_build_by_shell_after_a_status_call_is_not_billed_to_it(self):
+        rows, _ = self.collect(self.use("Skill", skill="aidlc-workflow-status"), *[self.use("Bash", command="cat > src/a.ts")] * 40)
+        self.assertEqual([r["api_calls"] for r in rows], ["1"])
+
+    def test_sessions_of_the_claude_folder_in_use_are_read_with_the_default_one(self):
+        name = re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(self.tmp))
+        for folder, session in (("home/.claude", "s1"), ("work", "s2")):
+            self.write(f"{folder}/projects/{name}/{session}.jsonl", json.dumps(
+                {"type": "user", "timestamp": "2026-01-05T10:00:00Z", "message": {"role": "user", "content": "hi"}}) + "\n")
+        home = os.path.join(self.tmp, "home")
+        with unittest.mock.patch.dict(os.environ, {"HOME": home, "USERPROFILE": home, "CLAUDE_CONFIG_DIR": os.path.join(self.tmp, "work")}):
+            out = self.run_script("aidlc-audit", "audit.py", "collect")[1]
+        self.assertIn("2 session(s) read", out)
+
+
+class OlderFrameworkHere(Fixture):
+    """A fix reached the default branch, and the branches in use kept the old scripts without a word."""
+
+    def manifest(self, version):
+        self.write("aidlc/.framework-manifest.json", json.dumps({"version": version, "files": {}}))
+
+    def git(self, *args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", self.tmp, *args], check=True, capture_output=True)
+
+    def both(self):
+        return [self.run_script("aidlc-workflow-status", s)[1] for s in ("aidlc_doctor.py", "aidlc_status.py")]
+
+    def branches(self, main, here):
+        self.git("init", "-q", "-b", "main")
+        self.manifest(main); self.git("add", "-A"); self.git("commit", "-qm", "a")
+        self.git("switch", "-qc", "work")
+        self.manifest(here); self.git("commit", "-qam", "b", "--allow-empty")
+
+    def test_a_newer_framework_on_the_default_branch_is_said(self):
+        self.branches("0.3.0", "0.1.0")
+        for out in self.both():
+            self.assertIn("is 0.1.0, and `main` has 0.3.0", out)
+
+    def test_a_newer_framework_in_another_worktree_is_said(self):
+        self.branches("0.1.0", "0.1.0")
+        other = os.path.join(self.tmp, "other")
+        self.git("worktree", "add", "-q", other, "-b", "upgrade")
+        self.write("other/aidlc/.framework-manifest.json", json.dumps({"version": "0.2.0"}))
+        for out in self.both():
+            self.assertRegex(out, r"is 0\.1\.0, and .*other.* has 0\.2\.0")
+
+    def test_the_same_or_an_older_one_elsewhere_says_nothing(self):
+        self.branches("0.2.0-dev", "0.2.0")
+        for out in self.both():
+            self.assertNotIn("framework here is", out)
 
 
 class CommitHook(Develop):

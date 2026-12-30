@@ -17,12 +17,12 @@ Usage:
 
 What it measures, and from where:
 - Runs: one row per AI-DLC skill or /aidlc command run, read from Claude Code's session transcripts
-  (~/.claude/projects/<project>/*.jsonl). A run starts when a person types an AI-DLC command or the model
+  (projects/<project>/*.jsonl under $CLAUDE_CONFIG_DIR and ~/.claude). A run starts when a person types an AI-DLC command or the model
   calls an AI-DLC skill, and ends at the next one, at an idle gap (audit.idle_minutes) or at the end of the
   session. Subagents count towards the run that started them. A model that opens a skill's SKILL.md or runs its script
   without calling the skill has used it too: that is a run of kind "read", and it ends after READ_GAP tool calls in a
   row that touch nothing of AI-DLC, so the product work that follows is not counted with it. The status, doctor and gate
-  scripts start no run.
+  scripts start no run. A status run ends the same way, and at once when it writes outside AI-DLC or starts an agent.
 - Work on a spec folder outside every run ("Act as all roles and build it") is a run too, named "(no skill)":
   it is AI-DLC work, but no skill's instructions were loaded for it.
 - A forked or resumed session starts with a copy of the old one. Each API message counts once, in one session.
@@ -81,9 +81,12 @@ export const HARNESS = $.tuple([
   "This session is being continued", "[Request interrupted",
 ]);
 // ---------- collect ----------
-/** Claude Code keeps a project's sessions under ~/.claude/projects/<path with every symbol as '-'>. */
-export function transcript_dir(root) {
-  return os.path.expanduser(os.path.join("~", ".claude", "projects", re.sub("[^A-Za-z0-9]", "-", root)));
+/** Claude Code keeps a project's sessions under projects/<path with every symbol as '-'> in its config folder:
+ * $CLAUDE_CONFIG_DIR when set, else ~/.claude. Both are read, for a person who works with more than one. */
+export function transcript_dirs(root) {
+  const name = re.sub("[^A-Za-z0-9]", "-", root);
+  const homes = [$.or($.get(os.environ, "CLAUDE_CONFIG_DIR"), () => ""), os.path.join("~", ".claude")];
+  return $.list($.fromkeys(homes.filter((h) => $.T(h)).map((h) => os.path.realpath(os.path.expanduser(os.path.join(h, "projects", name))))));
 }
 
 export function load(path) {
@@ -236,6 +239,24 @@ export function quiet_marker(rec) {
     }
   }
   return null;
+}
+
+/** This record writes outside AI-DLC's folders, or hands work to an agent: more than a status report does. */
+export function builds(rec) {
+  let inp;
+  for (const b of $.iter(($.get(rec, "type") === "assistant" ? blocks(rec) : []))) {
+    if ($.get(b, "type") !== "tool_use") {
+      continue;
+    }
+    inp = $.or($.get(b, "input"), () => $.dict());
+    if ($.in_($.get(b, "name"), $.tuple(["Write", "Edit", "NotebookEdit"])) && !$.T($.search(AIDLC_PATH, $.str($.get(inp, "file_path", ""))))) {
+      return true;
+    }
+    if ($.in_($.get(b, "name"), $.tuple(["Agent", "Task"])) && $.get(inp, "subagent_type") !== "Explore") {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function blocks(rec) {
@@ -433,11 +454,16 @@ export function collect_session(path, cfg, phases, features, trees = null, claim
     if ($.T(quiet) && (!$.T(cur) || ($.at(cur, "kind") === "read" && !$.eq($.at(cur, "name"), $.at(quiet, 1))))) {
       mk = quiet;
     }
-    if ($.T(cur) && $.at(cur, "kind") === "read" && !$.T(mk)) {
+    if ($.T(cur) && $.in_($.at(cur, "name"), ONE_TURN) && !$.T(mk) && $.T(builds(r))) {
+      $.append(runs, cur);
+      cur = null;
+    }
+    if ($.T(cur) && ($.at(cur, "kind") === "read" || $.in_($.at(cur, "name"), ONE_TURN)) && !$.T(mk)) {
       n = touches(r);
       $.put(cur, "idle", ($.lt(n, 0) ? 0 : $.plus($.at(cur, "idle"), n)));
       $.put(cur, "useful", ($.lt(n, 0) ? ($.len($.at(cur, "recs")) + 1) : $.at(cur, "useful")));
       if ($.ge($.at(cur, "idle"), READ_GAP)) {
+        $.put(cur, "cut", true);
         $.append(runs, cur);
         cur = null;
       }
@@ -461,7 +487,7 @@ export function collect_session(path, cfg, phases, features, trees = null, claim
   }
   for (run of $.iter(runs)) {
     $.put(run, "left_out", 0);
-    if ($.at(run, "kind") === "read") {
+    if ($.at(run, "kind") === "read" || ($.T($.get(run, "cut")) && $.in_($.at(run, "name"), ONE_TURN))) {
       [kept, rest] = [$.slice($.at(run, "recs"), null, $.at(run, "useful")), $.slice($.at(run, "recs"), $.at(run, "useful"))];
       calls = $.set($.arr(kept).flatMap((r) => $.arr(blocks(r)).filter((b) => $.get(b, "type") === "tool_use").map((b) => $.get(b, "id"))));
       $.put(run, "recs", $.plus(kept, $.arr(rest).filter((r) => $.arr(blocks(r)).some((b) => $.get(b, "type") === "tool_result" && $.in_($.get(b, "tool_use_id"), calls)))));
@@ -656,7 +682,7 @@ export function cmd_collect(cfg, a) {
   let recs, model, r, f, rows, sess;
   const trees = S.worktrees($.at(cfg, "_repo_root"));
   const own = $.get($.get(cfg, "audit", $.dict()), "transcripts_dir");
-  const dirs = $.or($.arr($.or(a.transcripts, () => [])).flatMap((group) => $.list(group)), () => ($.T(own) ? [own] : $.arr($.dict([[$.at(cfg, "_repo_root"), ""], ...$.items(trees)])).map((t) => transcript_dir(t))));
+  const dirs = $.or($.arr($.or(a.transcripts, () => [])).flatMap((group) => $.list(group)), () => ($.T(own) ? [own] : $.arr($.dict([[$.at(cfg, "_repo_root"), ""], ...$.items(trees)])).flatMap((t) => $.list(transcript_dirs(t)))));
   const files = $.sorted($.set(dirs.flatMap((d) => $.list(glob.glob(os.path.join(os.path.expanduser(d), "*.jsonl"))))));
   if (!(files.length > 0)) {
     sys.exit(`no transcripts in ${$.join(", ", dirs)} (pass --transcripts DIR)`);
