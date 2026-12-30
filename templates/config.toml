@@ -86,6 +86,10 @@ source = "{{review}}"
 push = "deny"                    # git push; merging or approving a pull request
 tag = "deny"                     # version tags and releases
 merge = "ask"                    # a local merge into the default branch
+# To let the agent push its work branches (feature/, bugfix/, hotfix/, ...), put these lines in aidlc/config.local.toml, not here:
+#   [guard]
+#   agent_push = true
+# It never covers {{default_branch}}, develop or release/, a force push, a delete or a tag. Strict and team mode switch it off.
 
 # Phase 5 Curate: where its records go and how often the instruction file is reviewed.
 [curate]

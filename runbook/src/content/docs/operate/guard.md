@@ -8,7 +8,7 @@ each tool call and holds the rules that matter most: people approve (R4), no sel
 
 | Claude tries to | The guard |
 |---|---|
-| `git push`; merge or approve a pull request | Refuses |
+| `git push`; merge or approve a pull request | Refuses; you can [allow pushes of work branches](#let-the-agent-push-its-branches) |
 | Create or delete a version tag; publish a release | Refuses |
 | Merge into the default branch, or move it by hand | Asks you |
 | Add or change a row in `gates.md` with the Edit tool | Asks you, and shows the row |
@@ -37,6 +37,20 @@ push = "deny"
 tag = "deny"
 merge = "ask"
 ```
+
+### Let the agent push its branches
+
+Put this in `aidlc/config.local.toml`, which is yours and is not committed. In `aidlc/config.toml` it has no effect.
+
+```toml
+[guard]
+agent_push = true
+```
+
+The main session may then push a branch whose name starts with `feature/`, `feat/`, `bugfix/`, `fix/`, `hotfix/`, `chore/`, `docs/`,
+`refactor/`, `test/`, `perf/`, `style/`, `build/`, `ci/` or `spike/`. It also holds in the worktrees of that checkout. Everything else is
+refused as before: the default branch, `develop`, `release/` and any other name, a force push, a delete, a tag, a merge of a pull
+request, and any push by a sub-agent. [Strict mode](/aidlc-framework/gates/#strict-mode) and team mode switch it off.
 
 A project installed before the guard existed has no `[guard]` table: these are the defaults. To take the guard out, delete its
 entry from `.claude/settings.json`; the doctor then warns, and `install.py upgrade <project> --restore` brings it back.

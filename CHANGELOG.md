@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **New: let the agent push its branches.** `[guard] agent_push = true` in your own `aidlc/config.local.toml` lets the main session push
+  work branches such as `feature/`, `bugfix/` and `hotfix/`. The default branch, `develop`, `release/`, force pushes, deletes, tags and
+  pull request merges are refused as before, and strict and team mode switch it off. The guard now asks before an agent edits that
+  file.
 - **New: solo and team mode.** `[project] mode = "team"` turns strict mode on and reads G3 from the GitHub pull request
   review. `solo`, the default, leaves your settings as written, so nothing changes for a project without the key.
   `install --mode solo|team` writes it; `--mode solo` also sets `[review] source = "record"`. To switch an installed

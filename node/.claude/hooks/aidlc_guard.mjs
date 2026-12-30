@@ -2347,13 +2347,17 @@ dontAsk modes, where a prompt is not certain to reach a person.
 `[guard]` in aidlc/config.toml sets push, tag or merge to "ask" or "deny"; nothing turns a rule off there. `[gates] strict`
 switches on strict mode, here or on the default branch.
 
+`[guard] agent_push = true` lets the main session push a work branch (feature/, bugfix/, hotfix/ and the others in WORK_BRANCH) and
+nothing else: no default, develop or release branch, no force, delete or tag. It is read only from aidlc/config.local.toml, which is
+personal and not committed; strict and team mode switch it off. A push it does not recognise is refused as before.
+
 What it is not: a sandbox. It reads the command text, so a script that pushes, or a file name hidden in a variable, gets
 past it. Branch protection on the server is the control that cannot be talked around; keep it on.
 Standard library only; works on any Python 3. */
 
 const DEFAULTS = $.dict({ push: "deny", tag: "deny", merge: "ask" });
 const NO_PROMPT = $.tuple(["bypassPermissions", "dontAsk"]);
-const OWN_FILES = $.tuple([".claude/hooks/aidlc_guard.mjs", ".claude/settings.json", ".claude/settings.local.json"]);
+const OWN_FILES = $.tuple([".claude/hooks/aidlc_guard.mjs", ".claude/settings.json", ".claude/settings.local.json", "aidlc/config.local.toml"]);
 const WRAPPERS = $.set([
   "sudo", "env", "command", "nohup", "time", "exec", "xargs", "timeout", "nice", "builtin", "stdbuf", "then", "do", "else",
   "if", "elif", "while", "until", "!", "{",
@@ -2369,6 +2373,10 @@ const GIT_VALUE_OPTS = $.set(["-C", "-c", "--git-dir", "--work-tree", "--namespa
 const API_WRITE = re.compile(String.raw`/pulls/\d+/(merge|reviews)|/merges\b|/git/refs|/releases\b|/merge_requests/\d+/(merge|approve)|mergePullRequest|addPullRequestReview`);
 const MCP_REMOTE = re.compile("(merge_pull_request|merge_merge_request|push_files|approve_merge_request|enable_auto_merge)$");
 const SEPARATORS = $.set(";&|()\n");
+// What `agent_push` may push: a branch for one piece of work, which reaches the default branch only through a review
+const WORK_BRANCH = re.compile(String.raw`(feature|feat|bugfix|fix|hotfix|chore|docs|refactor|test|perf|style|build|ci|spike)/[\w][\w./-]*`);
+// git takes shortened options (`--del`), so the safe ones are listed and the rest refused
+const PUSH_FLAGS = re.compile("-[uqvn]+|--(set-upstream|quiet|verbose|progress|no-progress|porcelain|dry-run|atomic)");
 // The same words as delegated() in aidlc_specs.mjs: the approver cell, then plain words in the notes
 const IN_ADVANCE = $.tuple([
   re.compile(String.raw`(?i)\bby (a )?(standing )?delegation\b|\bstanding (delegation|approval)\b|\bby proxy\b`),
@@ -2493,6 +2501,109 @@ function current_branch(where) {
   }
 }
 
+/** The .git folder that a checkout shares with its worktrees, or "". */
+function common_dir(where) {
+  let p;
+  try {
+    p = subprocess.run(["git", "-C", where, "rev-parse", "--git-common-dir"], { capture_output: true, text: true, timeout: 5 });
+  } catch ($$e) {
+    if ($.is_error($$e, $.OSError, subprocess.SubprocessError)) {
+      return "";
+    } else {
+      throw $$e;
+    }
+  }
+  return ($.eq(p.returncode, 0) ? os.path.realpath(os.path.join(where, $.strip(p.stdout))) : "");
+}
+
+/** Did the person let the main session push work branches of the repository at `where`? Their personal file says so, in this
+ * checkout or, since git does not copy it into a worktree, in the main one. */
+function agent_push(where, P) {
+  let f, guard;
+  const shared = ($.T($.at(P, "root")) ? common_dir($.at(P, "root")) : "");
+  if (!$.T(shared) || !$.eq(common_dir(where), shared) || $.T(strict(where, P))) {
+    return false;
+  }
+  for (const d of $.iter($.tuple([$.at(P, "root"), os.path.dirname(shared)]))) {
+    try {
+      const $$6 = $.open(os.path.join(d, "aidlc", "config.local.toml"), { encoding: "utf-8" });
+      f = $.enter($$6);
+      try {
+        guard = $.get(tomllib.loads(f.read()), "guard");
+      } finally {
+        $.exit($$6);
+      }
+    } catch ($$e) {
+      if ($.is_error($$e, $.FileNotFoundError)) {
+        continue;
+      } else if ($.is_error($$e, $.OSError, $.ValueError)) {
+        return false;
+      } else {
+        throw $$e;
+      }
+    }
+    return ($.isinstance(guard, $.dict) && $.get(guard, "agent_push") === true);
+  }
+  return false;
+}
+
+/** Does this `git push` do nothing but add commits to work branches of a named remote? */
+function work_push(options, args, where, st, P) {
+  let p, key, value, source, colon, target;
+  if ($.arr(options).some((o) => o !== "-C")) {
+    return false;  // -c and --git-dir change what the rest means
+  }
+  let [words, k] = [[], 0];
+  while (k < $.len(args)) {
+    // redirections are not arguments of git
+    if ($.le($.set($.at(args, k)), $.set("<>&|"))) {
+      if (words.length > 0 && $.isdigit($.at(words, -1))) {
+        $.pop(words);
+      }
+      k += 2;
+    } else {
+      $.append(words, $.at(args, k));
+      k += 1;
+    }
+  }
+  const names = words.filter((w) => !$.startswith(w, "-"));
+  if (words.some((w) => $.startswith(w, "-") && !$.T($.fullmatch(PUSH_FLAGS, w))) || !$.T(re.fullmatch(String.raw`\w[\w.-]*`, $.at($.plus(names, ["origin"]), 0)))) {
+    return false;
+  }
+  try {
+    p = subprocess.run(["git", "-C", where, "config", "--get-regexp", String.raw`^(push\.(default|followtags)|remote\..*\.(push|mirror))$`], { capture_output: true, text: true, timeout: 5 });
+  } catch ($$e) {
+    if ($.is_error($$e, $.OSError, subprocess.SubprocessError)) {
+      return false;
+    } else {
+      throw $$e;
+    }
+  }
+  for (const line of $.iter($.splitlines(p.stdout))) {
+    [key, value] = $.unpack($.slice($.plus($.split(line, " ", 1), [""]), null, 2), 2);
+    if (key === "push.followtags" || $.endswith(key, ".mirror")) {
+      if (value !== "false") {
+        return false;
+      }
+    } else if ($.len(names) < 2 && !(key === "push.default" && $.in_(value, $.tuple(["simple", "current", "nothing"])))) {
+      return false;  // with no branch named, these choose it
+    }
+  }
+  const here = ($.T($.get(st, "moved")) ? "" : current_branch(where));  // a switch earlier in this command may fail: then name the branch
+  for (const ref of $.iter($.or($.slice(names, 1), () => ["HEAD"]))) {
+    [source, colon, target] = $.unpack($.partition(ref, ":"), 3);
+    if (!$.T(source)) {
+      return false;
+    }
+    target = ($.T(colon) ? target : ($.in_(source, $.tuple(["HEAD", "@"])) ? here : source));
+    target = ($.startswith(target, "refs/heads/") ? $.slice(target, $.len("refs/heads/")) : target);
+    if ($.eq(target, $.at(P, "branch")) || !$.T($.fullmatch(WORK_BRANCH, target))) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /** 'gates' for a gate log, 'guard' for this hook and the settings that load it, else ''. */
 function protected_(path, cwd, P) {
   let low;
@@ -2518,12 +2629,12 @@ function protected_(path, cwd, P) {
 const HEREDOC = re.compile(String.raw`<<-?[ \t]*(['\"]?)(\w+)\1([^\n]*)\n(.*?)(?:\n[ \t]*\2(?=\s|\)|$)|\Z)`, re.S);
 /** Simple commands of a shell line, each a list of words. Separators inside quotes do not split. */
 function split(command) {
-  let $$6, $$7, $$8;
+  let $$7, $$8, $$9;
   const lex = shlex.shlex($.replace(command, "\\\n", " "), { posix: true, punctuation_chars: ";&|()<>\n" });
-  [$$8, $$7, $$6] = [" \t\r", "", true];
-  lex.whitespace = $$8;
-  lex.commenters = $$7;
-  lex.whitespace_split = $$6;
+  [$$9, $$8, $$7] = [" \t\r", "", true];
+  lex.whitespace = $$9;
+  lex.commenters = $$8;
+  lex.whitespace_split = $$7;
   let [out, now] = [[], []];
   for (const w of $.iter(lex)) {
     if ($.T(w) && $.le($.set(w), SEPARATORS)) {
@@ -2562,7 +2673,7 @@ function strip_wrappers(words) {
 /** words after `git`. Tracks a branch switch, so `git checkout main && git merge x` is read right. */
 function check_git(words, st, P) {
   let listing, made;
-  let [where, i] = [$.at(st, "cwd"), 0];
+  let [where, i, options] = [$.at(st, "cwd"), 0, []];
   while (i < $.len(words) && $.startswith($.at(words, i), "-")) {
     if ($.at(words, i) === "-c" && (i + 1) < $.len(words) && $.T(re.match(String.raw`(?i)alias\..*\b(push|merge|tag)\b`, $.at(words, (i + 1))))) {
       throw $.error(new Finding("push", "a git alias made on the command line hides a push, merge or tag"));
@@ -2570,12 +2681,18 @@ function check_git(words, st, P) {
     if ($.at(words, i) === "-C" && (i + 1) < $.len(words)) {
       where = os.path.join(where, $.at(words, (i + 1)));
     }
+    $.append(options, $.at(words, i));
     i += ($.in_($.at(words, i), GIT_VALUE_OPTS) ? 2 : 1);
   }
   const [sub, args] = $.unpack((i < $.len(words) ? $.tuple([$.at(words, i), $.slice(words, (i + 1))]) : $.tuple(["", []])), 2);
   const names = $.arr(args).filter((a) => !$.startswith(a, "-"));
   if ($.in_(sub, $.tuple(["push", "send-pack"])) || ($.in_(sub, $.tuple(["subtree", "lfs"])) && $.eq($.slice(names, null, 1), ["push"]))) {
-    throw $.error(new Finding("push", "`git push` sends work to the shared repository"));
+    if (!$.T($.at(P, "main_session")) || !$.T(agent_push(where, P))) {
+      throw $.error(new Finding("push", "`git push` sends work to the shared repository"));
+    }
+    if (sub !== "push" || !$.T(work_push(options, args, where, st, P))) {
+      throw $.error(new Finding("push", "`agent_push` covers a plain push to a work branch such as feature/, bugfix/ or hotfix/, and this is not one, or the guard cannot tell where it goes: name the branch, as in `git push -u origin feat/x`"));
+    }
   }
   if (sub === "tag") {
     listing = (!$.T(args) || $.arr(args).some((a) => $.T(re.match(String.raw`^(-l|--list|-n\d*|--contains|--no-contains|--merged|--no-merged|--points-at|--sort|-v|--verify|--format)`, a))));
@@ -2585,6 +2702,9 @@ function check_git(words, st, P) {
   }
   const on = $.or($.at(st, "branch"), () => current_branch(where));
   const main = $.at(P, "branch");
+  if ($.in_(sub, $.tuple(["checkout", "switch", "symbolic-ref", "config"])) || (sub === "branch" && $.arr(args).some((a) => $.T(re.match("^(-[a-zA-Z]*[mM]|--move)", a))))) {
+    $.put(st, "moved", true);
+  }
   if ($.in_(sub, $.tuple(["checkout", "switch"])) && !$.in_("--", args)) {
     made = $.first($.enumerate($.slice(args, null, -1)), ([k, a]) => ($.in_(a, $.tuple(["-b", "-B", "-c", "-C", "--create"]))), ([k, a]) => $.at(args, $.plus(k, 1)), null);
     $.put(st, "branch", $.or(made, () => (names.length > 0 && !($.len(names) > 1) ? $.at(names, 0) : $.at(st, "branch"))));
@@ -2749,12 +2869,12 @@ function check_edit(tool_input, cwd, P) {
     return;
   }
   try {
-    const $$9 = $.open(os.path.join(cwd, path), { encoding: "utf-8" });
-    f = $.enter($$9);
+    const $$10 = $.open(os.path.join(cwd, path), { encoding: "utf-8" });
+    f = $.enter($$10);
     try {
       before = f.read();
     } finally {
-      $.exit($$9);
+      $.exit($$10);
     }
   } catch ($$e) {
     if ($.is_error($$e, $.OSError)) {
@@ -2786,6 +2906,7 @@ function judge(call) {
   let f, decision, why;
   const [tool, ti, cwd] = [$.get(call, "tool_name", ""), $.or($.get(call, "tool_input"), () => $.dict()), $.or($.get(call, "cwd"), () => os.getcwd())];
   const P = project(cwd);
+  $.put(P, "main_session", !$.T($.get(call, "agent_id")));
   try {
     if ($.in_(tool, $.tuple(["Bash", "PowerShell"]))) {
       check_shell($.str($.get(ti, "command", "")), cwd, P);
