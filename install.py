@@ -368,9 +368,11 @@ def detect(target, ci=False):
         except ValueError:
             pkg = {}
         name, desc = pkg.get("name") or name, pkg.get("description", "")
-        pm = "pnpm" if has("pnpm-lock.yaml") else "yarn" if has("yarn.lock") else "bun" if has("bun.lockb") else "npm"
-        run = lambda s: f"{pm} {s}" if pm in ("yarn", "pnpm") else f"{pm} run {s}"
         scripts = pkg.get("scripts", {})
+        # A project with no packages has no lockfile: then a script that starts bun says what runs it
+        pm = ("pnpm" if has("pnpm-lock.yaml") else "yarn" if has("yarn.lock") else "bun" if has("bun.lockb") or has("bun.lock")
+              else "npm" if has("package-lock.json") or not any(str(v).startswith("bun ") for v in scripts.values()) else "bun")
+        run = lambda s: f"{pm} {s}" if pm in ("yarn", "pnpm") else f"{pm} run {s}"
         stack = f"Node.js, {pm}"
         for key, cand in (("build", "build"), ("test", "test"), ("coverage", "test:coverage"), ("lint", "lint"),
                           ("typecheck", "typecheck"), ("test_int", "test:int"), ("e2e", "e2e"), ("start", "start")):

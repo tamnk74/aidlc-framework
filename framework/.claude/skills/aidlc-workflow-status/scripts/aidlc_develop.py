@@ -47,7 +47,8 @@ DEFAULTS = {
 LEVELS = ("unit", "int", "contract", "e2e")
 # Changed files that are records or generated, not code under review. They do not count against the cap.
 NOT_CODE = ("aidlc/*", "pnpm-lock.yaml", "*/pnpm-lock.yaml", "package-lock.json", "*.snap", "runbook/src/generated/*",
-            "aidlc/knowledge/generated/*", "*.pyc")
+            "aidlc/knowledge/generated/*", "*.pyc",
+            ".gitignore", "*/.gitignore")            # which files git leaves out: the installer adds two lines to it
 IS_TEST = re.compile(r"(\.(test|spec)\.[cm]?[jt]sx?$|^e2e/|(^|/)(tests?|__tests__)/|_test\.(py|go)$|(^|/)test_[^/]*\.py$|"
                      r"(^|/)conftest\.py$|Tests?\.(java|kt|cs)$)")
 # Program source a mutation tool can work on, in any stack. Everything else at Tier 3 is reviewed, not mutated.

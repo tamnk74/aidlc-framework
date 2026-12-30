@@ -49,7 +49,8 @@ export const LEVELS = $.tuple(["unit", "int", "contract", "e2e"]);
 export const NOT_CODE = $.tuple([
   "aidlc/*", "pnpm-lock.yaml", "*/pnpm-lock.yaml", "package-lock.json", "*.snap", "runbook/src/generated/*",
   "aidlc/knowledge/generated/*", "*.pyc",
-]);
+  ".gitignore", "*/.gitignore",
+]);  // which files git leaves out: the installer adds two lines to it
 export const IS_TEST = re.compile(String.raw`(\.(test|spec)\.[cm]?[jt]sx?$|^e2e/|(^|/)(tests?|__tests__)/|_test\.(py|go)$|(^|/)test_[^/]*\.py$|(^|/)conftest\.py$|Tests?\.(java|kt|cs)$)`);
 // Program source a mutation tool can work on, in any stack. Everything else at Tier 3 is reviewed, not mutated.
 export const SOURCE = re.compile(String.raw`(?<!\.d)\.([cm]?[jt]sx?|py|go|rs|java|kt|kts|scala|rb|cs|php|swift|c|cc|cpp|h|hpp)$`);
