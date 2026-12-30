@@ -115,6 +115,15 @@ class Installer(Project):
         self.assertTrue(self.exists(".github/workflows/aidlc.yml"))
         self.assertIn("__pycache__/", self.read(".gitignore"))
 
+    def test_install_writes_the_mode_and_its_review_source(self):
+        for args, mode, source in (((), "solo", "record"), (("--mode", "solo"), "solo", "record"), (("--mode", "team"), "team", "pull_request")):
+            shutil.rmtree(os.path.join(self.proj, "aidlc"), ignore_errors=True)
+            out = self.inst("install", self.proj, "--force", *args).stdout
+            text = self.read("aidlc/config.toml")
+            self.assertIn(f'mode = "{mode}"', text)
+            self.assertIn(f'source = "{source}"', text)
+            self.assertEqual("team mode reads G3 from a GitHub pull request" in out, mode == "team")      # this project has no GitHub remote
+
     def test_a_second_install_is_refused(self):
         self.inst("install", self.proj)
         p = self.inst("install", self.proj, check=False)

@@ -230,8 +230,12 @@ export function baseline(cfg) {
 }
 
 /** Where G3 reads the human approval: "pull_request" (GitHub) or "record" (the signed review record, for one person or
- * another host). The stricter of this checkout and the base branch counts, so a change cannot loosen its own review. */
+ * another host). The stricter of this checkout and the base branch counts, so a change cannot loosen its own review.
+ * Team mode always reads the pull request. */
 export function review_source(repo, base, cfg) {
+  if ($.T(cfg) && $.T($.get(cfg, "_repo_root")) && $.T(aidlc_config.team(cfg, base))) {
+    return "pull_request";
+  }
   const said = [$.get($.or($.get($.or(cfg, () => $.dict()), "review"), () => $.dict()), "source")];
   const text = ($.T(base) ? git(repo, "show", `${$.str(base)}:aidlc/config.toml`) : "");
   try {

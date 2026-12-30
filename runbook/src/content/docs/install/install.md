@@ -4,7 +4,7 @@ description: install.py install, its options, what it detects, and which files b
 ---
 
 ```sh
-python3 ~/aidlc-framework/install.py install <project> [--profile NAME] [--name N] [--ci] [--no-scaffold] [--no-guard] [--commit-hook] [--force] [--local]
+python3 ~/aidlc-framework/install.py install <project> [--profile NAME] [--name N] [--mode solo|team] [--ci] [--no-scaffold] [--no-guard] [--commit-hook] [--force] [--local]
 ```
 
 `install` installs the latest release, which is the highest `vX.Y.Z` tag on GitHub, whether you run a clone or the downloaded
@@ -18,6 +18,7 @@ or `--force`.
 | `--ci` | Adds `.github/workflows/aidlc.yml` (doctor, config, instruction check, learned rules on the PR diff, pipeline check) and a pull request template |
 | `--profile NAME` | Lays a profile's files over the core; see [Profiles](/aidlc-framework/install/profiles/). `install.py list` shows what is available |
 | `--name N` | The product name, if the folder name is not it |
+| `--mode solo\|team` | Writes `[project] mode`. `team` turns [strict mode](/aidlc-framework/gates/#strict-mode) on and reads G3 from the GitHub pull request; `solo`, the default, reads G3 from the signed review record when you name it. Without the option, G3 reads the pull request if the remote is on GitHub |
 | `--no-guard` | Does not register the [guard](/aidlc-framework/operate/guard/) in `.claude/settings.json` |
 | `--commit-hook` | Adds the [commit check](/aidlc-framework/operate/guard/#the-commit-check) to this clone |
 | `--no-scaffold` | Installs the framework files only and writes no project files |

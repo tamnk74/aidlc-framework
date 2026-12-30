@@ -85,6 +85,7 @@ export function items(cfg, root) {
   ]));
   const source = $.get($.or($.get(cfg, "review"), () => $.dict()), "source");
   const on_github = $.in_("github.com", D.git(root, "remote", "get-url", "origin"));
+  $.append(out, $.tuple(["mode", "check", ($.T(aidlc_config.team(cfg)) ? "team: strict mode, and G3 is read from the pull request review" : "solo: the settings below apply as written. More than one person: set [project] mode = \"team\" on the default branch")]));
   $.append(out, $.tuple([
     "review", ($.T(source) || !on_github ? "check" : "todo"),
     $.get($.dict({

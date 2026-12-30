@@ -6,6 +6,9 @@
 name = "{{name}}"
 description = "{{description}}"
 default_branch = "{{default_branch}}"
+# "solo": one person; the settings below apply as written. "team": [gates] strict counts as true and G3 is read from the
+# GitHub pull request review, whatever they say below. The strictest of this file and the default branch's counts.
+mode = "{{mode}}"
 
 [specs]
 root = "aidlc/specs"             # one NNN-slug folder per feature

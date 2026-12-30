@@ -113,17 +113,27 @@ export function load(start = null) {
   return cfg;
 }
 
-/** Does this one configuration ask for strict mode? A value that is not true or false counts as yes: validate() names it. */
+/** Does this one configuration ask for team mode? Anything but "solo" or nothing counts as yes: validate() names it. */
+export function says_team(cfg) {
+  const project = $.get(cfg, "project");
+  return ($.isinstance(project, $.dict) && !$.in_($.get(project, "mode"), $.tuple([null, "", "solo"])));
+}
+
+/** Does this one configuration ask for strict mode, by itself or through team mode? A value that is not true or false
+ * counts as yes: validate() names it. */
 export function says_strict(cfg) {
+  if ($.T(says_team(cfg))) {
+    return true;
+  }
   const gates = $.get(cfg, "gates");
   return ($.isinstance(gates, $.dict) && !$.in_($.get(gates, "strict"), $.tuple([null, false])));
 }
 
-/** The first of these git refs whose aidlc/config.toml asks for strict mode, or "". */
-export const strict_ref = $.cached((root, refs) => {
+/** The first of these git refs whose aidlc/config.toml passes `says`, or "". */
+export const ref_that_says = $.cached((root, refs, says) => {
   for (const ref of $.iter(refs)) {
     try {
-      if ($.T(says_strict(tomllib.loads(git(root, "show", `${$.str(ref)}:./${$.replace(CONFIG_REL, os.sep, "/")}`))))) {
+      if ($.T(says(tomllib.loads(git(root, "show", `${$.str(ref)}:./${$.replace(CONFIG_REL, os.sep, "/")}`))))) {
         return ref;
       }
     } catch ($$e) {
@@ -138,11 +148,20 @@ export const strict_ref = $.cached((root, refs) => {
   return "";
 });
 
-/** Where strict mode (`[gates] strict`) is switched on, or "" when it is off.
+/** Where strict mode (`[gates] strict`, or team mode) is switched on, or "" when it is off.
  *
  * The strictest of these counts, so a change cannot loosen the rules it is judged by: this checkout's project file, the
  * personal file, the default branch here and on origin, and `base`, the branch a change will merge into. */
 export function strict(cfg = null, base = "") {
+  return switched_on(says_strict, cfg, base);
+}
+
+/** Where team mode (`[project] mode = "team"`) is switched on, or "" in solo mode. As strict as strict(). */
+export function team(cfg = null, base = "") {
+  return switched_on(says_team, cfg, base);
+}
+
+export function switched_on(says, cfg, base) {
   let f;
   cfg = $.or(cfg, () => load());
   const root = $.at(cfg, "_repo_root");
@@ -151,7 +170,7 @@ export function strict(cfg = null, base = "") {
       const $$4 = $.open(path, "rb");
       f = $.enter($$4);
       try {
-        if ($.T(says_strict(tomllib.load(f)))) {
+        if ($.T(says(tomllib.load(f)))) {
           return os.path.relpath(path, root);
         }
       } finally {
@@ -160,7 +179,7 @@ export function strict(cfg = null, base = "") {
     }
   }
   const main = $.or($.get($.at(cfg, "project"), "default_branch"), () => "main");
-  return strict_ref(root, $.tuple($.fromkeys($.arr($.tuple([base, main, `origin/${$.str(main)}`])).filter((r) => $.T(r)))));
+  return ref_that_says(root, $.tuple($.fromkeys($.arr($.tuple([base, main, `origin/${$.str(main)}`])).filter((r) => $.T(r)))), says);
 }
 
 export function specs_root(cfg = null) {
@@ -386,6 +405,10 @@ export function validate(cfg) {
   if (!$.in_(lane, $.tuple([null, "warn", "fail"]))) {
     $.append(problems, `develop.lane '${$.str(lane)}' must be warn or fail`);
   }
+  const mode = $.get($.at(cfg, "project"), "mode");
+  if (!$.in_(mode, $.tuple([null, "", "solo", "team"]))) {
+    $.append(problems, `project.mode '${$.str(mode)}' must be "solo" or "team"; until it is, team mode counts as on`);
+  }
   const gates = $.get(cfg, "gates");
   if (!$.isinstance(gates, $.dict) || !$.isinstance($.get(gates, "strict", false), $.bool)) {
     $.append(problems, ($.isinstance(gates, $.dict) ? "gates.strict must be true or false (without quotes); until it is, strict mode counts as on" : "[gates] must be a table with `strict = true` or `strict = false`"));
@@ -400,6 +423,7 @@ export const TEMPLATE = `# AI-DLC project configuration. Every AI-DLC script rea
 name = "{name}"
 description = ""
 default_branch = "main"
+mode = "solo"                    # "team": strict mode, and G3 is read from the pull request review
 
 [specs]
 root = "{specs_root}"            # one NNN-slug folder per feature

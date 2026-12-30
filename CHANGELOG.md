@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **New: solo and team mode.** `[project] mode = "team"` turns strict mode on and reads G3 from the GitHub pull request
+  review. `solo`, the default, leaves your settings as written, so nothing changes for a project without the key.
+  `install --mode solo|team` writes it; `--mode solo` also sets `[review] source = "record"`. To switch an installed
+  project, add the key under `[project]` on the default branch: `upgrade` does not edit `config.toml`.
 - **New:** "Try it early": the first bolt of anything a person uses is a thin path they can run, handed to them before its
   full test round and review. Each task still starts with a failing test, and no gate changes.
 - **New:** a limit on agents that build, test or run models: one per 4 cores and 8 GB of memory, and more than one only

@@ -435,12 +435,16 @@ def scaffold(target, a, notes):
     name = a.name or name
     person = git(target, "config", "user.name") or "Owner"
     today = datetime.date.today().isoformat()
+    on_github = "github.com" in git(target, "remote", "get-url", "origin")
+    if a.mode == "team" and not on_github:
+        notes.append("team mode reads G3 from a GitHub pull request, and this project has no GitHub remote: add one, or set mode = \"solo\"")
     cmd_lines = [f'{k} = "{v}"' for k, v in cmds.items()] or ["# build = \"...\"", "# test = \"...\""]
     for k in ("baseline", "build", "test", "lint", "typecheck", "coverage", "test_int", "e2e"):
         if k not in cmds:
             cmd_lines.append(f'# {k} = ""')
     values = {"name": name, "description": desc or f"{name} (describe it in one line)", "default_branch": default_branch(target),
-              "review": "pull_request" if "github.com" in git(target, "remote", "get-url", "origin") else "record",
+              "mode": a.mode or "solo",
+              "review": "pull_request" if a.mode == "team" or not a.mode and on_github else "record",
               "stack": stack, "commands": "\n".join(cmd_lines), "person": person, "date": today,
               "rows": "\n".join(f"| `{g}` | {t} | {w} |" for g, t, w in tiers)}
     files = {
@@ -946,6 +950,7 @@ def main():
     i.add_argument("project")
     i.add_argument("--profile", choices=profiles(), default="generic")
     i.add_argument("--name")
+    i.add_argument("--mode", choices=["solo", "team"], help="how the project is worked on, written to aidlc/config.toml (default: solo)")
     i.add_argument("--ci", action="store_true", help="also add .github/workflows/aidlc.yml and a pull request template")
     i.add_argument("--no-scaffold", action="store_true", help="framework files only; write no project files")
     i.add_argument("--no-guard", action="store_true", help="do not register the guard hook in .claude/settings.json")

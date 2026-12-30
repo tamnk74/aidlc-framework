@@ -202,7 +202,10 @@ def baseline(cfg):
 
 def review_source(repo, base, cfg):
     """Where G3 reads the human approval: "pull_request" (GitHub) or "record" (the signed review record, for one person or
-    another host). The stricter of this checkout and the base branch counts, so a change cannot loosen its own review."""
+    another host). The stricter of this checkout and the base branch counts, so a change cannot loosen its own review.
+    Team mode always reads the pull request."""
+    if cfg and cfg.get("_repo_root") and aidlc_config.team(cfg, base):
+        return "pull_request"
     said = [((cfg or {}).get("review") or {}).get("source")]
     text = git(repo, "show", f"{base}:aidlc/config.toml") if base else ""
     try:

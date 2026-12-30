@@ -19,6 +19,7 @@ confirm it), `optional` (it switches on a checker) or `done` (named in `docs/aid
 | Commands: build, test, lint, coverage, e2e, and `baseline`, the one check every change must pass (G4 runs it) | `[commands]` in `aidlc/config.toml`; delete the key for what you do not have |
 | What a release is here: a merge, a pipeline, a store build | `[[environments]]`; `ai_may_deploy` stays `false` (R9) |
 | Who approves each gate | `[people]`; names are hints, an approval is recorded only when that person says it (R4) |
+| Solo or team: team turns strict mode on and reads G3 from the pull request | `[project] mode`, `solo` by default; land `team` on the default branch |
 | Where G3 reads the human approval | `[review] source`: `pull_request` for a team on GitHub, `record` when one person works alone or the host is not GitHub |
 | Strict mode: may a gate be approved in advance, and may a change merge without one? | `[gates] strict`, off by default; land it on the default branch. See [strict mode](/aidlc-framework/gates/#strict-mode) |
 | What the project decides about its use of AI: policy owner, approved agents and services, data, exceptions, who hears about an incident | `docs/aidlc/policy.md`; each line has a default. See [what each project decides](/aidlc-framework/framework/policy/#13-what-each-project-decides) |

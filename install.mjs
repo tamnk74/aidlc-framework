@@ -2915,6 +2915,10 @@ function scaffold(target, a, notes) {
   name = $.or(a.name, () => name);
   const person = $.or(git(target, "config", "user.name"), () => "Owner");
   const today = datetime.date.today().isoformat();
+  const on_github = $.in_("github.com", git(target, "remote", "get-url", "origin"));
+  if (a.mode === "team" && !on_github) {
+    $.append(notes, "team mode reads G3 from a GitHub pull request, and this project has no GitHub remote: add one, or set mode = \"solo\"");
+  }
   const cmd_lines = $.or($.arr($.items(cmds)).map(([k, v]) => `${$.str(k)} = "${$.str(v)}"`), () => ["# build = \"...\"", "# test = \"...\""]);
   for (k of $.iter($.tuple(["baseline", "build", "test", "lint", "typecheck", "coverage", "test_int", "e2e"]))) {
     if (!$.in_(k, cmds)) {
@@ -2923,7 +2927,8 @@ function scaffold(target, a, notes) {
   }
   const values = $.dict({
     name: name, description: $.or(desc, () => `${$.str(name)} (describe it in one line)`), default_branch: default_branch(target),
-    review: ($.in_("github.com", git(target, "remote", "get-url", "origin")) ? "pull_request" : "record"),
+    mode: $.or(a.mode, () => "solo"),
+    review: (a.mode === "team" || (!$.T(a.mode) && on_github) ? "pull_request" : "record"),
     stack: stack, commands: $.join("\n", cmd_lines), person: person, date: today,
     rows: $.join("\n", $.arr(tiers).map(([g, t, w]) => `| \`${$.str(g)}\` | ${$.str(t)} | ${$.str(w)} |`)),
   });
@@ -3571,6 +3576,7 @@ function main() {
   i.add_argument("project");
   i.add_argument("--profile", { choices: profiles(), default: "generic" });
   i.add_argument("--name");
+  i.add_argument("--mode", { choices: ["solo", "team"], help: "how the project is worked on, written to aidlc/config.toml (default: solo)" });
   i.add_argument("--ci", { action: "store_true", help: "also add .github/workflows/aidlc.yml and a pull request template" });
   i.add_argument("--no-scaffold", { action: "store_true", help: "framework files only; write no project files" });
   i.add_argument("--no-guard", { action: "store_true", help: "do not register the guard hook in .claude/settings.json" });
