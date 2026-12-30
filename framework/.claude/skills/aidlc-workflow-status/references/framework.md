@@ -160,9 +160,22 @@ they approve. It never invents an approver.
 The guard hook shows the person each row before it is written, and refuses to let a sub-agent or a shell command write one. When a gate is approved, the owning role also moves the
 document's `Status:` line to `Validated on <date>`.
 
+### Solo and team mode
+
+`[project] mode` in `aidlc/config.toml` says who works on the project. The installer's `--mode solo|team` writes it.
+
+| | `solo` (the default) | `team` |
+|---|---|---|
+| G3 approval | As `[review] source` says: `record` for one person | Read from the GitHub pull request: someone who did not write the change |
+| Strict mode (below) | As `[gates] strict` says | On |
+
+In `team` mode, `[gates] strict = false` and `[review] source = "record"` have no effect. As with strict mode, the strictest of
+the project's file, the personal file and the default branch counts, so switch to `team` on the default branch. Team mode needs
+GitHub and the `gh` command line.
+
 ### Strict mode
 
-`[gates] strict` in `aidlc/config.toml` is off by default. It decides two things:
+`[gates] strict` in `aidlc/config.toml` is off by default, and on in team mode. It decides two things:
 
 | | Off | On |
 |---|---|---|

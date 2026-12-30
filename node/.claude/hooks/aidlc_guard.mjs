@@ -2427,9 +2427,9 @@ function project(cwd) {
   return out;
 }
 
-/** Is strict mode on, in this checkout or on the default branch? As aidlc_config.strict(), without needing it. */
+/** Is strict mode (or team mode) on, in this checkout or on the default branch? As aidlc_config.strict(), without needing it. */
 function strict(cwd, P) {
-  let f, p, gates;
+  let f, p, c, gates, proj, team;
   const texts = [];
   for (const name of $.iter(($.T($.at(P, "root")) ? $.tuple(["config.toml", "config.local.toml"]) : $.tuple([])))) {
     try {
@@ -2462,7 +2462,7 @@ function strict(cwd, P) {
   }
   for (const t of $.iter(texts)) {
     try {
-      gates = $.get(tomllib.loads(t), "gates");
+      c = tomllib.loads(t);
     } catch ($$e) {
       if ($.is_error($$e, $.ValueError)) {
         continue;
@@ -2470,7 +2470,9 @@ function strict(cwd, P) {
         throw $$e;
       }
     }
-    if ($.isinstance(gates, $.dict) && !$.in_($.get(gates, "strict"), $.tuple([null, false]))) {
+    [gates, proj] = [$.get(c, "gates"), $.get(c, "project")];
+    team = ($.isinstance(proj, $.dict) && !$.in_($.get(proj, "mode"), $.tuple([null, "", "solo"])));
+    if (team || ($.isinstance(gates, $.dict) && !$.in_($.get(gates, "strict"), $.tuple([null, false])))) {
       return true;
     }
   }

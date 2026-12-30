@@ -5,11 +5,11 @@ Off, the default: a gate may be approved in advance and a change that lacks a ga
 On: neither. Each rule is tried in both modes, because a switch that changes too much is as wrong as one that changes
 nothing. Standard library only.
 """
-import json, os, sys, unittest
+import json, os, subprocess, sys, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "scripts")]
-from test_aidlc_scripts import Fixture  # noqa: E402
+from test_aidlc_scripts import Fixture, SKILLS  # noqa: E402
 from test_develop_scripts import Develop, FastLane  # noqa: E402
 
 MODEL = "\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
@@ -48,6 +48,63 @@ class Strict(Develop):
         """{check: (result, detail)} of a gate pack."""
         out = self.ws("aidlc_gate.py", gate, "--root", "001", "--format", "json")[1]
         return {c["check"]: (c["result"], c["detail"]) for c in json.loads(out)["checks"]}
+
+
+class Mode(Strict):
+    """`[project] mode`: team is strict mode with G3 read from the pull request; solo leaves the settings as written."""
+
+    def mode(self, value, rel="aidlc/config.toml"):
+        path = os.path.join(self.tmp, rel)
+        text = open(path, encoding="utf-8").read() if os.path.isfile(path) else "[project]\n"
+        lines = [x for x in text.split("\n") if not x.startswith("mode =")]
+        lines.insert(lines.index("[project]") + 1, f'mode = "{value}"')
+        self.write(rel, "\n".join(lines))
+
+    def where(self):
+        return self.ws("aidlc_config.py", "strict")[1].strip()
+
+    def source(self, base="main"):
+        import aidlc_config, aidlc_develop
+        cwd = os.getcwd()
+        os.chdir(self.tmp)
+        try:
+            return aidlc_develop.review_source(self.tmp, base, aidlc_config.load())
+        finally:
+            os.chdir(cwd)
+
+    def test_solo_changes_nothing(self):
+        self.mode("solo")
+        self.repo()
+        self.assertEqual((self.where(), self.source()), ("off", "record"))
+
+    def test_team_is_strict_and_reads_the_pull_request(self):
+        self.mode("team")
+        self.repo()
+        self.assertEqual((self.where(), self.source()), ("on (set in aidlc/config.toml)", "pull_request"))
+
+    def test_neither_a_branch_nor_a_personal_file_leaves_team_mode(self):
+        self.mode("team")
+        self.repo()
+        self.mode("solo")
+        self.mode("solo", "aidlc/config.local.toml")
+        self.assertEqual((self.where(), self.source()), ("on (set in main)", "pull_request"))
+
+    def test_a_misspelt_mode_counts_as_team_and_is_named(self):
+        self.mode("Team ")
+        self.assertIn("on", self.where())
+        code, out = self.ws("aidlc_config.py", "validate")
+        self.assertNotEqual(code, 0)
+        self.assertIn("project.mode", out)
+
+    def test_the_guard_refuses_a_row_approved_in_advance_in_team_mode(self):
+        hook = os.path.join(os.path.dirname(SKILLS), "hooks", "aidlc_guard.py")
+        call = json.dumps({"tool_name": "Edit", "cwd": self.tmp, "tool_input": {
+            "file_path": os.path.join(self.tmp, LOG), "old_string": "",
+            "new_string": f"| G1 | 2026-01-07 | approved | {ADVANCE} | cycle 2 | brief | |\n"}})
+        for value, expected in (("solo", '"ask"'), ("team", '"deny"')):
+            self.mode(value)
+            out = subprocess.run([sys.executable, hook], input=call, capture_output=True, text=True, cwd=self.tmp).stdout
+            self.assertIn(expected, out, value)
 
 
 class Switch(Strict):

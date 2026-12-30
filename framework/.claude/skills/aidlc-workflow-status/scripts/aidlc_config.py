@@ -98,18 +98,27 @@ def load(start=None):
     return cfg
 
 
+def says_team(cfg):
+    """Does this one configuration ask for team mode? Anything but "solo" or nothing counts as yes: validate() names it."""
+    project = cfg.get("project")
+    return isinstance(project, dict) and project.get("mode") not in (None, "", "solo")
+
+
 def says_strict(cfg):
-    """Does this one configuration ask for strict mode? A value that is not true or false counts as yes: validate() names it."""
+    """Does this one configuration ask for strict mode, by itself or through team mode? A value that is not true or false
+    counts as yes: validate() names it."""
+    if says_team(cfg):
+        return True
     gates = cfg.get("gates")
     return isinstance(gates, dict) and gates.get("strict") not in (None, False)
 
 
 @functools.lru_cache(maxsize=None)
-def strict_ref(root, refs):
-    """The first of these git refs whose aidlc/config.toml asks for strict mode, or ""."""
+def ref_that_says(root, refs, says):
+    """The first of these git refs whose aidlc/config.toml passes `says`, or ""."""
     for ref in refs:
         try:
-            if says_strict(tomllib.loads(git(root, "show", f"{ref}:./{CONFIG_REL.replace(os.sep, '/')}"))):
+            if says(tomllib.loads(git(root, "show", f"{ref}:./{CONFIG_REL.replace(os.sep, '/')}"))):
                 return ref
         except ValueError:                       # a version nobody can read decides nothing
             pass
@@ -117,19 +126,28 @@ def strict_ref(root, refs):
 
 
 def strict(cfg=None, base=""):
-    """Where strict mode (`[gates] strict`) is switched on, or "" when it is off.
+    """Where strict mode (`[gates] strict`, or team mode) is switched on, or "" when it is off.
 
     The strictest of these counts, so a change cannot loosen the rules it is judged by: this checkout's project file, the
     personal file, the default branch here and on origin, and `base`, the branch a change will merge into."""
+    return switched_on(says_strict, cfg, base)
+
+
+def team(cfg=None, base=""):
+    """Where team mode (`[project] mode = "team"`) is switched on, or "" in solo mode. As strict as strict()."""
+    return switched_on(says_team, cfg, base)
+
+
+def switched_on(says, cfg, base):
     cfg = cfg or load()
     root = cfg["_repo_root"]
     for path in dict.fromkeys([os.path.join(root, CONFIG_REL), *cfg["_sources"]]):
         if os.path.isfile(path):
             with open(path, "rb") as f:
-                if says_strict(tomllib.load(f)):
+                if says(tomllib.load(f)):
                     return os.path.relpath(path, root)
     main = cfg["project"].get("default_branch") or "main"
-    return strict_ref(root, tuple(dict.fromkeys(r for r in (base, main, f"origin/{main}") if r)))
+    return ref_that_says(root, tuple(dict.fromkeys(r for r in (base, main, f"origin/{main}") if r)), says)
 
 
 def specs_root(cfg=None):
@@ -302,6 +320,9 @@ def validate(cfg):
     lane = (cfg.get("develop") or {}).get("lane")
     if lane not in (None, "warn", "fail"):
         problems.append(f"develop.lane '{lane}' must be warn or fail")
+    mode = cfg["project"].get("mode")
+    if mode not in (None, "", "solo", "team"):
+        problems.append(f'project.mode \'{mode}\' must be "solo" or "team"; until it is, team mode counts as on')
     gates = cfg.get("gates")
     if not isinstance(gates, dict) or not isinstance(gates.get("strict", False), bool):
         problems.append("gates.strict must be true or false (without quotes); until it is, strict mode counts as on"
@@ -316,6 +337,7 @@ TEMPLATE = '''# AI-DLC project configuration. Every AI-DLC script reads its defa
 name = "{name}"
 description = ""
 default_branch = "main"
+mode = "solo"                    # "team": strict mode, and G3 is read from the pull request review
 
 [specs]
 root = "{specs_root}"            # one NNN-slug folder per feature

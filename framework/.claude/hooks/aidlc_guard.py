@@ -80,7 +80,7 @@ def project(cwd):
 
 
 def strict(cwd, P):
-    """Is strict mode on, in this checkout or on the default branch? As aidlc_config.strict(), without needing it."""
+    """Is strict mode (or team mode) on, in this checkout or on the default branch? As aidlc_config.strict(), without needing it."""
     try:
         import tomllib
     except ImportError:
@@ -100,10 +100,12 @@ def strict(cwd, P):
             pass
     for t in texts:
         try:
-            gates = tomllib.loads(t).get("gates")
+            c = tomllib.loads(t)
         except ValueError:
             continue
-        if isinstance(gates, dict) and gates.get("strict") not in (None, False):
+        gates, proj = c.get("gates"), c.get("project")
+        team = isinstance(proj, dict) and proj.get("mode") not in (None, "", "solo")
+        if team or isinstance(gates, dict) and gates.get("strict") not in (None, False):
             return True
     return False
 

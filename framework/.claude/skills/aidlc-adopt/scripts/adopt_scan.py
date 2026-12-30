@@ -73,6 +73,8 @@ def items(cfg, root):
                 "approvers: " + ", ".join(sorted(names)) + " (a name is a hint; an approval is recorded only when they say it, R4)"))
     source = (cfg.get("review") or {}).get("source")
     on_github = "github.com" in D.git(root, "remote", "get-url", "origin")
+    out.append(("mode", "check", 'team: strict mode, and G3 is read from the pull request review' if aidlc_config.team(cfg) else
+                'solo: the settings below apply as written. More than one person: set [project] mode = "team" on the default branch'))
     out.append(("review", "check" if source or not on_github else "todo",
                 {"pull_request": "G3 reads the approval from the GitHub pull request: right for a team. Working alone? Set record",
                  "record": "G3 reads the signed review record, which is typed text: right for one person or a host that is not GitHub"}.get(
