@@ -22,7 +22,7 @@ A person is accountable for every outcome, by name. An agent can do nearly all o
 
 | Decision | Accountable | The agent's part |
 |---|---|---|
-| Which product or initiative is worth building, and in what order (`aidlc/product/`, no gate) | Product Owner | Drafts market findings, the PRD, epics and the roadmap |
+| Which product or initiative is worth building, and in what order (`aidlc/product/`, no gate) | Product Owner | Drafts market findings, the PRD, epics, the roadmap and the documents of a planning round; never fills in a team's numbers |
 | What is built, and what counts as done (G1) | Product Owner | Drafts requirements and criteria, asks the questions |
 | How it is built, and that the spec is frozen (G2) | Architect, with the Product Owner, the QA lead and, for a UI, the Design lead | Drafts options, contracts, specs, test cases |
 | That a change is right (G3) | The reviewer, who did not write it | Writes the code and the tests, runs a first review |

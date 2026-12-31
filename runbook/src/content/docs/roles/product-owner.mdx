@@ -27,6 +27,20 @@ A single feature that people already asked for skips all of this.
 
 The files are in `aidlc/product/`. You approve each one, and none of them is a gate. `/aidlc-new <initiative>/EP-1` turns the first epic into a feature.
 
+### Several initiatives by a planning date
+
+`/aidlc-planning <round>` runs a planning round. It asks for the deadlines, the people and the items, then shows each item at each step and what is late.
+
+| Step | Command | Who | You decide |
+|---|---|---|---|
+| 1 Draft PRD | `/aidlc-prd <initiative>` | You, with the business owner | Whether the problem, the scope and the proposed solution are worth assessing |
+| 2 Technical assessment | `/aidlc-assess <initiative>` | The Architect, with you | What the PRD means where it can be read two ways |
+| 3 Business alignment | `/aidlc-align <initiative>` | You and the business owner, who decides | What you propose as MVP. Agreed already? Name where, and it is one line |
+| 4 Capacity check | `/aidlc-capacity <round>` | You, the delivery manager, the architects | What is in, later or dropped when it does not fit |
+| 5 Readiness review | `/aidlc-planning-review <round>` | Your team | Ready, ready with conditions, or not ready |
+
+A team that is over its time fails the check. Lower the scope or move the start, not the support buffer.
+
 ## Your workflow
 
 <Steps>

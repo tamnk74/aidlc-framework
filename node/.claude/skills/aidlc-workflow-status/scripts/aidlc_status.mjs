@@ -4,6 +4,7 @@ import $ from "./aidlc_rt.mjs";
 import * as S from "./aidlc_specs.mjs";
 import * as aidlc_config from "./aidlc_config.mjs";
 import * as aidlc_develop from "./aidlc_develop.mjs";
+import * as aidlc_planning from "./aidlc_planning.mjs";
 import * as aidlc_product from "./aidlc_product.mjs";
 const { argparse, concurrent, glob, json, os, re, subprocess, sys } = $.std;
 const __file__ = $.file(import.meta.url);
@@ -49,7 +50,13 @@ export function built_step(n) {
   });
 }
 
-/** Prints the initiatives above the features: market research, PRD, epics, and what comes next for each. */
+/** What stands above the features: the open planning rounds, then each initiative. */
+export function product_lines(cfg = null) {
+  cfg = $.or(cfg, () => aidlc_config.load());
+  return $.plus(aidlc_planning.summary(cfg), aidlc_product.summary(cfg));
+}
+
+/** Prints the level above the features: planning rounds, market research, PRD, epics, and what comes next for each. */
 export function product_level(lines) {
   if ($.T(lines)) {
     $.print(("\nProduct level (what the features come from):\n" + $.join("\n", $.arr(lines).map((x) => `- ${$.str(x)}`))));
@@ -94,7 +101,7 @@ export function overview(folders, fmt, title) {
     }));
   }
   if (fmt === "json") {
-    $.print(json.dumps($.dict({ features: rows, product: aidlc_product.summary(here) }), { indent: 2 }));
+    $.print(json.dumps($.dict({ features: rows, product: product_lines(here) }), { indent: 2 }));
     return;
   }
   const trees = rows.some((r) => $.T($.at(r, "worktree")));
@@ -125,7 +132,7 @@ export function overview(folders, fmt, title) {
   if ($.T(merged)) {
     $.print(`\nAlready on the default branch: ${$.str(merged)}.`);
   }
-  product_level(aidlc_product.summary(here));
+  product_level(product_lines(here));
   $.print("\nDetail: aidlc_status.mjs --root <NNN or feature folder>");
 }
 
@@ -272,7 +279,7 @@ export function main() {
     overview(every_worktree(aidlc_config.load()), $.method(a, "format"), "every worktree");
     return;
   }
-  const above = ($.eq(a.root, aidlc_config.specs_root()) && !$.T(S.feature_folders(a.root)) ? aidlc_product.summary() : []);
+  const above = ($.eq(a.root, aidlc_config.specs_root()) && !$.T(S.feature_folders(a.root)) ? product_lines() : []);
   if ($.T(above)) {
     // a product was described, and no feature of it has started: the specs folder is not a feature
     if ($.method(a, "format") === "json") {

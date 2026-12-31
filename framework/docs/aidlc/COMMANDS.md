@@ -27,6 +27,20 @@ For a new product or anything with several features. One known feature skips thi
 Check any of them with `python3 .claude/skills/aidlc-product-requirements/scripts/product_check.py [--root <initiative>]`. The Product Owner approves
 each document; none is a gate. Then `/aidlc-new <initiative>/EP-1` starts the first feature.
 
+### Plan several initiatives by a date (a planning round)
+
+Five steps with deadlines: draft PRD (`/aidlc-prd`), assessment, alignment, capacity, review. `/aidlc` shows the open round and what is late.
+
+| Command | What it does | Writes in `aidlc/product/` |
+|---|---|---|
+| `/aidlc-planning [round] [<initiative> \| prd\|assess\|align\|capacity\|review]` | Sets up a round (deadlines, people, items), shows each item at each step, and runs the next one | `planning/<round>/round.md` |
+| `/aidlc-assess <initiative>` | Preliminary technical assessment by the Architect: feasibility, complexity, options, dependencies, limits, effort as low, likely and high, start and go-live | `<initiative>/assessment.md` |
+| `/aidlc-align <initiative>` | Agreement with the business owner: solution, MVP and scope, rules, priority, what each quarter delivers, open decisions. One line when already agreed | `<initiative>/alignment.md` |
+| `/aidlc-capacity [round]` | Effort against each team's time after ongoing work and support; dependencies, milestones, proposed roadmap. An overbooked team fails | `planning/<round>/capacity.md` |
+| `/aidlc-planning-review [round]` | Internal review: each item ready, ready with conditions or not ready | `planning/<round>/readiness.md` |
+
+Check with `python3 .claude/skills/aidlc-planning-round/scripts/planning_check.py [--round <round>] [--step <step>] [--item <initiative>]`.
+
 ## Start and advance work
 
 | Command | What it does |
@@ -188,7 +202,7 @@ Each skill also runs when you describe the work ("write test cases for 001"). Sk
 
 | Phase | Skills |
 |---|---|
-| 1 Analyze, product level | `aidlc-market-research`, `aidlc-product-requirements`, `aidlc-epic-breakdown`, `aidlc-roadmap-priorities` |
+| 1 Analyze, product level | `aidlc-market-research`, `aidlc-product-requirements`, `aidlc-epic-breakdown`, `aidlc-roadmap-priorities`; planning round: `aidlc-planning-round`, `aidlc-technical-assessment`, `aidlc-business-alignment`, `aidlc-capacity-check` |
 | 1 Analyze | `aidlc-requirements-extraction`, `aidlc-research-synthesis`, `aidlc-requirements-analysis`, `aidlc-risk-identification`, `aidlc-gap-analysis`, `aidlc-question-sweep`, `aidlc-stakeholder-validation`, `aidlc-requirements-brief` |
 | 2 Ideate, decisions | `aidlc-design-decisions` (with the `aidlc-design-critic-agent` sub-agent), `aidlc-adr-records` |
 | 2 Ideate, design | `aidlc-design-brief`, `aidlc-visual-direction` (only with no design system), `aidlc-prototype`, `aidlc-screen-specs`, `aidlc-html-design`, `aidlc-design-critique`, `aidlc-design-traceability`; `design-hub-tokens`, `design-hub-html-builder`, `design-hub-review`, `design-hub-figma-sync` (only with a design system) |

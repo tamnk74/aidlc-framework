@@ -58,6 +58,7 @@ const GATES = [
 const STEPS = {
   1: [
     { t: 'Start one level up: the product', when: 'several features, or a real doubt that it is worth building', role: 'Product Owner', cmd: ['/aidlc-product', '/aidlc-market', '/aidlc-prd', '/aidlc-epics', '/aidlc-roadmap'], skill: 'aidlc-market-research, product-requirements, epic-breakdown, roadmap-priorities', out: 'Market findings, a PRD, epics with their user stories, one ranked roadmap. The Product Owner approves each; none is a gate. Each epic becomes one feature' },
+    { t: 'Plan several initiatives by a date', when: 'a planning round with deadlines, such as a quarter', role: 'Product Owner', cmd: ['/aidlc-planning', '/aidlc-assess', '/aidlc-align', '/aidlc-capacity', '/aidlc-planning-review'], skill: 'aidlc-planning-round, technical-assessment, business-alignment, capacity-check', out: 'For each initiative an assessment by the Architect and an MVP agreed with the business, then team capacity and a readiness verdict. None is a gate' },
     { t: 'State the intent', role: 'Product Owner', cmd: ['/aidlc-new'], skill: 'aidlc-workflow-status', out: 'A feature folder and the lane (feature, small change, bug fix, ...)' },
     { t: 'Gather and extract', role: 'Analyst', cmd: ['/aidlc-extract'], skill: 'aidlc-requirements-extraction', out: 'Sources classified, every statement quoted' },
     { t: 'Synthesize (two or more sources)', role: 'Analyst', cmd: ['/aidlc-synthesize'], skill: 'aidlc-research-synthesis', out: 'One reconciled view, conflicts named' },
@@ -401,7 +402,8 @@ function phase(p) {
   const placed = [];
   let n = 0;
   for (const s of steps) {
-    const h = s.gate !== undefined ? gateH : s.when ? optH : rowH;
+    const wrapped = s.cmd && chips(0, 0, s.cmd, 580).h > 30 ? 22 : 0; // a second line of commands makes the row taller
+    const h = (s.gate !== undefined ? gateH : s.when ? optH : rowH) + wrapped;
     placed.push({ s, y, h, n: s.gate === undefined && !s.when ? ++n : 0 });
     y += h + 26;
   }

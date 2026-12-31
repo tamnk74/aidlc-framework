@@ -59,7 +59,11 @@ A PRD earns its place when there are several features, several kinds of user, or
 7. **Assumptions and open questions.** Look for the four that sink products: will people want it, can they use it,
    can we build it, does it pay or is it allowed? Each assumption has the cheapest test you can think of, which is rarely "build it".
 
-8. **Check**, and fix every FAIL at its cause:
+8. **In a planning round** (`aidlc-planning-round`), also fill in the sections marked for it in the template: business value, the proposed solution with the user
+   journey, systems and integrations, the timeline. The solution is a proposal to react to, in the user's words; the technical assessment tests it.
+   Show the draft to the business owner early and write `Reviewed with: <person> on <date>` when they have seen it. Outside a round, delete these sections.
+
+9. **Check**, and fix every FAIL at its cause:
 
    ```bash
    python3 .claude/skills/aidlc-product-requirements/scripts/product_check.py --root <initiative> --only prd
@@ -71,7 +75,7 @@ A PRD earns its place when there are several features, several kinds of user, or
 
 Give the path and six lines: the problem, the objectives with their numbers, the first release, the biggest thing left out, the
 riskiest assumption with its test, and the questions still open. Ask what is wrong or missing. When the Product Owner approves in
-their own words, set `Status: Approved by <name> on <date>` (R4). Next: `/aidlc-epics <initiative>`.
+their own words, set `Status: Approved by <name> on <date>` (R4). Next: `/aidlc-epics <initiative>`, or `/aidlc-assess <initiative>` in a planning round.
 
 An approved PRD is not G1. Each feature still has its own requirements, and its own approval.
 

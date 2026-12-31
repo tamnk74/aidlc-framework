@@ -130,6 +130,8 @@ for the PO's (and for contracts the Architect's) decision, then re-runs the down
 For a new product, or something too big for one feature, start one level up: `aidlc-market-research`, `aidlc-product-requirements` (the PRD),
 `aidlc-epic-breakdown` and `aidlc-roadmap-priorities`, only the ones the question needs (`/aidlc-product` runs them in order). They write in
 `aidlc/product/`, open no gate, and end in epics that each become a feature. The status lists them under "Product level".
+For several initiatives that must be ready by a planning date, `aidlc-planning-round` (`/aidlc-planning`) adds a technical assessment, business alignment, a
+capacity check and a readiness review, each with a deadline.
 
 For a new feature: run `aidlc_config.py new-feature <slug> --title "..."` (next number free in every worktree and branch, folders, gate log, row in the specs README), then ask for the business intent in a sentence or two and route to
 aidlc-requirements-analysis (Analyst persona). With existing code or documents, offer to use them as

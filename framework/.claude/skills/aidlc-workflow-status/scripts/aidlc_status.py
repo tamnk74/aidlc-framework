@@ -14,7 +14,7 @@ import argparse, concurrent.futures, glob, json, os, re, subprocess, sys
 
 import aidlc_develop
 import aidlc_config  # project config: aidlc/config.toml (same folder)
-import aidlc_product
+import aidlc_planning, aidlc_product
 import aidlc_specs as S  # shared readers (owners' n/a notes)
 
 FEATURE_DIR = re.compile(r"^\d{3}-")
@@ -44,8 +44,14 @@ def built_step(n):
             "role": "human", "approver": "the approvers of G1 to G4", "optional": False, "covered_by": None}
 
 
+def product_lines(cfg=None):
+    """What stands above the features: the open planning rounds, then each initiative."""
+    cfg = cfg or aidlc_config.load()
+    return aidlc_planning.summary(cfg) + aidlc_product.summary(cfg)
+
+
 def product_level(lines):
-    """Prints the initiatives above the features: market research, PRD, epics, and what comes next for each."""
+    """Prints the level above the features: planning rounds, market research, PRD, epics, and what comes next for each."""
     if lines:
         print("\nProduct level (what the features come from):\n" + "\n".join(f"- {x}" for x in lines))
 
@@ -78,7 +84,7 @@ def overview(folders, fmt, title):
                      "next": f"{nxt['phase']} / {nxt['step']} ({nxt['state']})" if nxt else "done",
                      "stale": data.get("stale", [])})
     if fmt == "json":
-        print(json.dumps({"features": rows, "product": aidlc_product.summary(here)}, indent=2))
+        print(json.dumps({"features": rows, "product": product_lines(here)}, indent=2))
         return
     trees = any(r["worktree"] for r in rows)
     print(f"# AI-DLC features ({title})\n\n| Feature |" + (" Worktree |" if trees else "")
@@ -103,7 +109,7 @@ def overview(folders, fmt, title):
         print(f"\nThis branch: {unfiled}.")
     if merged:
         print(f"\nAlready on the default branch: {merged}.")
-    product_level(aidlc_product.summary(here))
+    product_level(product_lines(here))
     print("\nDetail: aidlc_status.py --root <NNN or feature folder>")
 
 APPROVERS = {
@@ -236,7 +242,7 @@ def main():
     if a.worktrees:
         overview(every_worktree(aidlc_config.load()), a.format, "every worktree")
         return
-    above = aidlc_product.summary() if a.root == aidlc_config.specs_root() and not S.feature_folders(a.root) else []
+    above = product_lines() if a.root == aidlc_config.specs_root() and not S.feature_folders(a.root) else []
     if above:       # a product was described, and no feature of it has started: the specs folder is not a feature
         if a.format == "json":
             print(json.dumps({"features": [], "product": above}, indent=2))

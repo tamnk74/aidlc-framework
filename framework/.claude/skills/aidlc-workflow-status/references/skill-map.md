@@ -8,6 +8,10 @@ Rules, gates and IDs are in `framework.md`. Paths are relative to the feature fo
 | 1 Analyze · product level | Product Owner | aidlc-product-requirements | market research, README, knowledge hub, improvement backlog | aidlc/product/<initiative>/prd.md (OBJ-n, CAP-n) |
 | 1 Analyze · product level | Product Owner | aidlc-epic-breakdown | prd.md, or a complex request | aidlc/product/<initiative>/epics.md (EP-n, EP-n.m); each epic becomes a feature |
 | 1 Analyze · product level, 5 Curate | Product Owner | aidlc-roadmap-priorities | every epics.md, improvement backlog | aidlc/product/roadmap.md |
+| 1 Analyze · product level | Product Owner | aidlc-planning-round | deadlines, people and items from the Product Owner; every document below | aidlc/product/planning/<round>/round.md, readiness.md |
+| 1 Analyze · product level | Architect + Product Owner | aidlc-technical-assessment | prd.md, knowledge hub, code and contracts of the systems it touches | aidlc/product/<initiative>/assessment.md |
+| 1 Analyze · product level | Product Owner + business owner | aidlc-business-alignment | prd.md, assessment.md | aidlc/product/<initiative>/alignment.md |
+| 1 Analyze · product level | Product Owner + delivery manager + Architect | aidlc-capacity-check | round.md, every assessment.md and alignment.md, team numbers from people | aidlc/product/planning/<round>/capacity.md |
 | 1 Analyze | Analyst | aidlc-requirements-extraction | conversations, emails, notes, tickets, docs and code (governed access), Curate backlog, outside constraints | inception/ sources.md (SRC-nn, classification), extracted.md (EX-nnn, quoted) |
 | 1 Analyze | Analyst | aidlc-research-synthesis (two or more sources) | sources, extracted statements, knowledge hub | inception/research-synthesis.md (TH-n, CON-n) |
 | 1 Analyze | Analyst | aidlc-requirements-analysis | business intent, existing code/docs, synthesis | inception/ intent, questions, requirements, glossary, user-stories, units-of-work |
@@ -93,6 +97,11 @@ above as the owning role and stops at every gate.
 | `/aidlc-prd <idea or initiative>` | Product level: product-requirements, the PRD |
 | `/aidlc-epics <initiative or request>` | Product level: epic-breakdown, epics and user stories |
 | `/aidlc-roadmap` | Product level: roadmap-priorities, epics and backlog items ranked |
+| `/aidlc-planning [round] [<initiative> \| step]` | Product level: planning-round, several initiatives through five steps with deadlines |
+| `/aidlc-assess <initiative>` | Product level: technical-assessment, feasibility, options, dependencies, rough estimate |
+| `/aidlc-align <initiative>` | Product level: business-alignment, MVP, rules and quarterly deliverables with the business owner |
+| `/aidlc-capacity [round]` | Product level: capacity-check, effort against each team's time, proposed roadmap |
+| `/aidlc-planning-review [round]` | Product level: planning-round, a readiness verdict for each initiative |
 | `/aidlc-new <intent>` | Lane, new `NNN-slug/` folder, then Phase 1 |
 | `/aidlc-analyze <NNN> [extract\|synthesize\|requirements\|risks\|gaps\|validate\|stories\|brief]` | Phase 1, step by step: requirements-extraction → research-synthesis → requirements-analysis → risk-identification → gap-analysis with question-sweep → stakeholder-validation → stories → requirements-brief → G1 |
 | `/aidlc-extract <NNN> <material>` | Phase 1: requirements-extraction (classify each source, quote every statement) |

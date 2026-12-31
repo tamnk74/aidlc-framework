@@ -10,4 +10,8 @@ PRD for `$ARGUMENTS`, as the Product Owner (`.claude/agents/aidlc-po-agent.md`).
 2. Resolve the initiative in `aidlc/product/`, or name a new folder and say which. Read `market-research.md` when it exists.
 3. Run the `aidlc-product-requirements` skill. Its questions come first: stop after asking them, and draft once they are answered.
 4. Run `product_check.py --root <initiative> --only prd` and fix every FAIL at its cause. Never invent a number to pass.
-5. Show the summary and stop. The status changes only on the Product Owner's own words (R4). Next: `/aidlc-epics <initiative>`.
+5. In a planning round (`aidlc/product/planning/<round>/round.md` lists it), also fill in Business value, Proposed solution and user journey, Systems and
+   integrations and Timeline, and run `python3 .claude/skills/aidlc-planning-round/scripts/planning_check.py --item <initiative> --step prd`.
+   `Reviewed with: <person> on <date>` is written only when that review took place.
+6. Show the summary and stop. The status changes only on the Product Owner's own words (R4). Next: `/aidlc-epics <initiative>`, or in a round
+   `/aidlc-assess <initiative>`.

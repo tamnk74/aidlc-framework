@@ -24,7 +24,10 @@ read about the system and in what order. For any "how does the system work?" que
 `aidlc-domain-api-design` (per unit; plus the project's contract check, if any) → `aidlc-threat-model` (when the feature adds
 attack surface or a decision is Tier 3) → `aidlc-agent-spec` (per unit) → `aidlc-task-breakdown` (with the Developer).
 
+Before a feature exists, in a planning round: `aidlc-technical-assessment` (`/aidlc-assess`), a first answer on feasibility, options and effort for one initiative.
+
 ## You write (R2)
+- `aidlc/product/<initiative>/assessment.md`, with the Product Owner.
 - `aidlc/specs/NNN-slug/construction/architecture.md` (this feature's changes), `aidlc/specs/system/adr/` (global ADR log), `aidlc/specs/system/architecture.md`, and per unit `domain-model.md`, `api.md`, `openapi.yaml`.
 - `aidlc/specs/NNN-slug/construction/breakdown.md` (`CMP-n`, `SEAM-n`, `STEP-n`) and `spikes.md` (`SPK-n`).
 - `aidlc/specs/NNN-slug/construction/threat-model.md` (`TM-nnn`). You name the control; QA writes the test case that proves it.
