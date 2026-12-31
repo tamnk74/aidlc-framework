@@ -2813,7 +2813,7 @@ function save_manifest(target, m) {
 // ---- detecting the project -------------------------------------------------------------------------------------
 /** name, description, stack, commands (key -> command), tier rows (glob, tier, why). */
 function detect(target, ci = false) {
-  let pkg, pm, run, scripts, py, m;
+  let pkg, scripts, pm, run, py, m;
   let [name, desc, stack, cmds] = [os.path.basename(os.path.abspath(target)), "", "unknown stack", $.dict()];
   const has = (p) => os.path.exists(os.path.join(target, p));
   let tiers = [
@@ -2831,9 +2831,10 @@ function detect(target, ci = false) {
       }
     }
     [name, desc] = [$.or($.get(pkg, "name"), () => name), $.get(pkg, "description", "")];
-    pm = ($.T(has("pnpm-lock.yaml")) ? "pnpm" : ($.T(has("yarn.lock")) ? "yarn" : ($.T(has("bun.lockb")) ? "bun" : "npm")));
-    run = (s) => ($.in_(pm, $.tuple(["yarn", "pnpm"])) ? `${pm} ${$.str(s)}` : `${pm} run ${$.str(s)}`);
     scripts = $.get(pkg, "scripts", $.dict());
+    // A project with no packages has no lockfile: then a script that starts bun says what runs it
+    pm = ($.T(has("pnpm-lock.yaml")) ? "pnpm" : ($.T(has("yarn.lock")) ? "yarn" : ($.T(has("bun.lockb")) || $.T(has("bun.lock")) ? "bun" : ($.T(has("package-lock.json")) || !($.arr($.values(scripts)).some((v) => $.startswith($.str(v), "bun "))) ? "npm" : "bun"))));
+    run = (s) => ($.in_(pm, $.tuple(["yarn", "pnpm"])) ? `${pm} ${$.str(s)}` : `${pm} run ${$.str(s)}`);
     stack = `Node.js, ${pm}`;
     for (const [key, cand] of $.iter($.tuple([
       $.tuple(["build", "build"]), $.tuple(["test", "test"]), $.tuple(["coverage", "test:coverage"]), $.tuple(["lint", "lint"]),

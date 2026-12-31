@@ -9,7 +9,7 @@ commits that name the ticket and no others. Records and generated files do not c
 Caps come from [develop] max_code_lines / max_diff_lines in aidlc/config.toml; a fast-lane page has its own, fast_max_code_lines.
 
 FAIL: on the default branch; non-test code over the cap; everything over the total cap; a commit
-      without a `Task: NNN/T-nnn` trailer (or `Fixes: DEF-nnnn` in the bug-fix lane);
+      without a `Task: NNN/T-nnn` trailer (or `Fixes: DEF-nnnn` in the bug-fix lane), unless it changes records alone;
       a commit whose code is filed under a task that does not exist or was already done at the base;
       with --ticket, nothing found that belongs to it.
 WARN: with --ticket, commits on the branch that belong to other tickets (each needs its own review); the branch is behind the base (branched from an older commit, or not rebased); a commit that states no model (`Co-Authored-By: Claude <model>` or `Model:` trailer: say "none"
@@ -74,6 +74,9 @@ def main():
         warns.append(f"{n} commit(s) of this branch belong to other work ({', '.join(list(own['others'])[:6])}{', ...' if len(own['others']) > 6 else ''}) and were "
                      f"not counted: each needs a review of its own. When this branch is built on another that is not merged yet, pass --base <its branch>")
     for c in cs:
+        files = D.git(repo, "show", "--format=", "--name-only", "--no-renames", c["sha"]).splitlines()
+        if not any(D.is_code(p) for p in files if p):
+            continue                                  # records alone: there is no task for it to name
         msg = c["subject"] + "\n" + c["body"]
         if not TASK.search(msg):
             fails.append(f"commit {c['sha']} '{c['subject'][:50]}' has no `Task: NNN/T-nnn` trailer (R12)")

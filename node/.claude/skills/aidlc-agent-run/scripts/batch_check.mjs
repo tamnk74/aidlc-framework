@@ -15,7 +15,7 @@ commits that name the ticket and no others. Records and generated files do not c
 Caps come from [develop] max_code_lines / max_diff_lines in aidlc/config.toml; a fast-lane page has its own, fast_max_code_lines.
 
 FAIL: on the default branch; non-test code over the cap; everything over the total cap; a commit
-      without a \`Task: NNN/T-nnn\` trailer (or \`Fixes: DEF-nnnn\` in the bug-fix lane);
+      without a \`Task: NNN/T-nnn\` trailer (or \`Fixes: DEF-nnnn\` in the bug-fix lane), unless it changes records alone;
       a commit whose code is filed under a task that does not exist or was already done at the base;
       with --ticket, nothing found that belongs to it.
 WARN: with --ticket, commits on the branch that belong to other tickets (each needs its own review); the branch is behind the base (branched from an older commit, or not rebased); a commit that states no model (\`Co-Authored-By: Claude <model>\` or \`Model:\` trailer: say "none"
@@ -27,7 +27,7 @@ Exit 1 on any FAIL. Evidence for Gate G3.
 export const TASK = re.compile(String.raw`(?im)^(Task|Tasks):\s*(\d{3}/)?T-\d+|^Fixes:\s*DEF-\d+`);
 export const MODEL = re.compile(String.raw`(?im)^Co-Authored-By:\s*Claude\b.*|^Model:\s*\S+`);
 export function main() {
-  let big, n, msg, plan, x;
+  let big, n, files, msg, plan, x;
   const ap = argparse.ArgumentParser({ description: __doc__, formatter_class: argparse.RawDescriptionHelpFormatter });
   ap.add_argument("--root", { default: null, help: "feature folder, number (003) or name" });
   ap.add_argument("--ticket", { default: null, help: "T-nnn" });
@@ -82,6 +82,10 @@ export function main() {
     $.append(warns, `${$.str(n)} commit(s) of this branch belong to other work (${$.join(", ", $.slice($.list($.at(own, "others")), null, 6))}${($.len($.at(own, "others")) > 6 ? ", ..." : "")}) and were not counted: each needs a review of its own. When this branch is built on another that is not merged yet, pass --base <its branch>`);
   }
   for (const c of $.iter(cs)) {
+    files = $.splitlines(D.git(repo, "show", "--format=", "--name-only", "--no-renames", $.at(c, "sha")));
+    if (!files.some((p) => ($.T(p)) && ($.T(D.is_code(p))))) {
+      continue;  // records alone: there is no task for it to name
+    }
     msg = $.plus($.plus($.at(c, "subject"), "\n"), $.at(c, "body"));
     if (!$.T($.search(TASK, msg))) {
       $.append(fails, `commit ${$.str($.at(c, "sha"))} '${$.str($.slice($.at(c, "subject"), null, 50))}' has no \`Task: NNN/T-nnn\` trailer (R12)`);

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Fixed: `/aidlc-new` told to build without stopping now points to "Building ahead".**
+- **Fixed: a commit of records alone failed `batch_check.py`** for naming no task. It no longer needs one.
+- **Fixed: a change to `.gitignore` was counted as product code**, so the installer's own commit was in no lane.
+- **Fixed: a Bun project without `bun.lockb` was set up with `npm`.** `install` now reads `bun.lock`, and, with no lockfile, a script that
+  starts `bun`. A project installed before changes `[commands]` in `aidlc/config.toml` by hand.
 - **New: let the agent push its branches.** `[guard] agent_push = true` in your own `aidlc/config.local.toml` lets the main session push
   work branches such as `feature/`, `bugfix/` and `hotfix/`. The default branch, `develop`, `release/`, force pushes, deletes, tags and
   pull request merges are refused as before, and strict and team mode switch it off. The guard now asks before an agent edits that

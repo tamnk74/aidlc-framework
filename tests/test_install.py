@@ -124,6 +124,19 @@ class Installer(Project):
             self.assertIn(f'source = "{source}"', text)
             self.assertEqual("team mode reads G3 from a GitHub pull request" in out, mode == "team")      # this project has no GitHub remote
 
+    def test_a_bun_project_without_a_lockfile_or_with_the_new_one_is_run_with_bun(self):
+        for scripts, lock, pm in (({"test": "bun test", "lint": "bun build x.js"}, "", "bun"), ({"test": "vitest run"}, "bun.lock", "bun"),
+                                  ({"test": "vitest run"}, "", "npm"), ({"test": "bun test"}, "package-lock.json", "npm")):
+            shutil.rmtree(os.path.join(self.proj, "aidlc"), ignore_errors=True)
+            for f in ("bun.lock", "package-lock.json", "pnpm-lock.yaml"):
+                if self.exists(f):
+                    os.remove(os.path.join(self.proj, f))
+            if lock:
+                self.write(lock, "{}\n")
+            self.write("package.json", json.dumps({"name": "shop", "scripts": scripts}))
+            self.inst("install", self.proj, "--force")
+            self.assertIn(f'test = "{"bun run test" if pm == "bun" else "npm test"}"', self.read("aidlc/config.toml"), (scripts, lock))
+
     def test_a_second_install_is_refused(self):
         self.inst("install", self.proj)
         p = self.inst("install", self.proj, check=False)

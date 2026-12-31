@@ -294,6 +294,17 @@ class Batch(Develop):
     def bc(self, *args):
         return self.run_skill("aidlc-agent-run", "batch_check.py", "--root", "001", "--ticket", "T-002", "--base", "main", *args)
 
+    def test_a_commit_of_records_alone_needs_no_task(self):
+        self.repo()
+        self.commit("001: draft spec (nothing approved)", path="aidlc/specs/001-demo/run.md", body="a note\n")
+        self.commit("chore: ignore a file", path=".gitignore", body="dist/\n")
+        self.commit("feat: cancel\n\nTask: 001/T-002\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>")
+        code, out = self.bc()
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("states no model", out)
+        lane = self.ws("lane_check.py")[1]
+        self.assertNotIn("ignore a file", lane)
+
     def test_small_traced_batch_passes(self):
         self.repo()
         self.commit("feat: cancel\n\nTask: 001/T-002\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>")
