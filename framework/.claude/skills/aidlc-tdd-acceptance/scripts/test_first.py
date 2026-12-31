@@ -92,7 +92,10 @@ def check(a, F, repo, cfg):
     found = {}
     for cid, c in t["criteria"].items():
         globs = levels.get(c["level"], [])
-        hits = [p for p in files if any(fnmatch.fnmatch(p, g) for g in globs) and tagged(cid, text(p))]
+        # `test/*.test.ts` also matches `test/pay.int.test.ts`, which proves the integration level and not this one
+        other = levels.get("int", []) if c["level"] == "unit" else []
+        hits = [p for p in files if any(fnmatch.fnmatch(p, g) for g in globs) and not any(fnmatch.fnmatch(p, g) for g in other)
+                and tagged(cid, text(p))]
         if not hits and c["level"] == "e2e":
             hits = [p for p in files if p.startswith("e2e/") and tagged(cid, text(p))]
         found[cid] = hits

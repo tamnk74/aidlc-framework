@@ -93,6 +93,29 @@ class RedRun(Develop):
         self.assertIn("stopped before the tests ran", tf("check")[1])      # the ID is in the code frame, not in a result
 
 
+class WhatABuildRanInto(Develop):
+    def test_a_question_that_only_mentions_a_closing_word_is_still_open(self):
+        rows = ("| ID | Question | Owner | Blocks |\n|---|---|---|---|\n"
+                "| OQ-7 | What happens when the buyer has not accepted a deferred payment? | Lan | FR-001 |\n"
+                "| OQ-8 | Which limit? Answered: 30 days | Lan | FR-001 |\n"
+                "| OQ-9 | Which colour? | Lan | deferred to v2 |\n")
+        self.write("aidlc/specs/001-demo/inception/requirements.md", "Status: Draft\n\n## Open questions\n" + rows)
+        out = self.run_skill("aidlc-workflow-status", "aidlc_gate.py", "G1", "--root", "001")[1]
+        self.assertIn("OQ-7", out)
+        self.assertNotIn("OQ-8", out)
+        self.assertNotIn("OQ-9", out)
+
+    def test_a_spec_may_change_a_file_that_another_units_spec_creates(self):
+        self.edit(G + "UOW-1/spec.md", "| `src/server/orders/cancel.ts` | change |",
+                  "| `src/server/orders/cancel.ts` | change |\n| `src/server/orders/later.ts` | change |")
+        check = lambda: self.run_skill("aidlc-agent-spec", "spec_check.py", "--root", "001", "--unit", "UOW-1")[1]
+        self.assertIn("later.ts: marked change, but it does not exist", check())
+        self.write(G + "UOW-9/spec.md", "## Files\n| File | Action | What |\n|---|---|---|\n| `src/server/orders/later.ts` | create | x |\n")
+        out = check()
+        self.assertNotIn("FAIL: src/server/orders/later.ts", out)
+        self.assertIn("UOW-9 creates it", out)
+
+
 class SpecAfterTheBuild(Develop):
     """The spec says "create"; once the code is written, the file is there. That is the spec coming true."""
 
@@ -375,6 +398,29 @@ class CommitHook(Develop):
     def strict(self):
         with open(os.path.join(self.tmp, "aidlc/config.toml"), "a", encoding="utf-8") as f:
             f.write('\n[develop]\nlane = "fail"\n')
+
+    def test_a_commit_marked_built_ahead_is_taken_on_a_work_branch_and_still_lacks_its_gate(self):
+        self.repo()
+        self.strict()
+        self.edit("aidlc/specs/001-demo/gates.md", "| G2 ", "| G9 ")
+        message = "feat: cancel\n\nTask: 001/T-002\n"
+        self.assertEqual(self.hook(message)[0], 3)                                   # no mark: refused as before
+        code, out = self.hook(message + "Built-ahead: the owner asked to build before G2\n")
+        self.assertEqual(code, 0, out)
+        self.assertIn("built ahead", out)
+        self.git("commit", "-q", "-m", message + "Built-ahead: yes")
+        self.assertIn("has no approved G2", self.ws("lane_check.py")[1])             # a merge still needs the gate
+        self.git("checkout", "-q", "-B", "main")
+        self.assertEqual(self.hook(message + "Built-ahead: yes\n")[0], 3)
+
+    def test_built_ahead_does_not_get_past_a_rejected_gate_or_a_task_that_is_not_one(self):
+        self.repo()
+        self.strict()
+        self.assertEqual(self.hook("feat: x\n\nTask: 001/T-099\nBuilt-ahead: yes\n")[0], 3)
+        self.edit("aidlc/specs/001-demo/gates.md", "| G2 ", "| G9 ")
+        with open(os.path.join(self.tmp, "aidlc/specs/001-demo/gates.md"), "a", encoding="utf-8") as f:
+            f.write("| G2 | 2026-01-05 | rejected | Lan | whole | pack | no |\n")
+        self.assertEqual(self.hook("feat: x\n\nTask: 001/T-002\nBuilt-ahead: yes\n")[0], 3)
 
     def test_the_default_branch_is_judged_like_lane_check_does(self):
         self.repo()

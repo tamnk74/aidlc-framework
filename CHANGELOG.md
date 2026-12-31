@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Changed: a commit made ahead of G2 can be kept on a work branch.** With a `Built-ahead:` line, the commit check takes it even in team or
+  strict mode. `lane_check.py` and the merge still need the gate.
+- **Fixed: the size check counted the `.new` files an upgrade leaves.**
+- **Fixed: an open question counted as closed when its text only mentioned a word like "accepted" or "deferred".**
+- **Fixed: `spec_check.py` failed a unit that changes a file another unit creates.**
+- **Fixed: tests under `test/` in JavaScript and TypeScript projects were not found** by `test_first.py`.
+- **Fixed: `install` took a work branch for the default branch** in a clone without `main` or `master`.
 - **New: planning rounds.** `/aidlc-planning` takes several initiatives through five steps with deadlines before a quarter is planned: draft PRD,
   technical assessment (`/aidlc-assess`), business alignment (`/aidlc-align`), capacity check (`/aidlc-capacity`) and readiness review
   (`/aidlc-planning-review`). `planning_check.py` checks the documents, adds up each team's capacity and fails an overbooked one; `status`

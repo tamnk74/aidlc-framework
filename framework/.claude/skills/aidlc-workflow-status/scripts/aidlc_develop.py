@@ -38,6 +38,7 @@ DEFAULTS = {
     "lane_since": "",
     "levels": {
         "unit": ["src/*.test.ts", "src/*.test.tsx", "scripts/*.test.ts", "src/*.test.js", "src/*.test.jsx", "src/*.spec.ts", "src/*.spec.js",
+                 "test/*.test.js", "test/*.test.ts", "test/*.test.mjs", "tests/*.test.js", "tests/*.test.ts",
                  "test_*.py", "*/test_*.py", "*_test.py", "*_test.go", "src/test/*", "tests/*.rs", "src/*.rs"],
         "int": ["test/*.int.test.ts", "tests/integration/*", "tests/int/*", "test/integration/*", "*_integration_test.go"],
         "contract": ["src/server/http/*.test.ts", "test/server.int.test.ts", "test/*.contract.test.ts", "tests/contract/*", "test/contract/*"],
@@ -48,6 +49,7 @@ LEVELS = ("unit", "int", "contract", "e2e")
 # Changed files that are records or generated, not code under review. They do not count against the cap.
 NOT_CODE = ("aidlc/*", "pnpm-lock.yaml", "*/pnpm-lock.yaml", "package-lock.json", "*.snap", "runbook/src/generated/*",
             "aidlc/knowledge/generated/*", "*.pyc",
+            ".claude/*.new", "docs/aidlc/*.new",             # an upgrade leaves these beside the files a project edited
             ".gitignore", "*/.gitignore")            # which files git leaves out: the installer adds two lines to it
 IS_TEST = re.compile(r"(\.(test|spec)\.[cm]?[jt]sx?$|^e2e/|(^|/)(tests?|__tests__)/|_test\.(py|go)$|(^|/)test_[^/]*\.py$|"
                      r"(^|/)conftest\.py$|Tests?\.(java|kt|cs)$)")
@@ -313,9 +315,13 @@ def undoes(repo, sha, message):
     return bool(was) and stat(sha) == {p: (d, a) for p, (a, d) in was.items()}
 
 
-def no_lane(message, features, before):
+# The branches a build may run ahead on: the same names the guard lets an agent push
+WORK_BRANCH = re.compile(r"(feature|feat|bugfix|fix|hotfix|chore|docs|refactor|test|perf|style|build|ci|spike)/[\w][\w./-]*")
+
+
+def no_lane(message, features, before, ahead=False):
     """Why a commit message puts its code in no lane, or "". One good reference is enough. `before`: the features as
-    they were when the change began."""
+    they were when the change began. `ahead`: a G2 that nobody has decided yet does not count against it."""
     why = []
     for line in re.findall(r"(?im)^Tasks?:\s*(.+)$", message):
         for nnn, tid in TASK_REF.findall(line):
@@ -324,7 +330,8 @@ def no_lane(message, features, before):
                 why.append(f"there is no feature {nnn}")
             elif tid not in ([FAST_TASK] if is_fast(F) else [t["id"] for t in S.tasks(F)]):
                 why.append(f"{nnn}/{tid} is not a task")
-            elif S.why_not(rows := S.gates(F), "G2"):
+            elif S.why_not(rows := S.gates(F), "G2") and not (
+                    ahead and not any(r["gate"] == "G2" and r["decision"].startswith("rejected") for r in rows)):
                 early = any(r["gate"] == "G2" and r["decision"] == S.IN_ADVANCE for r in rows)
                 why.append(f"{os.path.basename(F)} has no approved G2" + (" (given in advance, and strict mode is on)" if early else ""))
             elif nnn in before and finished(before[nnn], tid):
@@ -451,6 +458,18 @@ def lane_of_staged(repo, cfg, message):
     with tempfile.TemporaryDirectory() as tmp:
         why = no_lane(message, by_number(aidlc_config.specs_root(cfg)), specs_at(repo, start, cfg, tmp) if start else {})
     return why, max(tier_of(p, rows) for p in code) if why else 0
+
+
+def built_ahead(repo, cfg, message):
+    """True when the staged commit may be made before its G2: the message says `Built-ahead:`, the branch is a work branch
+    and nothing else is wrong. The commit stays in no lane for lane_check.py and the merge until G2 is approved."""
+    branch_now = branch(repo)
+    if (not re.search(r"(?im)^Built-ahead:[ \t]*\S", message) or not WORK_BRANCH.fullmatch(branch_now)
+            or branch_now == cfg.get("project", {}).get("default_branch", "main")):
+        return False
+    with tempfile.TemporaryDirectory() as tmp:
+        start = sha_of(repo, "HEAD")
+        return not no_lane(message, by_number(aidlc_config.specs_root(cfg)), specs_at(repo, start, cfg, tmp) if start else {}, ahead=True)
 
 
 def merged_summary(cfg):

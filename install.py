@@ -423,11 +423,22 @@ def detect(target, ci=False):
     return name, desc, stack, cmds, tiers
 
 
-def default_branch(target):
+WORK_PREFIX = re.compile(r"(feature|feat|bugfix|fix|hotfix|chore|docs|refactor|test|perf|style|build|ci|spike)/")
+
+
+def default_branch(target, notes=None):
     cur = git(target, "symbolic-ref", "--short", "HEAD")
     for b in ("main", "master"):
         if git(target, "rev-parse", "--verify", "--quiet", b):
             return b
+    head = git(target, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+    if head:
+        return head.split("/", 1)[-1]
+    if WORK_PREFIX.match(cur):
+        if notes is not None:
+            notes.append(f"the checkout is on {cur}, a work branch, and there is no main or master: [project] default_branch is "
+                         "set to main; change it in aidlc/config.toml if the project uses another")
+        return "main"
     return cur or git(target, "config", "init.defaultBranch") or "main"
 
 
@@ -444,7 +455,7 @@ def scaffold(target, a, notes):
     for k in ("baseline", "build", "test", "lint", "typecheck", "coverage", "test_int", "e2e"):
         if k not in cmds:
             cmd_lines.append(f'# {k} = ""')
-    values = {"name": name, "description": desc or f"{name} (describe it in one line)", "default_branch": default_branch(target),
+    values = {"name": name, "description": desc or f"{name} (describe it in one line)", "default_branch": default_branch(target, notes),
               "mode": a.mode or "solo",
               "review": "pull_request" if a.mode == "team" or not a.mode and on_github else "record",
               "stack": stack, "commands": "\n".join(cmd_lines), "person": person, "date": today,

@@ -80,7 +80,9 @@ The person said to build before they read the spec. What cannot be made up after
    one was started elsewhere, say so once, read the project's `.claude/CLAUDE.md`, and hold the guard's rules yourself: no push, no tag, no
    merge, no gate row. Sub-agents know none of this: give each one the skill file to follow, by path.
 2. **A branch, `feat/NNN-slug`, and one task per commit**, ending with `Task: NNN/T-nnn` and the model. Set the task's status in
-   the same commit. Fixes after a review are a new task or a `DEF-nnnn`, not more commits on a finished task.
+   the same commit. Fixes after a review are a new task or a `DEF-nnnn`, not more commits on a finished task. Before G2, add
+   `Built-ahead: <who asked for it>` to the message: the commit check then takes it on a work branch, also in team or strict
+   mode. It never gets past a rejected G2, and the merge still needs the gates.
 3. **Before the code of each task**: its ticket, its plan, and the failing run recorded with `test_first.py record-red`. The plan's `Approved by:`
    stays empty.
 4. **After each task**: the baseline check, then `batch_check.py`, `tier_check.py` and, for Tier 3, `mutation_check.py`, with `--root` and
