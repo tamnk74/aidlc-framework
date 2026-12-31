@@ -210,10 +210,19 @@ export function section(text, title) {
   return "";
 }
 
-/** Rows of the requirements' "Open questions" table that are not marked resolved, answered or closed. */
+/** Rows of the requirements' "Open questions" table that are not marked resolved, answered or closed. In the question
+ * itself the word counts only as a mark, starting a sentence: "has not accepted the terms?" is still open. */
 export function open_questions(feature) {
   const rows = table_rows(section(read(os.path.join(feature, "inception", "requirements.md")), "open questions"), String.raw`^(OQ|Q)-?[\d.]+`);
-  return $.arr(rows).filter((r) => !$.T(re.search(String.raw`(?i)\b(resolved|answered|closed|accepted|deferred)\b`, $.join(" ", $.values(r)))));
+  const word = String.raw`(resolved|answered|closed|accepted|deferred)\b`;
+  function closed(column, cell) {
+    if (!$.in_("question", column)) {
+      return re.search(word, cell, re.I);
+    }
+    const marks = re.finditer((String.raw`(?:^|[.?!]\s+|[-:(—]\s*|\*\*|~~)` + word), cell, re.I);
+    return $.arr(marks).some((m) => $.isupper($.at(m.group(1), 0)));
+  }
+  return $.arr(rows).filter((r) => !($.arr($.items(r)).some(([k, v]) => $.T(closed(k, v)))));
 }
 
 /** Ids of the assumptions (A-n, in a table or a list) that say nowhere that a person confirmed them. */

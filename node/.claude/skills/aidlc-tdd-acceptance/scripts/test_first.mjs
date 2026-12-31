@@ -87,7 +87,7 @@ export function record(a, F, want_fail) {
 }
 
 export function check(a, F, repo, cfg) {
-  let c, cid, globs, hits, p, g, stop;
+  let c, cid, globs, other, hits, p, g, stop;
   const [fails, warns] = [[], []];
   const t = D.ticket(F, a.ticket);
   if (!$.T(t)) {
@@ -107,7 +107,9 @@ export function check(a, F, repo, cfg) {
   const found = $.dict();
   for ([cid, c] of $.iter($.items($.at(t, "criteria")))) {
     globs = $.get(levels, $.at(c, "level"), []);
-    hits = files.filter((p) => $.arr(globs).some((g) => $.T(fnmatch.fnmatch(p, g))) && $.T(tagged(cid, text(p))));
+    // `test/*.test.ts` also matches `test/pay.int.test.ts`, which proves the integration level and not this one
+    other = ($.at(c, "level") === "unit" ? $.get(levels, "int", []) : []);
+    hits = files.filter((p) => $.arr(globs).some((g) => $.T(fnmatch.fnmatch(p, g))) && !($.arr(other).some((g) => $.T(fnmatch.fnmatch(p, g)))) && $.T(tagged(cid, text(p))));
     if (!$.T(hits) && $.at(c, "level") === "e2e") {
       hits = files.filter((p) => $.startswith(p, "e2e/") && $.T(tagged(cid, text(p))));
     }

@@ -137,6 +137,15 @@ class Installer(Project):
             self.inst("install", self.proj, "--force")
             self.assertIn(f'test = "{"bun run test" if pm == "bun" else "npm test"}"', self.read("aidlc/config.toml"), (scripts, lock))
 
+    def test_a_work_branch_is_not_taken_for_the_default_branch(self):
+        for args in (("init", "-q"), ("checkout", "-q", "-B", "feature/arena"),
+                     ("-c", "user.name=a", "-c", "user.email=a@b", "commit", "-qm", "a", "--allow-empty")):
+            subprocess.run(["git", "-C", self.proj, *args], check=True, capture_output=True)
+        subprocess.run(["git", "-C", self.proj, "branch", "-q", "-D", "main", "master"], capture_output=True)
+        out = self.inst("install", self.proj, "--force").stdout
+        self.assertIn('default_branch = "main"', self.read("aidlc/config.toml"))
+        self.assertIn("feature/arena", out)
+
     def test_a_second_install_is_refused(self):
         self.inst("install", self.proj)
         p = self.inst("install", self.proj, check=False)

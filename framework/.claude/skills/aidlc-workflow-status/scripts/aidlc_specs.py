@@ -169,10 +169,17 @@ def section(text, title):
 
 
 def open_questions(feature):
-    """Rows of the requirements' "Open questions" table that are not marked resolved, answered or closed."""
+    """Rows of the requirements' "Open questions" table that are not marked resolved, answered or closed. In the question
+    itself the word counts only as a mark, starting a sentence: "has not accepted the terms?" is still open."""
     rows = table_rows(section(read(os.path.join(feature, "inception", "requirements.md")), "open questions"),
                       r"^(OQ|Q)-?[\d.]+")
-    return [r for r in rows if not re.search(r"(?i)\b(resolved|answered|closed|accepted|deferred)\b", " ".join(r.values()))]
+    word = r"(resolved|answered|closed|accepted|deferred)\b"
+    def closed(column, cell):
+        if "question" not in column:
+            return re.search(word, cell, re.I)
+        marks = re.finditer(r"(?:^|[.?!]\s+|[-:(—]\s*|\*\*|~~)" + word, cell, re.I)
+        return any(m.group(1)[0].isupper() for m in marks)
+    return [r for r in rows if not any(closed(k, v) for k, v in r.items())]
 
 
 def unvalidated(feature):

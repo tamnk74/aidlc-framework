@@ -37,6 +37,7 @@ export const DEFAULTS = $.dict({
   levels: $.dict({
     unit: [
       "src/*.test.ts", "src/*.test.tsx", "scripts/*.test.ts", "src/*.test.js", "src/*.test.jsx", "src/*.spec.ts", "src/*.spec.js",
+      "test/*.test.js", "test/*.test.ts", "test/*.test.mjs", "tests/*.test.js", "tests/*.test.ts",
       "test_*.py", "*/test_*.py", "*_test.py", "*_test.go", "src/test/*", "tests/*.rs", "src/*.rs",
     ],
     int: ["test/*.int.test.ts", "tests/integration/*", "tests/int/*", "test/integration/*", "*_integration_test.go"],
@@ -49,6 +50,7 @@ export const LEVELS = $.tuple(["unit", "int", "contract", "e2e"]);
 export const NOT_CODE = $.tuple([
   "aidlc/*", "pnpm-lock.yaml", "*/pnpm-lock.yaml", "package-lock.json", "*.snap", "runbook/src/generated/*",
   "aidlc/knowledge/generated/*", "*.pyc",
+  ".claude/*.new", "docs/aidlc/*.new",  // an upgrade leaves these beside the files a project edited
   ".gitignore", "*/.gitignore",
 ]);  // which files git leaves out: the installer adds two lines to it
 export const IS_TEST = re.compile(String.raw`(\.(test|spec)\.[cm]?[jt]sx?$|^e2e/|(^|/)(tests?|__tests__)/|_test\.(py|go)$|(^|/)test_[^/]*\.py$|(^|/)conftest\.py$|Tests?\.(java|kt|cs)$)`);
@@ -364,9 +366,11 @@ export function undoes(repo, sha, message) {
   return ($.bool(was) && $.eq(stat(sha), $.dict($.arr($.items(was)).map(([p, [a, d]]) => [p, $.tuple([d, a])]))));
 }
 
+// The branches a build may run ahead on: the same names the guard lets an agent push
+export const WORK_BRANCH = re.compile(String.raw`(feature|feat|bugfix|fix|hotfix|chore|docs|refactor|test|perf|style|build|ci|spike)/[\w][\w./-]*`);
 /** Why a commit message puts its code in no lane, or "". One good reference is enough. `before`: the features as
- * they were when the change began. */
-export function no_lane(message, features, before) {
+ * they were when the change began. `ahead`: a G2 that nobody has decided yet does not count against it. */
+export function no_lane(message, features, before, ahead = false) {
   let closed, F, rows, early, now, then;
   const why = [];
   for (const line of $.iter(re.findall(String.raw`(?im)^Tasks?:\s*(.+)$`, message))) {
@@ -376,7 +380,7 @@ export function no_lane(message, features, before) {
         $.append(why, `there is no feature ${$.str(nnn)}`);
       } else if (!$.in_(tid, ($.T(is_fast(F)) ? [FAST_TASK] : $.arr(S.tasks(F)).map((t) => $.at(t, "id"))))) {
         $.append(why, `${$.str(nnn)}/${$.str(tid)} is not a task`);
-      } else if ($.T(S.why_not((rows = S.gates(F)), "G2"))) {
+      } else if ($.T(S.why_not((rows = S.gates(F)), "G2")) && !($.T(ahead) && !($.arr(rows).some((r) => $.at(r, "gate") === "G2" && $.startswith($.at(r, "decision"), "rejected"))))) {
         early = $.arr(rows).some((r) => $.at(r, "gate") === "G2" && $.eq($.at(r, "decision"), S.IN_ADVANCE));
         $.append(why, (`${os.path.basename(F)} has no approved G2` + (early ? " (given in advance, and strict mode is on)" : "")));
       } else if ($.in_(nnn, before) && $.T(finished($.at(before, nnn), tid))) {
@@ -553,6 +557,24 @@ export function lane_of_staged(repo, cfg, message) {
     $.exit($$6);
   }
   return $.tuple([why, ($.T(why) ? $.max(code.map((p) => tier_of(p, rows))) : 0)]);
+}
+
+/** True when the staged commit may be made before its G2: the message says `Built-ahead:`, the branch is a work branch
+ * and nothing else is wrong. The commit stays in no lane for lane_check.mjs and the merge until G2 is approved. */
+export function built_ahead(repo, cfg, message) {
+  let tmp, start;
+  const branch_now = branch(repo);
+  if (!$.T(re.search(String.raw`(?im)^Built-ahead:[ \t]*\S`, message)) || !$.T($.fullmatch(WORK_BRANCH, branch_now)) || $.eq(branch_now, $.get($.get(cfg, "project", $.dict()), "default_branch", "main"))) {
+    return false;
+  }
+  const $$7 = tempfile.TemporaryDirectory();
+  tmp = $.enter($$7);
+  try {
+    start = sha_of(repo, "HEAD");
+    return !$.T(no_lane(message, by_number(aidlc_config.specs_root(cfg)), ($.T(start) ? specs_at(repo, start, cfg, tmp) : $.dict()), true));
+  } finally {
+    $.exit($$7);
+  }
 }
 
 /** One sentence about commits already on the default branch that are in no lane, or "". The check of a branch stops

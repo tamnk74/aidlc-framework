@@ -74,6 +74,9 @@ When the installer says your `.claude/settings.json` could not be edited, add th
 
 ## The commit check
 
+A build made before G2 marks each commit `Built-ahead: <who asked>`. On a work branch the check takes it, also in team or
+strict mode; the merge still needs the gates, and a rejected G2 is not passed.
+
 The guard, like `CLAUDE.md`, loads only in a session started in this project. An agent started in another folder can still edit
 and commit here. The commit check is a git hook, so it runs for every commit in the clone:
 

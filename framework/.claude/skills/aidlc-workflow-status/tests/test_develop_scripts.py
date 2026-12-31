@@ -264,6 +264,13 @@ class TestFirst(Develop):
     def tf(self, *args):
         return self.run_skill("aidlc-tdd-acceptance", "test_first.py", *args)
 
+    def test_a_javascript_project_with_its_tests_under_test_is_found(self):
+        self.write("test/cancel.test.js", "it('US-001.1 cancels', () => {});\n")
+        self.write("test/pay.int.test.ts", "it('US-001.2 pays', () => {});\n")
+        out = self.tf("check", "--root", "001", "--ticket", "T-002")[1]
+        self.assertIn("test/cancel.test.js", out)
+        self.assertNotIn("test/pay.int.test.ts", out)
+
     def test_red_refuses_a_passing_run(self):
         code, out = self.tf("record-red", "--root", "001", "--ticket", "T-002", "--", sys.executable, "-c", "pass")
         self.assertEqual(code, 1)
@@ -304,6 +311,13 @@ class Batch(Develop):
         self.assertNotIn("states no model", out)
         lane = self.ws("lane_check.py")[1]
         self.assertNotIn("ignore a file", lane)
+
+    def test_the_new_copies_an_upgrade_leaves_do_not_count(self):
+        self.repo()
+        self.commit("feat: cancel\n\nTask: 001/T-002\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>")
+        self.write(".claude/skills/x/SKILL.md.new", "a line\n" * 900)
+        code, out = self.bc()
+        self.assertEqual(code, 0, out)
 
     def test_small_traced_batch_passes(self):
         self.repo()

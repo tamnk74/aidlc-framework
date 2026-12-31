@@ -11,7 +11,7 @@ Usage: spec_check.mjs --root aidlc/specs/NNN-slug --unit UOW-1 [--file construct
 
 FAIL: no Status line; a required section (Goal, Context, Files, Interfaces, Acceptance criteria,
       Safety rules, Out of scope, Done when, Open questions) missing or empty; a \`change\` file that does
-      not exist or a \`create\` file that already does (unless this feature's own commit added it since the unit's G2); a new src/server/**/x.ts without x.test.ts in the
+      not exist (unless another unit's spec creates it) or a \`create\` file that already does (unless this feature's own commit added it since the unit's G2); a new src/server/**/x.ts without x.test.ts in the
       table; a criterion of the unit's stories not in the spec; an operationId the unit's openapi.yaml
       does not have; a D-n that is not \`chosen\` in the design note; open questions other than \`None.\`;
       no command (in backticks) under Done when.
@@ -31,6 +31,21 @@ export function h2(text, title) {
   return ($.T(m) ? $.strip(m.group(1)) : null);
 }
 
+/** The other unit of this feature whose spec lists `path` as create, or "". */
+export function created_by(F, unit, path) {
+  const built = os.path.join(F, "construction");
+  for (const other of $.iter((os.path.isdir(built) ? $.sorted(os.listdir(built)) : []))) {
+    if (!$.eq(other, unit) && $.T(re.match(String.raw`UOW-\d+$`, other))) {
+      for (const r of $.iter(S.table_rows($.or(h2(S.read(os.path.join(built, other, "spec.md")), "Files"), () => ""), D.FILE_CELL))) {
+        if ($.strip($.get(r, "file", ""), "` ") === path && $.lower($.strip($.get(r, "action", ""))) === "create") {
+          return other;
+        }
+      }
+    }
+  }
+  return "";
+}
+
 export function tier3_globs(repo) {
   let vals;
   const rows = S.table_rows(S.read(os.path.join(repo, "docs", "aidlc", "risk-tiers.md")), "^`[^`]+`$");
@@ -45,7 +60,7 @@ export function tier3_globs(repo) {
 }
 
 export function main() {
-  let b, exists, built, must, stories, acs, crit, have, known_tc, ac, r, tcs, t;
+  let b, exists, maker, built, must, stories, acs, crit, have, known_tc, ac, r, tcs, t;
   const ap = argparse.ArgumentParser({ description: __doc__, formatter_class: argparse.RawDescriptionHelpFormatter });
   ap.add_argument("--root", { required: true, help: "feature folder, number (003) or name" });
   ap.add_argument("--unit", { required: true, help: "UOW-n" });
@@ -85,7 +100,9 @@ export function main() {
   }
   for (const [f, action] of $.iter($.items(listed))) {
     exists = os.path.exists(os.path.join(repo, f));
-    if (action === "change" && !exists) {
+    if (action === "change" && !exists && ($.T((maker = created_by(F, a.unit, f))))) {
+      $.append(warns, `${$.str(f)}: marked change and not there yet; ${$.str(maker)} creates it, so that unit is built first`);
+    } else if (action === "change" && !exists) {
       $.append(fails, `${$.str(f)}: marked change, but it does not exist (mark it create)`);
     } else if (action === "create" && exists && $.isinstance((built = D.built_since_g2(repo, F, a.unit, f, path)), $.str)) {
       $.append(warns, `${$.str(f)}: marked create and it exists; ${$.str(built)}`);

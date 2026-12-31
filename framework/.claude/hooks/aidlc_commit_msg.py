@@ -7,6 +7,7 @@ from. That is where it differs from the guard and CLAUDE.md, which Claude Code l
 It reads the staged files and the message, and asks what lane_check.py asks of commits already made: is there product
 code, and does a `Task: NNN/T-nnn` or `Fixes: DEF-nnnn` line name approved, open work? Without one it prints why. The
 commit goes on, or is refused with `[develop] lane = "fail"` or strict mode in aidlc/config.toml. Merge commits are left alone.
+One case is let through: a `Built-ahead:` line, on a work branch, when the only thing missing is a G2 nobody has decided.
 
 `install.py install|upgrade --commit-hook` puts it in .git/hooks/commit-msg. Hooks are not cloned: each clone needs it
 once, and CI's doctor step stays the check that nobody can skip (`git commit --no-verify` skips this one).
@@ -33,6 +34,10 @@ def main(path):
     cfg = aidlc_config.load(top)
     why, tier = D.lane_of_staged(top, cfg, message)
     if not why:
+        return 0
+    if D.built_ahead(top, cfg, message):
+        print("AI-DLC: built ahead of G2: committed on this work branch. It stays in no lane, and cannot be merged in strict mode,\n"
+              "  until a named person approves G2.", file=sys.stderr)
         return 0
     refuse = D.lane_blocks(cfg)
     print(f"AI-DLC: this commit has product code (Tier {tier}) in no lane: {why}.\n"

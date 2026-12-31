@@ -189,7 +189,9 @@ GitHub and the `gh` command line.
 In strict mode a branch passes when each commit with product code is in a lane, and each task it names has G1, G2 for its unit and a
 G3 row that names the task (`T-003, PR #42`). The last row for each counts, so a rejection takes an approval back. A fix needs a G3 row that names its defect. With `[review] source = "pull_request"` the
 G3 row is not asked for: branch protection holds the review. Missing test results and reports are listed and stop nothing, and a
-branch with documents alone is never stopped. The doctor and the commit check refuse code in no lane.
+branch with documents alone is never stopped. The doctor and the commit check refuse code in no lane. The commit check lets
+one case through: a message with `Built-ahead:` on a work branch, when the only thing missing is a G2 nobody has decided
+("Building ahead" in `aidlc-workflow-status`). `lane_check.py` and the merge still count that code as in no lane.
 
 The strictest of the project's file, the personal file and the default branch counts, so a branch cannot turn it off for itself.
 Rows recorded in advance before it was turned on stay in the log, and the doctor lists them as warnings; a person who reads the

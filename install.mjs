@@ -2899,12 +2899,23 @@ function detect(target, ci = false) {
   return $.tuple([name, desc, stack, cmds, tiers]);
 }
 
-function default_branch(target) {
+const WORK_PREFIX = re.compile("(feature|feat|bugfix|fix|hotfix|chore|docs|refactor|test|perf|style|build|ci|spike)/");
+function default_branch(target, notes = null) {
   const cur = git(target, "symbolic-ref", "--short", "HEAD");
   for (const b of $.iter($.tuple(["main", "master"]))) {
     if ($.T(git(target, "rev-parse", "--verify", "--quiet", b))) {
       return b;
     }
+  }
+  const head = git(target, "symbolic-ref", "--short", "refs/remotes/origin/HEAD");
+  if ($.T(head)) {
+    return $.at($.split(head, "/", 1), -1);
+  }
+  if ($.T($.match(WORK_PREFIX, cur))) {
+    if (notes != null) {
+      $.append(notes, `the checkout is on ${$.str(cur)}, a work branch, and there is no main or master: [project] default_branch is set to main; change it in aidlc/config.toml if the project uses another`);
+    }
+    return "main";
   }
   return $.or(cur, () => $.or(git(target, "config", "init.defaultBranch"), () => "main"));
 }
@@ -2927,7 +2938,7 @@ function scaffold(target, a, notes) {
     }
   }
   const values = $.dict({
-    name: name, description: $.or(desc, () => `${$.str(name)} (describe it in one line)`), default_branch: default_branch(target),
+    name: name, description: $.or(desc, () => `${$.str(name)} (describe it in one line)`), default_branch: default_branch(target, notes),
     mode: $.or(a.mode, () => "solo"),
     review: (a.mode === "team" || (!$.T(a.mode) && on_github) ? "pull_request" : "record"),
     stack: stack, commands: $.join("\n", cmd_lines), person: person, date: today,

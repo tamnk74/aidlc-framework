@@ -5,7 +5,7 @@ Usage: spec_check.py --root aidlc/specs/NNN-slug --unit UOW-1 [--file constructi
 
 FAIL: no Status line; a required section (Goal, Context, Files, Interfaces, Acceptance criteria,
       Safety rules, Out of scope, Done when, Open questions) missing or empty; a `change` file that does
-      not exist or a `create` file that already does (unless this feature's own commit added it since the unit's G2); a new src/server/**/x.ts without x.test.ts in the
+      not exist (unless another unit's spec creates it) or a `create` file that already does (unless this feature's own commit added it since the unit's G2); a new src/server/**/x.ts without x.test.ts in the
       table; a criterion of the unit's stories not in the spec; an operationId the unit's openapi.yaml
       does not have; a D-n that is not `chosen` in the design note; open questions other than `None.`;
       no command (in backticks) under Done when.
@@ -26,6 +26,17 @@ def h2(text, title):
     """Body of the `## <title>` section (exact heading, case ignored), or None when absent."""
     m = re.search(rf"(?ims)^##\s+{re.escape(title)}\s*$(.*?)(?=^##\s|\Z)", text)
     return m.group(1).strip() if m else None
+
+
+def created_by(F, unit, path):
+    """The other unit of this feature whose spec lists `path` as create, or ""."""
+    built = os.path.join(F, "construction")
+    for other in sorted(os.listdir(built)) if os.path.isdir(built) else []:
+        if other != unit and re.match(r"UOW-\d+$", other):
+            for r in S.table_rows(h2(S.read(os.path.join(built, other, "spec.md")), "Files") or "", D.FILE_CELL):
+                if r.get("file", "").strip("` ") == path and r.get("action", "").strip().lower() == "create":
+                    return other
+    return ""
 
 
 def tier3_globs(repo):
@@ -72,7 +83,9 @@ def main():
         fails.append("the Files table has no rows (| `path` | create or change | what |)")
     for f, action in listed.items():
         exists = os.path.exists(os.path.join(repo, f))
-        if action == "change" and not exists:
+        if action == "change" and not exists and (maker := created_by(F, a.unit, f)):
+            warns.append(f"{f}: marked change and not there yet; {maker} creates it, so that unit is built first")
+        elif action == "change" and not exists:
             fails.append(f"{f}: marked change, but it does not exist (mark it create)")
         elif action == "create" and exists and isinstance(built := D.built_since_g2(repo, F, a.unit, f, path), str):
             warns.append(f"{f}: marked create and it exists; {built}")
