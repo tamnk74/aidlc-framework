@@ -226,7 +226,7 @@ flowchart LR
 | 1 Core | 1 | 3 | 2,011 | 1,687 |
 | 2 Fast lane, gate pack, guard | 4 | 8 | 2,652 | 507 |
 | 3 Installer and adoption | 1 | 1 | 971 | 389 |
-| 4a Product level: research, PRD, epics, roadmap | 4 | 5 | 619 | 663 |
+| 4a Product level: research, PRD, epics, roadmap, planning rounds | 8 | 10 | 1,080 | 1,212 |
 | 4b Analyze | 8 | 9 | 1,069 | 1,378 |
 | 5a Ideate: architecture, breakdown, tests, plan | 14 | 11 | 1,586 | 1,698 |
 | 5b Ideate: product design | 12 | 4 | 1,451 | 1,407 |
@@ -234,9 +234,9 @@ flowchart LR
 | 7 Launch | 8 | 11 | 1,435 | 607 |
 | 8 Curate | 10 | 14 | 2,209 | 893 |
 | 9 Knowledge hub and audit | 4 | 2 | 3,762 | 582 |
-| **Total** | **72** | **74** | **18,713** | **10,337** |
+| **Total** | **76** | **79** | **19,174** | **10,886** |
 
-Tests are extra: about 7,800 lines and 464 tests in the reference. The agent files add 579 lines. Step 10 is not in the table:
+Tests are extra: about 8,900 lines and 551 tests in the reference. The agent files add 593 lines. Step 10 is not in the table:
 its converter is about 1,200 lines of Python, its library about 2,300 lines of JavaScript, and the generated files hold about 30,000.
 
 Steps 0 to 3 make a usable small product. Steps 0 to 6 cover intent to reviewed code. Steps 7 to 9 can wait until a team is
@@ -321,6 +321,9 @@ Owner persona.
   four, and for the links between them.
 - The hand-over: one epic becomes one feature folder. `/aidlc-new <initiative>/EP-1` creates it, and the epic and the feature name
   each other.
+- Later, when several initiatives must be ready by a date: a planning round. Four more skills (the round itself, technical assessment,
+  business alignment, capacity check), one reader (`aidlc_planning.py`) and one checker (`planning_check.py`), which adds up each team's
+  time. The deadlines are warnings, and nothing here is a gate.
 
 **Done when** an idea becomes a list of epics that a person approved, and the first epic becomes a feature folder; the checker
 fails on a finding with no source, an objective with no number, a Must capability that no epic serves, and a feature that cites
@@ -424,7 +427,7 @@ versions; and a test fails when a generated file no longer matches its source.
 | Every suite again against the Node.js scripts, and a check that they match their source | Both versions behave the same |
 | A real project after steps 3 and 6 | What no fixture shows |
 
-`python3 tests/run_all.py` runs each test in its own process, several at a time. The reference has 464 tests.
+`python3 tests/run_all.py` runs each test in its own process, several at a time. The reference has 551 tests.
 CI runs `tests/test_install.py` on the oldest and the newest supported Python, which includes every suite from an installed copy,
 and `tests/run_all.py --node` on the oldest and the newest supported Node.js. Each job takes two to three minutes on GitHub's runners.
 

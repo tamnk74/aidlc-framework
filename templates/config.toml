@@ -19,7 +19,7 @@ architecture = "system/architecture.md"
 feature_pattern = "{nnn}-{slug}"
 gate_log = "gates.md"
 
-# Above the features: market research, PRD and epics for each initiative, and the roadmap.
+# Above the features: market research, PRD and epics for each initiative, the roadmap, and planning rounds.
 [product]
 dir = "aidlc/product"
 

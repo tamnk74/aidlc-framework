@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **New: planning rounds.** `/aidlc-planning` takes several initiatives through five steps with deadlines before a quarter is planned: draft PRD,
+  technical assessment (`/aidlc-assess`), business alignment (`/aidlc-align`), capacity check (`/aidlc-capacity`) and readiness review
+  (`/aidlc-planning-review`). `planning_check.py` checks the documents, adds up each team's capacity and fails an overbooked one; `status`
+  shows the open round and what is late. No gate changes. The PRD template has four new sections and a `Reviewed with:` line, which only an
+  initiative in a round needs: PRDs you already have still pass.
 - **Fixed: `/aidlc-new` told to build without stopping now points to "Building ahead".**
 - **Fixed: a commit of records alone failed `batch_check.py`** for naming no task. It no longer needs one.
 - **Fixed: a change to `.gitignore` was counted as product code**, so the installer's own commit was in no lane.

@@ -11,7 +11,7 @@ with which data, is in `.claude/skills/aidlc-workflow-status/references/policy.m
   step to the next gate, one round of questions at a time · `/aidlc-next NNN` the next
   step · `/aidlc-gate <G> NNN` a gate's evidence pack · `/aidlc-adopt` retarget the framework to this project.
 - A new product, or anything with several features: `/aidlc-product <idea>` first (market research, PRD, epics with user stories, roadmap).
-  Then `/aidlc-new <initiative>/EP-n` for each epic.
+  Then `/aidlc-new <initiative>/EP-n` for each epic. Several initiatives to plan by a date: `/aidlc-planning <round>`.
 - Lanes: **feature** (all phases), **small change** (`/aidlc-fast`), **bug fix**, **spike**, **change request** (after G2),
   **security fix**. Pick the smallest that fits and say which.
 - **A request in plain words is intake too**: "add dark mode", or a list of ten features, gets a lane, a spec folder and a task

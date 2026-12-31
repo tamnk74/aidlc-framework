@@ -44,6 +44,10 @@ how to move up, and [capabilities.md](capabilities.md) which skill covers which 
 `aidlc-epic-breakdown` (epics `EP-n` with their user stories) → `aidlc-roadmap-priorities` (now, next, later). The Product Owner approves each document, and
 none of them is a gate: every epic becomes a feature folder and passes G1 on its own. Each step is optional, and one known feature needs none of them.
 
+**Planning several initiatives by a date: a planning round.** `aidlc-planning-round` takes them through five steps with deadlines: a draft PRD reviewed with the business →
+`aidlc-technical-assessment` (feasible? how, how long, what does it depend on?) → `aidlc-business-alignment` (MVP, rules, quarterly deliverables; short when already agreed) →
+`aidlc-capacity-check` (effort against each team's time after support and running work) → an internal readiness review. No step is a gate; an item that is ready still becomes epics.
+
 `aidlc-workflow-status` is the orchestrator for every phase: it reads `aidlc/specs/`, says where each
 feature is and names the next skill, role and gate.
 
@@ -258,6 +262,8 @@ aidlc/product/                     # above the features ([product] dir)     owne
     market-research.md             # SRC-nn sources, MF-n findings, market size, alternatives, recommendation
     prd.md                         # OBJ-n objectives, CAP-n capabilities, first release, out of scope
     epics.md                       # EP-n epics with EP-n.m stories; `**Feature:**` names the folder each became
+    assessment.md  alignment.md    # planning round: feasibility, options, estimate (Architect); what the business owner agreed to
+  planning/<round>/                # e.g. 2027-q2: round.md (steps, deadlines, items), capacity.md, readiness.md
 aidlc/curate/                      # Phase 5 Curate, across features ([curate] dir): baseline.json (log baseline),
                                    # triage/<date>-<slug>.md (drafts), dashboard.md, debt.md (DEBT-n), learn-metrics.md
 .claude/skills/aidlc-code-review/references/learned-rules.md   # LR-n, the review agent's learned rules
@@ -364,6 +370,7 @@ The chain, and the check that proves each link:
 | Link | Check (script) | Owner |
 |---|---|---|
 | SRC → MF → CAP → EP → feature folder, CAP → OBJ, EP → roadmap | `aidlc-product-requirements/scripts/product_check.py` | Product Owner |
+| CAP → alignment scope → quarterly deliverable; estimate → capacity → roadmap → readiness | `aidlc-planning-round/scripts/planning_check.py` | Product Owner |
 | SRC → EX → FR / NFR / OQ / RK, TH → EX, CON → DEC | `aidlc-requirements-extraction/scripts/source_check.py` | Analyst |
 | RK → owner, mitigation, what it rests on | `aidlc-risk-identification/scripts/risk_check.py` | Analyst |
 | FR → source; GAP → route; every inception ID defined | `aidlc-gap-analysis/scripts/gap_check.py` | Analyst |
@@ -410,9 +417,9 @@ the work was done.
 
 | Role | Persona file | Skills | Writes (owns) | Approves |
 |---|---|---|---|---|
-| Analyst / Product Owner | `aidlc-po-agent` | `aidlc-market-research`, `aidlc-product-requirements`, `aidlc-epic-breakdown`, `aidlc-roadmap-priorities`, `aidlc-requirements-extraction`, `aidlc-research-synthesis`, `aidlc-requirements-analysis`, `aidlc-risk-identification`, `aidlc-gap-analysis`, `aidlc-question-sweep`, `aidlc-stakeholder-validation`, `aidlc-requirements-brief`, `aidlc-change-request`, `aidlc-ops-feedback-loop` (priorities), `aidlc-tech-debt` (which debt enters the backlog) | `aidlc/product/`, `inception/`, `docs/aidlc/improvement-backlog.md` | G1, G2, G4 |
+| Analyst / Product Owner | `aidlc-po-agent` | `aidlc-market-research`, `aidlc-product-requirements`, `aidlc-epic-breakdown`, `aidlc-roadmap-priorities`, `aidlc-planning-round`, `aidlc-business-alignment`, `aidlc-capacity-check`, `aidlc-requirements-extraction`, `aidlc-research-synthesis`, `aidlc-requirements-analysis`, `aidlc-risk-identification`, `aidlc-gap-analysis`, `aidlc-question-sweep`, `aidlc-stakeholder-validation`, `aidlc-requirements-brief`, `aidlc-change-request`, `aidlc-ops-feedback-loop` (priorities), `aidlc-tech-debt` (which debt enters the backlog) | `aidlc/product/`, `inception/`, `docs/aidlc/improvement-backlog.md` | G1, G2, G4 |
 | Designer | `aidlc-designer-agent` | `aidlc-design-brief`, `aidlc-visual-direction`, `aidlc-prototype`, `aidlc-screen-specs`, `aidlc-html-design`, `aidlc-design-critique`, `aidlc-design-traceability`, `design-hub-tokens`, `design-hub-html-builder`, `design-hub-review`, `design-hub-figma-sync` | `design/`, `design-hub/`, `qa/design-review.md` | G2 (UI) |
-| Architect | `aidlc-architect-agent` | `aidlc-design-decisions`, `aidlc-architecture-design`, `aidlc-technical-breakdown`, `aidlc-spike`, `aidlc-build-sequence`, `aidlc-diagrams`, `aidlc-adr-records`, `aidlc-domain-api-design` (+ the project's contract check, if any), `aidlc-threat-model`, `aidlc-agent-spec`, `aidlc-task-breakdown` | `construction/design-note.md`, `architecture.md`, `breakdown.md`, `spikes.md`, `diagrams.md`, `threat-model.md`, `adr/`, `<unit>/` | G2 |
+| Architect | `aidlc-architect-agent` | `aidlc-technical-assessment` (product level), `aidlc-design-decisions`, `aidlc-architecture-design`, `aidlc-technical-breakdown`, `aidlc-spike`, `aidlc-build-sequence`, `aidlc-diagrams`, `aidlc-adr-records`, `aidlc-domain-api-design` (+ the project's contract check, if any), `aidlc-threat-model`, `aidlc-agent-spec`, `aidlc-task-breakdown` | `construction/design-note.md`, `architecture.md`, `breakdown.md`, `spikes.md`, `diagrams.md`, `threat-model.md`, `adr/`, `<unit>/` | G2 |
 | Developer | `aidlc-developer-agent` | `aidlc-fast-lane`, `aidlc-ticket-contract`, `aidlc-task-plan`, `aidlc-tdd-acceptance`, `aidlc-agent-run`, `aidlc-task-implementation`, `aidlc-ui-quality`, `aidlc-code-review`, `aidlc-mutation-gate`, `aidlc-tier-review`, `aidlc-delivery-report` | code, tests, `construction/tasks.md`, `tickets/`, `plans/` | G3 (as reviewer of others' code) |
 | QA | `aidlc-qa-agent` | `aidlc-test-strategy`, `aidlc-test-case-design`, `aidlc-release-assurance`, `aidlc-test-execution`, `aidlc-release-validation`, `aidlc-release-readiness` | `qa/` (except design-review), `operations/release/` assurance, gaps and validation | G2, G4 |
 | Operations (DevOps / SRE) | `aidlc-ops-agent` | `aidlc-release-candidate`, `aidlc-pipeline-change`, `aidlc-state-migration`, `aidlc-deployment-plan`, `aidlc-release-validation`, `aidlc-delivery-metrics`, `aidlc-observability-slo`, `aidlc-adopt`, `aidlc-log-analysis`, `aidlc-incident-response`, `aidlc-learn-loop`, `aidlc-instruction-review`, `aidlc-living-docs`, `aidlc-tech-debt`, `aidlc-retrospective`, `aidlc-ops-feedback-loop`, `aidlc-audit` | `operations/`, `aidlc/curate/`, `aidlc/audit/` | G5 (prepares; a person approves) |
