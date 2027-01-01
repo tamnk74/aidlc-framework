@@ -143,6 +143,7 @@ the project's choice). Evidence lives in `operations/release/`. In the order the
 | `/aidlc-smoke <port> [NNN ring]` | 6 Validate the release | Read-only smoke and health checks on an instance you started (UI, authentication, routes, no secrets), recorded per ring |
 | `/aidlc-flags [NNN]` | Stale flags are debt | Rollout flags with owner, removal date and state; a removal ticket for each flag fully on |
 | `/aidlc-metrics [weeks]` | What to measure | Deployment frequency, change failure rate, mutation score, cycle time ticket to production |
+| `/aidlc-strict [on\|off]` | Nothing, or on or off | Turns strict mode on or off, or says whether it is on and where it was set |
 | `/aidlc-launch-check NNN` | Entry and exit criteria | Every Launch checker, then the G4 and G5 packs |
 
 Then Curate, once the main ring is validated and the flag is fully on.

@@ -12,6 +12,7 @@ Usage:
   aidlc_config.py new-feature SLUG [--title "Title"] [--lane fast]  # next numbered feature folder
   aidlc_config.py next                      # next free feature number, ADR number and service port
   aidlc_config.py strict                    # is strict mode on, and where is it set?
+  aidlc_config.py strict on|off             # set [gates] strict in aidlc/config.toml
 
 Features are built in parallel, so "free" means free everywhere this clone can see: this checkout, every
 other git worktree (uncommitted files too) and every local and fetched branch. Run `git fetch` first.
@@ -469,6 +470,29 @@ def cmd_new_feature(a):
     print(f"its test stack: {test_stack(nnn, cfg)}")
 
 
+def set_strict(cfg, on):
+    """Write `strict` into [gates] of the project's aidlc/config.toml, changing no other line. Returns the file's path."""
+    path = os.path.join(cfg.get("_repo_root", "."), "aidlc", "config.toml")
+    if not os.path.isfile(path):
+        sys.exit(f"{path} not found: run `aidlc_config.py init` first")
+    with open(path, encoding="utf-8") as f:
+        lines = f.read().split("\n")
+    line = f"strict = {'true' if on else 'false'}"
+    table = next((i for i, ln in enumerate(lines) if re.match(r"\s*\[gates\]\s*(#.*)?$", ln)), None)
+    if table is None:
+        lines += ["[gates]", line, ""]
+    else:
+        end = next((i for i in range(table + 1, len(lines)) if lines[i].lstrip().startswith("[")), len(lines))
+        at = next((i for i in range(table + 1, end) if re.match(r"\s*strict\s*=", lines[i])), None)
+        if at is None:
+            lines.insert(table + 1, line)
+        else:
+            lines[at] = re.sub(r"^(\s*strict\s*=\s*)(\"[^\"]*\"|'[^']*'|[^\s#]+)", lambda m: m.group(1) + ("true" if on else "false"), lines[at])
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    return os.path.relpath(path)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)
@@ -476,7 +500,7 @@ def main():
     g = sp.add_parser("get"); g.add_argument("key")
     sp.add_parser("validate")
     sp.add_parser("next")
-    sp.add_parser("strict")
+    st = sp.add_parser("strict"); st.add_argument("switch", nargs="?", choices=["on", "off"])
     i = sp.add_parser("init"); i.add_argument("--name"); i.add_argument("--specs-root", default="aidlc/specs")
     n = sp.add_parser("new-feature"); n.add_argument("slug"); n.add_argument("--title"); n.add_argument("--lane", choices=["feature", "fast"], default="feature")
     a = ap.parse_args()
@@ -490,6 +514,15 @@ def main():
         print(f"feature       {nnn}  ({test_stack(nnn, cfg)})")
         print(f"ADR           {next_number(os.path.join(cfg['specs']['root'], cfg['specs']['adr_dir']), 4, cfg)}")
         print(f"service port  {next_service_port(cfg)}")
+    elif a.cmd == "strict" and a.switch:
+        path = set_strict(cfg, a.switch == "on")
+        where = strict(load(cfg.get("_repo_root", ".")))
+        print(f"[gates] strict = {'true' if a.switch == 'on' else 'false'} written to {path}")
+        if a.switch == "off" and where:
+            print(f"strict mode is still on (set in {where}): the strictest setting counts, and team mode is strict")
+            sys.exit(1)
+        print(f"on (set in {where})" if where else "off")
+        print("Commit it, and bring it to the default branch: every branch is judged by the strictest of its own file and that one.")
     elif a.cmd == "strict":
         where = strict(cfg)
         print(f"on (set in {where})" if where else "off")

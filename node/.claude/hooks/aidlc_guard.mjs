@@ -2343,6 +2343,7 @@ nothing (the normal permission flow goes on). It never answers "allow".
          a row approved in advance ("by standing delegation") in strict mode                 deny
          writing it any other way (shell, script)                                            deny
   guard  changing this file or Claude Code's settings files                                  ask (by shell: deny)
+         turning strict mode off with aidlc_config.mjs                                        ask
 
 A sub-agent never gets a prompt: what asks in the main session is denied there. So is it in the bypassPermissions and
 dontAsk modes, where a prompt is not certain to reach a person.
@@ -2818,7 +2819,7 @@ function check_forge(tool, args) {
 }
 
 function check_shell(command, cwd, P, depth = 0, st = null) {
-  let m, line, runs, words, w, targets, kind, prog, args, sub, k, a, reads;
+  let m, line, runs, words, w, targets, kind, prog, args, sub, k, a, script, reads;
   if ($.gt(depth, 4)) {
     return;
   }
@@ -2872,6 +2873,10 @@ function check_shell(command, cwd, P, depth = 0, st = null) {
         }
       }
     } else if ($.T($.match(INTERPRETERS, prog))) {
+      script = $.first($.enumerate(args), ([k, a]) => ($.T(re.search(String.raw`(^|/)aidlc_config\.(py|mjs)$`, a))), ([k, a]) => k, null);
+      if (script != null && $.eq($.slice(args, $.plus(script, 1), $.plus(script, 3)), ["strict", "off"])) {
+        throw $.error(new Finding("guard", "it turns strict mode off, so gates could be approved in advance and merged without. Allow it only if you asked for this", "ask"));
+      }
       for ([k, a] of $.iter($.enumerate($.slice(args, null, -1)))) {
         if ($.in_(a, $.tuple(["-c", "-e", "--eval"])) || (prog === "perl" && $.startswith(a, "-") && $.in_("e", a))) {
           check_code($.at(args, $.plus(k, 1)), P);

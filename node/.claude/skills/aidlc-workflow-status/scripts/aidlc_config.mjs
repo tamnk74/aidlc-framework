@@ -16,6 +16,7 @@ Usage:
   aidlc_config.mjs new-feature SLUG [--title "Title"] [--lane fast]  # next numbered feature folder
   aidlc_config.mjs next                      # next free feature number, ADR number and service port
   aidlc_config.mjs strict                    # is strict mode on, and where is it set?
+  aidlc_config.mjs strict on|off             # set [gates] strict in aidlc/config.toml
 
 Features are built in parallel, so "free" means free everywhere this clone can see: this checkout, every
 other git worktree (uncommitted files too) and every local and fetched branch. Run \`git fetch\` first.
@@ -595,8 +596,45 @@ export function cmd_new_feature(a) {
   $.print(`its test stack: ${$.str(test_stack(nnn, cfg))}`);
 }
 
+/** Write `strict` into [gates] of the project's aidlc/config.toml, changing no other line. Returns the file's path. */
+export function set_strict(cfg, on) {
+  let f, lines, end, at;
+  const path = os.path.join($.get(cfg, "_repo_root", "."), "aidlc", "config.toml");
+  if (!os.path.isfile(path)) {
+    sys.exit(`${path} not found: run \`aidlc_config.mjs init\` first`);
+  }
+  const $$9 = $.open(path, { encoding: "utf-8" });
+  f = $.enter($$9);
+  try {
+    lines = $.split(f.read(), "\n");
+  } finally {
+    $.exit($$9);
+  }
+  const line = `strict = ${($.T(on) ? "true" : "false")}`;
+  const table = $.first($.enumerate(lines), ([i, ln]) => ($.T(re.match(String.raw`\s*\[gates\]\s*(#.*)?$`, ln))), ([i, ln]) => i, null);
+  if (table == null) {
+    lines = $.iadd(lines, ["[gates]", line, ""]);
+  } else {
+    end = $.first($.range($.plus(table, 1), $.len(lines)), (i) => ($.startswith($.lstrip($.at(lines, i)), "[")), (i) => i, $.len(lines));
+    at = $.first($.range($.plus(table, 1), end), (i) => ($.T(re.match(String.raw`\s*strict\s*=`, $.at(lines, i)))), (i) => i, null);
+    if (at == null) {
+      $.insert(lines, $.plus(table, 1), line);
+    } else {
+      $.put(lines, at, re.sub(String.raw`^(\s*strict\s*=\s*)(\"[^\"]*\"|'[^']*'|[^\s#]+)`, (m) => $.plus(m.group(1), ($.T(on) ? "true" : "false")), $.at(lines, at)));
+    }
+  }
+  const $$10 = $.open(path, "w", { encoding: "utf-8" });
+  f = $.enter($$10);
+  try {
+    f.write($.join("\n", lines));
+  } finally {
+    $.exit($$10);
+  }
+  return os.path.relpath(path);
+}
+
 export function main() {
-  let nnn, where, v, problems;
+  let nnn, path, where, v, problems;
   const ap = argparse.ArgumentParser({ description: __doc__, formatter_class: argparse.RawDescriptionHelpFormatter });
   const sp = ap.add_subparsers({ dest: "cmd", required: true });
   sp.add_parser("show");
@@ -604,7 +642,8 @@ export function main() {
   g.add_argument("key");
   sp.add_parser("validate");
   sp.add_parser("next");
-  sp.add_parser("strict");
+  const st = sp.add_parser("strict");
+  st.add_argument("switch", { nargs: "?", choices: ["on", "off"] });
   const i = sp.add_parser("init");
   i.add_argument("--name");
   i.add_argument("--specs-root", { default: "aidlc/specs" });
@@ -625,6 +664,16 @@ export function main() {
     $.print(`feature       ${$.str(nnn)}  (${$.str(test_stack(nnn, cfg))})`);
     $.print(`ADR           ${$.str(next_number(os.path.join($.at($.at(cfg, "specs"), "root"), $.at($.at(cfg, "specs"), "adr_dir")), 4, cfg))}`);
     $.print(`service port  ${$.str(next_service_port(cfg))}`);
+  } else if (a.cmd === "strict" && $.T(a.switch)) {
+    path = set_strict(cfg, a.switch === "on");
+    where = strict(load($.get(cfg, "_repo_root", ".")));
+    $.print(`[gates] strict = ${(a.switch === "on" ? "true" : "false")} written to ${$.str(path)}`);
+    if (a.switch === "off" && $.T(where)) {
+      $.print(`strict mode is still on (set in ${$.str(where)}): the strictest setting counts, and team mode is strict`);
+      sys.exit(1);
+    }
+    $.print(($.T(where) ? `on (set in ${$.str(where)})` : "off"));
+    $.print("Commit it, and bring it to the default branch: every branch is judged by the strictest of its own file and that one.");
   } else if (a.cmd === "strict") {
     where = strict(cfg);
     $.print(($.T(where) ? `on (set in ${$.str(where)})` : "off"));

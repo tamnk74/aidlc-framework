@@ -144,6 +144,12 @@ class Guard(unittest.TestCase):
         edit = {"file_path": os.path.join(self.tmp, LOG), "old_string": ROW, "new_string": ROW + "| G2 | 2026-01-03 | approved | Lan, by proxy | x | x | |"}
         self.assertEqual(self.call("Edit", edit)[0], "deny")
 
+    def test_turning_strict_mode_off_asks_the_person(self):
+        off = "python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_config.py strict off"
+        self.assertEqual(self.sh(off), "ask")
+        self.assertEqual(self.sh(off, agent_id="a1"), "deny")
+        self.each("", [off.replace(" off", " on"), off.replace(" off", "")])
+
     # itself, and its settings
     def test_the_guard_protects_itself(self):
         for f in (".claude/hooks/aidlc_guard.py", ".claude/settings.json", ".claude/settings.local.json"):
