@@ -2337,6 +2337,8 @@ nothing (the normal permission flow goes on). It never answers "allow".
   push   git push; merging or approving a pull request (gh, glab, their APIs, MCP tools)     deny
   tag    creating, moving or deleting a git tag; publishing a release                        deny
   merge  git merge into the default branch, or moving that branch by hand                    ask
+         a verified work branch, with agent_merge (below)                                    nothing
+  record writing the record verify_merge.mjs keeps of a passing run                           deny
   gates  writing the gate log with Edit or Write: the prompt shows the row                   ask
          a row approved in advance ("by standing delegation") in strict mode                 deny
          writing it any other way (shell, script)                                            deny
@@ -2350,6 +2352,10 @@ switches on strict mode, here or on the default branch.
 `[guard] agent_push = true` lets the main session push a work branch (feature/, bugfix/, hotfix/ and the others in WORK_BRANCH) and
 nothing else: no default, develop or release branch, no force, delete or tag. It is read only from aidlc/config.local.toml, which is
 personal and not committed; strict and team mode switch it off. A push it does not recognise is refused as before.
+
+`[guard] agent_merge = true`, in the same personal file and under the same limits, lets the main session merge a work branch into
+the default branch without a prompt, when verify_merge.mjs has recorded that the project's tests passed on that exact commit and the
+branch already holds everything on the default branch. Pushing the default branch stays refused.
 
 What it is not: a sandbox. It reads the command text, so a script that pushes, or a file name hidden in a variable, gets
 past it. Branch protection on the server is the control that cannot be talked around; keep it on.
@@ -2516,9 +2522,9 @@ function common_dir(where) {
   return ($.eq(p.returncode, 0) ? os.path.realpath(os.path.join(where, $.strip(p.stdout))) : "");
 }
 
-/** Did the person let the main session push work branches of the repository at `where`? Their personal file says so, in this
- * checkout or, since git does not copy it into a worktree, in the main one. */
-function agent_push(where, P) {
+/** Did the person switch `setting` on for the repository at `where`? Their personal file says so, in this checkout or, since
+ * git does not copy it into a worktree, in the main one. */
+function allowed(where, P, setting) {
   let f, guard;
   const shared = ($.T($.at(P, "root")) ? common_dir($.at(P, "root")) : "");
   if (!$.T(shared) || !$.eq(common_dir(where), shared) || $.T(strict(where, P))) {
@@ -2542,17 +2548,12 @@ function agent_push(where, P) {
         throw $$e;
       }
     }
-    return ($.isinstance(guard, $.dict) && $.get(guard, "agent_push") === true);
+    return ($.isinstance(guard, $.dict) && $.get(guard, setting) === true);
   }
   return false;
 }
 
-/** Does this `git push` do nothing but add commits to work branches of a named remote? */
-function work_push(options, args, where, st, P) {
-  let p, key, value, source, colon, target;
-  if ($.arr(options).some((o) => o !== "-C")) {
-    return false;  // -c and --git-dir change what the rest means
-  }
+function without_redirections(args) {
   let [words, k] = [[], 0];
   while (k < $.len(args)) {
     // redirections are not arguments of git
@@ -2566,8 +2567,60 @@ function work_push(options, args, where, st, P) {
       k += 1;
     }
   }
-  const names = words.filter((w) => !$.startswith(w, "-"));
-  if (words.some((w) => $.startswith(w, "-") && !$.T($.fullmatch(PUSH_FLAGS, w))) || !$.T(re.fullmatch(String.raw`\w[\w.-]*`, $.at($.plus(names, ["origin"]), 0)))) {
+  return words;
+}
+
+/** Does this `git merge` bring into the default branch one work branch whose tested commit is what will be there? */
+function work_merge(options, args, where, st, P) {
+  let sha;
+  if ($.arr(options).some((o) => o !== "-C") || $.T($.get(st, "changed")) || $.at($.at(P, "guard"), "merge") !== "ask") {
+    return false;  // something earlier in the command may have moved the branch
+  }
+  let [words, names, k] = [without_redirections(args), [], 0];
+  while (k < $.len(words)) {
+    if ($.in_($.at(words, k), $.tuple(["-m", "--message"]))) {
+      k += 2;
+      continue;
+    }
+    if ($.startswith($.at(words, k), "-")) {
+      if (!$.in_($.at(words, k), $.tuple(["--no-ff", "--ff-only", "--ff", "--no-edit", "-q", "--quiet"]))) {
+        return false;  // a strategy or a squash makes a tree nobody tested
+      }
+    } else {
+      $.append(names, $.at(words, k));
+    }
+    k += 1;
+  }
+  if ($.len(names) !== 1 || !$.T($.fullmatch(WORK_BRANCH, $.at(names, 0)))) {
+    return false;
+  }
+  function git(...a) {
+    return subprocess.run(["git", "-C", where, ...$.arr(a)], { capture_output: true, text: true, timeout: 5 });
+  }
+  try {
+    sha = $.strip(git("rev-parse", "--verify", "--quiet", `refs/heads/${$.str($.at(names, 0))}`).stdout);
+    if (!sha || !os.path.isfile(os.path.join(common_dir(where), "aidlc", "verified", sha))) {
+      return false;
+    }
+    return $.eq(git("merge-base", "--is-ancestor", `refs/heads/${$.str($.at(P, "branch"))}`, sha).returncode, 0);
+  } catch ($$e) {
+    if ($.is_error($$e, $.OSError, subprocess.SubprocessError)) {
+      return false;
+    } else {
+      throw $$e;
+    }
+  }
+}
+
+/** Does this `git push` do nothing but add commits to work branches of a named remote? */
+function work_push(options, args, where, st, P) {
+  let p, key, value, source, colon, target;
+  if ($.arr(options).some((o) => o !== "-C")) {
+    return false;  // -c and --git-dir change what the rest means
+  }
+  const words = without_redirections(args);
+  const names = $.arr(words).filter((w) => !$.startswith(w, "-"));
+  if ($.arr(words).some((w) => $.startswith(w, "-") && !$.T($.fullmatch(PUSH_FLAGS, w))) || !$.T(re.fullmatch(String.raw`\w[\w.-]*`, $.at($.plus(names, ["origin"]), 0)))) {
     return false;
   }
   try {
@@ -2610,6 +2663,9 @@ function protected_(path, cwd, P) {
   path = $.strip($.replace(path, "\\", "/"), "'\"");
   if (!$.T(path)) {
     return "";
+  }
+  if ($.T(re.search("/aidlc/verified(/|$)", path))) {
+    return "record";
   }
   const unknown = $.bool(re.search("[$*?`]", path));  // a variable or a glob: only the name can be judged
   const full = $.replace(os.path.normpath(os.path.join(cwd, os.path.expanduser(path))), "\\", "/");
@@ -2672,7 +2728,7 @@ function strip_wrappers(words) {
 
 /** words after `git`. Tracks a branch switch, so `git checkout main && git merge x` is read right. */
 function check_git(words, st, P) {
-  let listing, made;
+  let listing, changes, made;
   let [where, i, options] = [$.at(st, "cwd"), 0, []];
   while (i < $.len(words) && $.startswith($.at(words, i), "-")) {
     if ($.at(words, i) === "-c" && (i + 1) < $.len(words) && $.T(re.match(String.raw`(?i)alias\..*\b(push|merge|tag)\b`, $.at(words, (i + 1))))) {
@@ -2687,7 +2743,7 @@ function check_git(words, st, P) {
   const [sub, args] = $.unpack((i < $.len(words) ? $.tuple([$.at(words, i), $.slice(words, (i + 1))]) : $.tuple(["", []])), 2);
   const names = $.arr(args).filter((a) => !$.startswith(a, "-"));
   if ($.in_(sub, $.tuple(["push", "send-pack"])) || ($.in_(sub, $.tuple(["subtree", "lfs"])) && $.eq($.slice(names, null, 1), ["push"]))) {
-    if (!$.T($.at(P, "main_session")) || !$.T(agent_push(where, P))) {
+    if (!$.T($.at(P, "main_session")) || !$.T(allowed(where, P, "agent_push"))) {
       throw $.error(new Finding("push", "`git push` sends work to the shared repository"));
     }
     if (sub !== "push" || !$.T(work_push(options, args, where, st, P))) {
@@ -2705,6 +2761,12 @@ function check_git(words, st, P) {
   if ($.in_(sub, $.tuple(["checkout", "switch", "symbolic-ref", "config"])) || (sub === "branch" && $.arr(args).some((a) => $.T(re.match("^(-[a-zA-Z]*[mM]|--move)", a))))) {
     $.put(st, "moved", true);
   }
+  // anything that can move a branch, before a merge in the same command line, means the tested commit may not be the merged one
+  if (!$.in_(sub, $.tuple(["checkout", "switch", "status", "log", "diff", "show", "rev-parse", "fetch", "merge"])) || ($.in_(sub, $.tuple(["checkout", "switch"])) && $.arr(args).some((a) => $.startswith(a, "-") && !$.in_(a, $.tuple(["-q", "--quiet"]))))) {
+    changes = true;
+  } else {
+    changes = false;
+  }
   if ($.in_(sub, $.tuple(["checkout", "switch"])) && !$.in_("--", args)) {
     made = $.first($.enumerate($.slice(args, null, -1)), ([k, a]) => ($.in_(a, $.tuple(["-b", "-B", "-c", "-C", "--create"]))), ([k, a]) => $.at(args, $.plus(k, 1)), null);
     $.put(st, "branch", $.or(made, () => (names.length > 0 && !($.len(names) > 1) ? $.at(names, 0) : $.at(st, "branch"))));
@@ -2713,7 +2775,9 @@ function check_git(words, st, P) {
     }
   }
   if (sub === "merge" && $.eq(on, main) && !($.arr(args).some((a) => $.in_(a, $.tuple(["--abort", "--quit"]))))) {
-    throw $.error(new Finding("merge", `it merges into ${$.str(main)}, which is a release step (R9)`));
+    if (!($.T($.at(P, "main_session")) && $.T(allowed(where, P, "agent_merge")) && $.T(work_merge(options, args, where, st, P)))) {
+      throw $.error(new Finding("merge", `it merges into ${$.str(main)}, which is a release step (R9)`));
+    }
   }
   if (sub === "branch" && $.in_(main, names) && $.arr(args).some((a) => $.T(re.match("^(-[a-zA-Z]*[fMDmd]|--force|--delete|--move)$", a)))) {
     throw $.error(new Finding("merge", `it moves or deletes ${$.str(main)}`));
@@ -2723,6 +2787,9 @@ function check_git(words, st, P) {
   }
   if (sub === "fetch" && names.some((a) => $.T(re.search(`:(refs/heads/)?${re.escape(main)}$`, a))) && $.at(names, 0) === ".") {
     throw $.error(new Finding("merge", `it moves ${$.str(main)} by hand`));
+  }
+  if (changes) {
+    $.put(st, "changed", true);
   }
   return sub;
 }
@@ -2767,6 +2834,9 @@ function check_shell(command, cwd, P, depth = 0, st = null) {
     }
   }
   command = $.sub(HEREDOC, (m) => $.plus(m.group(3), "\n"), command);
+  if ($.T(re.search(String.raw`\)[\"']?/aidlc/verified(/|\b)`, command)) && !$.T(re.match(String.raw`\s*(cat|ls|head|test|stat)\b`, command))) {
+    throw $.error(shell_write("record"));  // `$(git rev-parse ...)/aidlc/verified/...`: splitting would lose the path
+  }
   for (words of $.iter(split(command))) {
     for (w of $.iter(words)) {
       // $(...) and `...`, also inside double quotes
@@ -2808,6 +2878,9 @@ function check_shell(command, cwd, P, depth = 0, st = null) {
         }
       }
     }
+    if (!$.in_(prog, READERS) && !$.in_(prog, $.tuple(["git", "cd"]))) {
+      $.put(st, "changed", true);
+    }
     reads = ($.in_(prog, READERS) || (prog === "git" && $.in_(sub, GIT_READERS)) || (prog === "sed" && !($.arr(args).some((a) => $.T(re.match("^(-[a-zA-Z]*i|--in-place)", a))))) || (prog === "find" && !($.arr(args).some((a) => $.in_(a, $.tuple(["-delete", "-exec", "-execdir", "-ok"]))))));
     if (reads) {
       continue;
@@ -2842,6 +2915,9 @@ function check_code(text, P) {
   if ($.T(re.search(`(?<![\\w-])${re.escape($.at(P, "gate_log"))}(?!\\w)`, text))) {
     throw $.error(shell_write("gates"));
   }
+  if ($.in_("aidlc/verified", text)) {
+    throw $.error(shell_write("record"));
+  }
   if ($.in_("aidlc_guard.mjs", text) || $.T(re.search(String.raw`\.claude/settings(\.local)?\.json`, text))) {
     throw $.error(shell_write("guard"));
   }
@@ -2851,6 +2927,9 @@ function check_code(text, P) {
 }
 
 function shell_write(kind) {
+  if (kind === "record") {
+    return new Finding("record", "only verify_merge.mjs writes the record of a passing run: run it, and it records what it saw", "deny");
+  }
   if (kind === "gates") {
     return new Finding("gates", "the gate log is written only with the Edit tool, so the person sees the row and approves it (R4). To read it, use Read or cat", "deny");
   }
@@ -2862,6 +2941,9 @@ function check_edit(tool_input, cwd, P) {
   let f, before;
   const path = $.str($.or($.get(tool_input, "file_path"), () => $.or($.get(tool_input, "notebook_path"), () => "")));
   const kind = protected_(path, cwd, P);
+  if (kind === "record") {
+    throw $.error(shell_write("record"));
+  }
   if (kind === "guard") {
     throw $.error(new Finding("guard", `it changes ${os.path.basename(path)}, which holds or loads the AI-DLC guard. Allow it only if you asked for this`, "ask"));
   }

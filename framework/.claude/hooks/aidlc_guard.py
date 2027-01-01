@@ -8,6 +8,8 @@ nothing (the normal permission flow goes on). It never answers "allow".
   push   git push; merging or approving a pull request (gh, glab, their APIs, MCP tools)     deny
   tag    creating, moving or deleting a git tag; publishing a release                        deny
   merge  git merge into the default branch, or moving that branch by hand                    ask
+         a verified work branch, with agent_merge (below)                                    nothing
+  record writing the record verify_merge.py keeps of a passing run                           deny
   gates  writing the gate log with Edit or Write: the prompt shows the row                   ask
          a row approved in advance ("by standing delegation") in strict mode                 deny
          writing it any other way (shell, script)                                            deny
@@ -21,6 +23,10 @@ switches on strict mode, here or on the default branch.
 `[guard] agent_push = true` lets the main session push a work branch (feature/, bugfix/, hotfix/ and the others in WORK_BRANCH) and
 nothing else: no default, develop or release branch, no force, delete or tag. It is read only from aidlc/config.local.toml, which is
 personal and not committed; strict and team mode switch it off. A push it does not recognise is refused as before.
+
+`[guard] agent_merge = true`, in the same personal file and under the same limits, lets the main session merge a work branch into
+the default branch without a prompt, when verify_merge.py has recorded that the project's tests passed on that exact commit and the
+branch already holds everything on the default branch. Pushing the default branch stays refused.
 
 What it is not: a sandbox. It reads the command text, so a script that pushes, or a file name hidden in a variable, gets
 past it. Branch protection on the server is the control that cannot be talked around; keep it on.
@@ -135,9 +141,9 @@ def common_dir(where):
     return os.path.realpath(os.path.join(where, p.stdout.strip())) if p.returncode == 0 else ""
 
 
-def agent_push(where, P):
-    """Did the person let the main session push work branches of the repository at `where`? Their personal file says so, in this
-    checkout or, since git does not copy it into a worktree, in the main one."""
+def allowed(where, P, setting):
+    """Did the person switch `setting` on for the repository at `where`? Their personal file says so, in this checkout or, since
+    git does not copy it into a worktree, in the main one."""
     try:
         import tomllib
     except ImportError:
@@ -153,14 +159,11 @@ def agent_push(where, P):
             continue
         except (OSError, ValueError):
             return False
-        return isinstance(guard, dict) and guard.get("agent_push") is True
+        return isinstance(guard, dict) and guard.get(setting) is True
     return False
 
 
-def work_push(options, args, where, st, P):
-    """Does this `git push` do nothing but add commits to work branches of a named remote?"""
-    if any(o != "-C" for o in options):
-        return False                                  # -c and --git-dir change what the rest means
+def without_redirections(args):
     words, k = [], 0
     while k < len(args):                              # redirections are not arguments of git
         if set(args[k]) <= set("<>&|"):
@@ -170,6 +173,42 @@ def work_push(options, args, where, st, P):
         else:
             words.append(args[k])
             k += 1
+    return words
+
+
+def work_merge(options, args, where, st, P):
+    """Does this `git merge` bring into the default branch one work branch whose tested commit is what will be there?"""
+    if any(o != "-C" for o in options) or st.get("changed") or P["guard"]["merge"] != "ask":
+        return False                                  # something earlier in the command may have moved the branch
+    words, names, k = without_redirections(args), [], 0
+    while k < len(words):
+        if words[k] in ("-m", "--message"):
+            k += 2
+            continue
+        if words[k].startswith("-"):
+            if words[k] not in ("--no-ff", "--ff-only", "--ff", "--no-edit", "-q", "--quiet"):
+                return False                          # a strategy or a squash makes a tree nobody tested
+        else:
+            names.append(words[k])
+        k += 1
+    if len(names) != 1 or not WORK_BRANCH.fullmatch(names[0]):
+        return False
+    def git(*a):
+        return subprocess.run(["git", "-C", where, *a], capture_output=True, text=True, timeout=5)
+    try:
+        sha = git("rev-parse", "--verify", "--quiet", f"refs/heads/{names[0]}").stdout.strip()
+        if not sha or not os.path.isfile(os.path.join(common_dir(where), "aidlc", "verified", sha)):
+            return False
+        return git("merge-base", "--is-ancestor", f"refs/heads/{P['branch']}", sha).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def work_push(options, args, where, st, P):
+    """Does this `git push` do nothing but add commits to work branches of a named remote?"""
+    if any(o != "-C" for o in options):
+        return False                                  # -c and --git-dir change what the rest means
+    words = without_redirections(args)
     names = [w for w in words if not w.startswith("-")]
     if any(w.startswith("-") and not PUSH_FLAGS.fullmatch(w) for w in words) or not re.fullmatch(r"\w[\w.-]*", (names + ["origin"])[0]):
         return False
@@ -202,6 +241,8 @@ def protected(path, cwd, P):
     path = path.replace("\\", "/").strip("'\"")
     if not path:
         return ""
+    if re.search(r"/aidlc/verified(/|$)", path):
+        return "record"
     unknown = bool(re.search(r"[$*?`]", path))   # a variable or a glob: only the name can be judged
     full = os.path.normpath(os.path.join(cwd, os.path.expanduser(path))).replace("\\", "/")
     for p in {full, os.path.realpath(full).replace("\\", "/")}:
@@ -261,7 +302,7 @@ def check_git(words, st, P):
     sub, args = (words[i], words[i + 1:]) if i < len(words) else ("", [])
     names = [a for a in args if not a.startswith("-")]
     if sub in ("push", "send-pack") or (sub in ("subtree", "lfs") and names[:1] == ["push"]):
-        if not P["main_session"] or not agent_push(where, P):
+        if not P["main_session"] or not allowed(where, P, "agent_push"):
             raise Finding("push", "`git push` sends work to the shared repository")
         if sub != "push" or not work_push(options, args, where, st, P):
             raise Finding("push", "`agent_push` covers a plain push to a work branch such as feature/, bugfix/ or hotfix/, and this is not "
@@ -274,19 +315,28 @@ def check_git(words, st, P):
     main = P["branch"]
     if sub in ("checkout", "switch", "symbolic-ref", "config") or (sub == "branch" and any(re.match(r"^(-[a-zA-Z]*[mM]|--move)", a) for a in args)):
         st["moved"] = True
+    # anything that can move a branch, before a merge in the same command line, means the tested commit may not be the merged one
+    if sub not in ("checkout", "switch", "status", "log", "diff", "show", "rev-parse", "fetch", "merge") or (
+            sub in ("checkout", "switch") and any(a.startswith("-") and a not in ("-q", "--quiet") for a in args)):
+        changes = True
+    else:
+        changes = False
     if sub in ("checkout", "switch") and "--" not in args:
         made = next((args[k + 1] for k, a in enumerate(args[:-1]) if a in ("-b", "-B", "-c", "-C", "--create")), None)
         st["branch"] = made or (names[0] if names and not (len(names) > 1) else st["branch"])
         if any(a in ("-B", "-C") for a in args) and made == main:
             raise Finding("merge", f"it resets {main} to another commit")
     if sub == "merge" and on == main and not any(a in ("--abort", "--quit") for a in args):
-        raise Finding("merge", f"it merges into {main}, which is a release step (R9)")
+        if not (P["main_session"] and allowed(where, P, "agent_merge") and work_merge(options, args, where, st, P)):
+            raise Finding("merge", f"it merges into {main}, which is a release step (R9)")
     if sub == "branch" and main in names and any(re.match(r"^(-[a-zA-Z]*[fMDmd]|--force|--delete|--move)$", a) for a in args):
         raise Finding("merge", f"it moves or deletes {main}")
     if sub == "update-ref" and f"refs/heads/{main}" in names:
         raise Finding("merge", f"it moves {main} by hand")
     if sub == "fetch" and any(re.search(rf":(refs/heads/)?{re.escape(main)}$", a) for a in names) and names[0] == ".":
         raise Finding("merge", f"it moves {main} by hand")
+    if changes:
+        st["changed"] = True
     return sub
 
 
@@ -321,6 +371,8 @@ def check_shell(command, cwd, P, depth=0, st=None):
         elif any(INTERPRETERS.match(r) for r in runs):
             check_code(m.group(4), P)
     command = HEREDOC.sub(lambda m: m.group(3) + "\n", command)
+    if re.search(r"\)[\"']?/aidlc/verified(/|\b)", command) and not re.match(r"\s*(cat|ls|head|test|stat)\b", command):
+        raise shell_write("record")                   # `$(git rev-parse ...)/aidlc/verified/...`: splitting would lose the path
     for words in split(command):
         for w in words:                               # $(...) and `...`, also inside double quotes
             for inner in re.findall(r"\$\((.+)\)", w, re.S) + re.findall(r"`([^`]+)`", w):
@@ -351,6 +403,8 @@ def check_shell(command, cwd, P, depth=0, st=None):
             for k, a in enumerate(args[:-1]):
                 if a in ("-c", "-e", "--eval") or (prog == "perl" and a.startswith("-") and "e" in a):
                     check_code(args[k + 1], P)
+        if prog not in READERS and prog not in ("git", "cd"):
+            st["changed"] = True
         reads = (prog in READERS or (prog == "git" and sub in GIT_READERS)
                  or (prog == "sed" and not any(re.match(r"^(-[a-zA-Z]*i|--in-place)", a) for a in args))
                  or (prog == "find" and not any(a in ("-delete", "-exec", "-execdir", "-ok") for a in args)))
@@ -375,6 +429,8 @@ def check_code(text, P):
     """Inline code: judged by what it names, since it cannot be parsed here."""
     if re.search(rf"(?<![\w-]){re.escape(P['gate_log'])}(?!\w)", text):
         raise shell_write("gates")
+    if "aidlc/verified" in text:
+        raise shell_write("record")
     if "aidlc_guard.py" in text or re.search(r"\.claude/settings(\.local)?\.json", text):
         raise shell_write("guard")
     if re.search(r"\bgit\b[\"',\s\]\[]+push\b", text):
@@ -382,6 +438,8 @@ def check_code(text, P):
 
 
 def shell_write(kind):
+    if kind == "record":
+        return Finding("record", "only verify_merge.py writes the record of a passing run: run it, and it records what it saw", "deny")
     if kind == "gates":
         return Finding("gates", "the gate log is written only with the Edit tool, so the person sees the row and approves it (R4). "
                                 "To read it, use Read or cat", "deny")
@@ -392,6 +450,8 @@ def shell_write(kind):
 def check_edit(tool_input, cwd, P):
     path = str(tool_input.get("file_path") or tool_input.get("notebook_path") or "")
     kind = protected(path, cwd, P)
+    if kind == "record":
+        raise shell_write("record")
     if kind == "guard":
         raise Finding("guard", f"it changes {os.path.basename(path)}, which holds or loads the AI-DLC guard. Allow it only if you asked for this", "ask")
     if kind != "gates":

@@ -203,6 +203,78 @@ class Guard(unittest.TestCase):
         self.assertEqual(self.call("mcp__github__merge_pull_request", {"number": 1})[0], "deny")
         self.assertEqual(self.sh("git checkout main && git merge feat/x"), "ask")
 
+    def agent_merge(self, baseline="true", on=True):
+        """A work branch with one commit, agent_merge on, and the test command committed on main. Ends on the branch."""
+        self.git("checkout", "-q", "main")
+        self.write("aidlc/config.toml", f'[project]\ndefault_branch = "main"\n[commands]\nbaseline = "{baseline}"\n')
+        self.write(".gitignore", "aidlc/config.local.toml\n.claude/\n")
+        self.git("add", "-A"); self.git("commit", "-qm", "config")
+        self.git("checkout", "-q", "-B", "feat/m")
+        self.write("app.txt", "work\n")
+        self.git("add", "-A"); self.git("commit", "-qm", "work")
+        self.write("aidlc/config.local.toml", f"[guard]\nagent_merge = {'true' if on else 'false'}\n")
+
+    def verify(self):
+        script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "verify_merge.py")
+        p = subprocess.run([sys.executable, script], cwd=self.tmp, capture_output=True, text=True)
+        return p.returncode, p.stdout + p.stderr
+
+    MERGE = "git checkout main && git merge --no-ff feat/m -m 'Merge feat/m'"
+
+    def test_agent_merge_takes_a_branch_whose_tests_passed_on_this_commit(self):
+        self.agent_merge()
+        self.assertEqual(self.sh(self.MERGE), "ask")                       # not verified yet
+        code, out = self.verify()
+        self.assertEqual(code, 0, out)
+        self.each("", [self.MERGE, "git checkout main && git merge --ff-only feat/m 2>&1 | tail -2", "git switch main && git merge feat/m"])
+        self.assertEqual(self.sh(self.MERGE, agent_id="a1"), "deny")
+        self.each("deny", ["git checkout main && git push", "git tag v1"])
+        self.write("app.txt", "more\n")
+        self.git("commit", "-qam", "after the run")
+        self.assertEqual(self.sh(self.MERGE), "ask")                       # a new commit was never tested
+
+    def test_agent_merge_allows_no_other_way_of_moving_main(self):
+        self.agent_merge()
+        self.assertEqual(self.verify()[0], 0)
+        self.each("ask", ["git checkout main && git merge -s ours feat/m", "git checkout main && git merge -X theirs feat/m",
+                          "git checkout main && git merge --squash feat/m", "git checkout main && git merge feat/m feat/x",
+                          "git checkout main && git merge develop", "git commit -am x && git checkout main && git merge feat/m",
+                          "git checkout -B feat/m main~1 && git checkout main && git merge feat/m", "git branch -f main feat/m",
+                          "git update-ref refs/heads/main feat/m"])
+
+    def test_agent_merge_needs_the_setting_and_solo_mode(self):
+        self.agent_merge(on=False)
+        self.assertEqual(self.verify()[0], 0)
+        self.assertEqual(self.sh(self.MERGE), "ask")
+        self.write("aidlc/config.local.toml", "[guard]\nagent_merge = true\n")
+        self.assertEqual(self.sh(self.MERGE), "")
+        for text in ("[gates]\nstrict = true\n", '[project]\nmode = "team"\n'):
+            self.write("aidlc/config.toml", text)
+            self.assertEqual(self.sh(self.MERGE), "ask", text)
+            self.assertNotEqual(self.verify()[0], 0, text)
+
+    def test_verify_records_nothing_when_the_tests_fail_or_the_branch_is_behind(self):
+        self.agent_merge(baseline="false")
+        code, out = self.verify()
+        self.assertEqual(code, 1, out)
+        self.assertEqual(self.sh(self.MERGE), "ask")
+        self.write("aidlc/config.toml", '[commands]\nbaseline = "true"\n')      # loosened on the branch: main's command counts
+        self.git("commit", "-qam", "loosen")
+        self.assertEqual(self.verify()[0], 1)
+        self.agent_merge()
+        self.write("loose.txt", "x\n")
+        self.assertIn("not committed", self.verify()[1])
+        os.remove(os.path.join(self.tmp, "loose.txt"))
+        self.git("checkout", "-q", "main"); self.git("commit", "-qm", "moved", "--allow-empty"); self.git("checkout", "-q", "feat/m")
+        self.assertIn("behind", self.verify()[1])
+
+    def test_the_agent_cannot_write_the_record_itself(self):
+        self.agent_merge()
+        self.each("deny", ["touch .git/aidlc/verified/abc", "echo ok > .git/aidlc/verified/abc", "mkdir -p .git/aidlc/verified",
+                           "touch $(git rev-parse --git-common-dir)/aidlc/verified/abc"])
+        self.assertEqual(self.call("Write", {"file_path": os.path.join(self.tmp, ".git/aidlc/verified/abc"), "content": "x"})[0], "deny")
+        self.each("", ["cat .git/aidlc/verified/abc"])
+
     def test_agent_push_is_personal_and_strict_or_team_mode_switches_it_off(self):
         self.write("aidlc/config.toml", "[guard]\nagent_push = true\n")
         self.assertEqual(self.sh("git push"), "deny")

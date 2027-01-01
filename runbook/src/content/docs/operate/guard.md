@@ -52,6 +52,21 @@ The main session may then push a branch whose name starts with `feature/`, `feat
 refused as before: the default branch, `develop`, `release/` and any other name, a force push, a delete, a tag, a merge of a pull
 request, and any push by a sub-agent. [Strict mode](/aidlc-framework/gates/#strict-mode) and team mode switch it off.
 
+### Let the agent merge its own work (solo)
+
+```toml
+[guard]
+agent_merge = true        # in aidlc/config.local.toml, which is yours and is not committed
+```
+
+The main session may then merge a work branch into the default branch without a pull request or a prompt, after
+`verify_merge.py` has run the project's `[commands] baseline` (or `test`) on that exact commit and it passed. The command is read
+from the default branch, the branch must already hold everything on it, and a new commit needs a new run. Pushing the default
+branch stays refused, as do other ways of moving it. Strict and team mode switch it off.
+
+What it does not give you: a person's review. The tests are the ones the agent wrote or changed on that branch, so read what was
+merged when it matters.
+
 A project installed before the guard existed has no `[guard]` table: these are the defaults. To take the guard out, delete its
 entry from `.claude/settings.json`; the doctor then warns, and `install.py upgrade <project> --restore` brings it back.
 
