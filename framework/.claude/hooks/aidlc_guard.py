@@ -14,6 +14,7 @@ nothing (the normal permission flow goes on). It never answers "allow".
          a row approved in advance ("by standing delegation") in strict mode                 deny
          writing it any other way (shell, script)                                            deny
   guard  changing this file or Claude Code's settings files                                  ask (by shell: deny)
+         turning strict mode off with aidlc_config.py                                        ask
 
 A sub-agent never gets a prompt: what asks in the main session is denied there. So is it in the bypassPermissions and
 dontAsk modes, where a prompt is not certain to reach a person.
@@ -400,6 +401,10 @@ def check_shell(command, cwd, P, depth=0, st=None):
                 if re.match(r"^-[a-z]*c$", a):
                     check_shell(args[k + 1], st["cwd"], P, depth + 1, st)
         elif INTERPRETERS.match(prog):
+            script = next((k for k, a in enumerate(args) if re.search(r"(^|/)aidlc_config\.(py|mjs)$", a)), None)
+            if script is not None and args[script + 1:script + 3] == ["strict", "off"]:
+                raise Finding("guard", "it turns strict mode off, so gates could be approved in advance and merged without. "
+                                       "Allow it only if you asked for this", "ask")
             for k, a in enumerate(args[:-1]):
                 if a in ("-c", "-e", "--eval") or (prog == "perl" and a.startswith("-") and "e" in a):
                     check_code(args[k + 1], P)

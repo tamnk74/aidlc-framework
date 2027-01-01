@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **New: turn strict mode on or off with a command.** `/aidlc-strict on|off` (`aidlc_config.py strict on|off`) sets `[gates] strict` and
+  says when another setting keeps it on. The guard asks the person before it is turned off.
 - **Changed: the PRD template has more sections**: team and sign-off, scenarios and a key persona, a release table, go-to-market, designs,
   and questions with their answers.
 - **New: in solo mode the agent can merge its own work.** With `[guard] agent_merge = true` in `aidlc/config.local.toml`, the guard lets the

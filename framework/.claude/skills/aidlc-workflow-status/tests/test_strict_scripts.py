@@ -449,5 +449,43 @@ class FastPage(FastLane):
 for name in [n for n in dir(FastLane) if n.startswith("test_")]:
     setattr(FastPage, name, None)
 
+class StrictCommand(Develop):
+    def switch(self, *args):
+        return self.run_skill("aidlc-workflow-status", "aidlc_config.py", "strict", *args)
+
+    def config(self):
+        with open(os.path.join(self.tmp, "aidlc/config.toml"), encoding="utf-8") as f:
+            return f.read()
+
+    def test_on_and_off_change_the_one_line_and_keep_the_rest(self):
+        self.write("aidlc/config.toml", '# mine\n[project]\nname = "x"\n\n# about gates\n[gates]\nstrict = false   # keep\n\n[qa]\nmin_pass_all = 90\n')
+        code, out = self.switch("on")
+        self.assertEqual(code, 0, out)
+        self.assertIn("strict = true   # keep", self.config())
+        self.assertIn("# mine", self.config())
+        self.assertIn("min_pass_all = 90", self.config())
+        self.assertIn("on (set in", self.switch()[1])
+        self.assertEqual(self.switch("off")[0], 0)
+        self.assertIn("strict = false   # keep", self.config())
+
+    def test_a_config_without_the_line_or_the_table_gets_it(self):
+        for text in ('[project]\nname = "x"\n', '[gates]\n\n[qa]\nmin_pass_all = 90\n'):
+            self.write("aidlc/config.toml", text)
+            self.assertEqual(self.switch("on")[0], 0, text)
+            self.assertIn("on (set in", self.switch()[1], text)
+            self.assertEqual(self.config().count("[gates]"), 1)
+
+    def test_off_says_why_it_is_still_on(self):
+        self.write("aidlc/config.toml", '[project]\nmode = "team"\n[gates]\nstrict = true\n')
+        code, out = self.switch("off")
+        self.assertEqual(code, 1, out)
+        self.assertIn("still on", out)
+
+    def test_another_word_is_refused_and_changes_nothing(self):
+        self.write("aidlc/config.toml", "[gates]\nstrict = false\n")
+        self.assertNotEqual(self.switch("maybe")[0], 0)
+        self.assertEqual(self.config(), "[gates]\nstrict = false\n")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -68,7 +68,7 @@ spec gate by gate. To fail on missing evidence too, add `--strict` to the CI ste
 
 <Steps>
 
-1. Set `strict = true` on the default branch. From then on no branch can turn it off for itself: the strictest setting counts.
+1. Run `/aidlc-strict on`, or set `strict = true` by hand, and bring it to the default branch. From then on no branch can turn it off for itself: the strictest setting counts.
 2. On GitHub, make the `aidlc` check required in the branch protection of the default branch. Without that, CI turns red and the
    merge button still works.
 3. Run `python3 .claude/skills/aidlc-workflow-status/scripts/aidlc_doctor.py`. It lists gates approved in advance earlier, as
