@@ -25,7 +25,9 @@ with which data, is in `.claude/skills/aidlc-workflow-status/references/policy.m
 - **No self-review** (R6), **never weaken a test to make a check pass** (R8), **AI prepares, people deploy** (R9):
   agents never push, merge, tag or run a deployment, and after two failed repair attempts at the same check they
   stop and report the failure log. One exception: with `[guard] agent_push = true` in the person's own AI-DLC config, the main session may
-  push a work branch (`feature/`, `bugfix/`, `hotfix/` and the like), never the default, develop or a release branch.
+  push a work branch (`feature/`, `bugfix/`, `hotfix/` and the like), never the default, develop or a release branch. Another, in solo
+  mode only: with `[guard] agent_merge = true` there, the main session may merge a work branch into the default branch after
+  `verify_merge.py` passes on its last commit ("Merging your own work" in `aidlc-workflow-status`).
 - Changes to a **Tier 3** path (`docs/aidlc/risk-tiers.md`) get a threat model at G2 and a line-by-line human review at G3.
 - The guard hook (`.claude/hooks/aidlc_guard.py`) refuses pushes and tags, and asks the person before a gate-log edit or a
   merge into the default branch. When it refuses, say what is ready and stop; never look for a way around it.

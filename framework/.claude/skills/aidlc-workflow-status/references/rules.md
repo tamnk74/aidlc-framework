@@ -251,7 +251,8 @@ wrong command costs customers and not a build.
 
 **How it is held.** Blocked in part: the guard refuses pushing, tagging, publishing a release and merging a pull request, and asks before a
 local merge into the default branch. A person may let the main session push work branches, such as `feature/` or `hotfix/`, with
-`[guard] agent_push = true` in `aidlc/config.local.toml`; merging them stays with the person. Checked: `pipeline_check.py` fails a workflow that deploys on anything other than a version tag or a
+`[guard] agent_push = true` in `aidlc/config.local.toml`. Merging them stays with the person, unless in solo mode the person sets
+`[guard] agent_merge = true` there: the agent may then merge a work branch whose last commit passed `verify_merge.py`. Checked: `pipeline_check.py` fails a workflow that deploys on anything other than a version tag or a
 manual run, and the G5 pack fails when `ai_may_deploy` is true. **A deployment command typed in the shell is not recognised by the guard.**
 Keep production credentials out of the agent's environment; that is the control that holds.
 

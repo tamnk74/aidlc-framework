@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Changed: the PRD template has more sections**: team and sign-off, scenarios and a key persona, a release table, go-to-market, designs,
+  and questions with their answers.
+- **New: in solo mode the agent can merge its own work.** With `[guard] agent_merge = true` in `aidlc/config.local.toml`, the guard lets the
+  main session merge a work branch into the default branch once the new `verify_merge.py` has passed on that commit. Off by default; strict
+  and team mode switch it off; pushing the default branch stays refused. Projects installed before add the words in `CLAUDE.md` with
+  `install upgrade`.
 - **Changed: a commit made ahead of G2 can be kept on a work branch.** With a `Built-ahead:` line, the commit check takes it even in team or
   strict mode. `lane_check.py` and the merge still need the gate.
 - **Fixed: the size check counted the `.new` files an upgrade leaves.**

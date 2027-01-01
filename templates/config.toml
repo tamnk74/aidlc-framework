@@ -90,6 +90,9 @@ merge = "ask"                    # a local merge into the default branch
 #   [guard]
 #   agent_push = true
 # It never covers {{default_branch}}, develop or release/, a force push, a delete or a tag. Strict and team mode switch it off.
+# To let the agent merge its own work branch into {{default_branch}} without a pull request, once verify_merge.py has passed:
+#   [guard]
+#   agent_merge = true
 
 # Phase 5 Curate: where its records go and how often the instruction file is reviewed.
 [curate]

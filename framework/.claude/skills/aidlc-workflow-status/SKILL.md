@@ -93,6 +93,15 @@ The person said to build before they read the spec. What cannot be made up after
    handover page (`aidlc-delivery-report`, "Hand over a build") and end with it. Say that the build rests on a draft spec.
 7. **When the person has tried it**, offer the retrospective (`aidlc-retrospective`): what they found becomes a rule, a test or a backlog item.
 
+## Merging your own work (solo)
+
+With `[guard] agent_merge = true` in the person's `aidlc/config.local.toml`, and neither strict nor team mode, you may finish a
+piece of work without a pull request: work on a branch such as `feat/x`, commit, check it yourself (tests, a fresh-context
+review, use the product), bring the branch up to date with the default branch, then run
+`python3 .claude/skills/aidlc-workflow-status/scripts/verify_merge.py` and, on PASS, `git checkout main && git merge --no-ff feat/x`.
+Do it from the main session, one branch per command. Then say what was merged and what no person has looked at. Never push the
+default branch, and a merge is not a gate approval: write no gate row. Without the setting, a person merges.
+
 ## Gates
 
 At the end of a phase, prepare the gate:

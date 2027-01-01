@@ -9,14 +9,28 @@ on across the initiative's files: if `market-research.md` has A-1 to A-3, start 
 Status: Draft
 Owner: <Product Owner>
 Reviewed with: nobody yet
+Epic: <link to it in the project management tool, or "none">
+
+## Team and sign-off
+| Role | Who |
+|---|---|
+| Product Owner | <name> |
+| Engineering or team lead | <name> |
+| Designer | <name, or "none"> |
+| Approvers | <who signs off> |
 
 ## Problem
 <Three to five sentences: who has the problem, when it happens, how often, what it costs them, what they do today. Cite the evidence.>
+
+Scenarios:
+- <one concrete situation, who is in it and where it hurts> (<evidence>)
 
 ## Business value
 <What the business gains and what waiting costs, in numbers with their evidence. An estimate is an assumption (A-n).>
 
 ## Users
+<Name the key persona, the one the first release is for; the others follow.>
+
 | Persona | Situation | What they need | Evidence |
 |---|---|---|---|
 | Shop owner | <when and where they meet the problem> | <the outcome> | MF-2 |
@@ -49,6 +63,16 @@ Reviewed with: nobody yet
 ## Timeline
 <When the business wants it, why then, and who fixed the date. "None stated" is an answer. The delivery date comes from planning, not from here.>
 
+| Release or feature | Status | Date |
+|---|---|---|
+| First release (CAP-1, CAP-3) | Backlog, in development, in review or shipped | <date, or "not set"> |
+
+## Go-to-market
+<Who has to hear about it, what they are told and when: the message in a sentence or two, support and sales. "Internal, no launch" is an answer.>
+
+## Designs
+<Optional: links to user flows, wireframes, mockups and prototypes. Delete when there are none.>
+
 ## Constraints
 - **Data:** <what personal, payment or secret data it touches, and its classification>
 - **Compliance and project rules:** <duties; the project's Forbidden and Mandated rules it comes near>
@@ -64,10 +88,19 @@ Reviewed with: nobody yet
 | ID | Question | Owner | Blocks |
 |---|---|---|---|
 | OQ-1 | <question> | <person> | CAP-2 |
+
+## Questions and answers
+<What people keep asking, with the answer that was decided. A decision that is not here gets argued again.>
+
+| Asked by | Question | Answer |
+|---|---|---|
+| <person or team> | <question> | <answer, who decided, when> |
 ```
 
 **Business value, Proposed solution and user journey, Systems and integrations, Timeline:** required when the initiative is in a planning
 round (`/aidlc-planning`), because the review with the business owner and the technical assessment read them. Otherwise leave out what you do not need.
+`Team and sign-off`, `Go-to-market`, `Designs` and `Questions and answers` are never checked: fill what you know, and write a name only
+when the person gave it. A name under Approvers is who should sign, not that they have.
 `Reviewed with:` becomes `Reviewed with: <person> on <YYYY-MM-DD>` once that person has gone through the draft. It is not an approval.
 
 **Only when there is no `market-research.md`:** add a `## Sources` section with that document's table, so evidence can be cited:
